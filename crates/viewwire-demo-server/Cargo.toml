@@ -1,17 +1,19 @@
 [package]
 name = "viewwire-demo-server"
-description = "Test server for the ViewWire web viewer: serves the viewer and runs a demo app over WebSocket."
+description = "Test server for the ViewWire web viewer: serves the viewer and runs example apps over WebSocket."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[lints]
+workspace = true
+
 [dependencies]
-axum = { version = "0.8.9", features = ["ws"] }
-prost.workspace = true
+axum = { version = "0.8.9", features = ["query", "ws"] }
 tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "time"] }
 tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
-viewwire-protocol.workspace = true
+viewwire-app.workspace = true
 
 [dev-dependencies]
 viewwire-viewer.workspace = true

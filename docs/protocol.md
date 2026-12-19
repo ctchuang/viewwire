@@ -7,14 +7,15 @@ which is the authoritative specification. If this document and the `.proto`
 file disagree, the `.proto` file is right and this document needs fixing.
 
 The protocol is at an early stage. It currently covers what a viewer needs to
-draw a tree of colored rectangles and animate them.
+draw a tree of colored rectangles with single lines of text, and animate
+them.
 
 ## Messages and transport
 
 Messages are encoded as Protocol Buffers. One transport message carries
 exactly one envelope message, with no additional framing. The envelope for
-the app-to-viewer direction is `AppToViewer`. The viewer-to-app direction is
-not defined yet.
+the app-to-viewer direction is `AppToViewer`, and for the viewer-to-app
+direction `ViewerToApp`.
 
 ## Transactions
 
@@ -37,13 +38,15 @@ There are four operations:
 A layer is a rectangle in a tree. It is identified by a 32-bit ID chosen by
 the app; ID 0 is not a valid layer.
 
-A layer has three visual properties, grouped in `LayerProperties`:
+A layer has five visual properties, grouped in `LayerProperties`:
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
 | `frame` | `Rect` (x, y, width, height) | Zero-sized, at the origin | Position and size in the parent's coordinate space |
 | `opacity` | float, 0 to 1 | 1 | Multiplied by the opacity of every ancestor |
 | `background_color` | `Color` (red, green, blue, alpha) | Fully transparent | Fills the frame |
+| `text` | `Text` | None | A line of text drawn in the frame |
+| `text_color` | `Color` | Opaque black | Color of the text |
 
 Every property is optional in the message. `SetLayer` uses this to send only
 what changed: a property that is absent takes its default when the layer is
@@ -69,6 +72,47 @@ each component from 0 to 1.
   to an offscreen buffer. The visible consequence is that overlapping children
   of a translucent parent show through each other. Changing this later would
   change how existing content looks.
+
+### Text
+
+A layer can show one line of text. The viewer draws a layer's background
+color, then its text, then its children.
+
+`Text` holds the content (UTF-8, at most 4096 bytes), a `Font`, and a
+horizontal and a vertical alignment. Setting text with empty content removes
+it.
+
+| `Font` field | Meaning | If 0 or empty |
+|---|---|---|
+| `family` | A family name, or `sans-serif`, `serif`, or `monospace` | `sans-serif` |
+| `size` | Em size in logical pixels, at most 1024 | 16 |
+| `weight` | 1 to 1000; 400 is regular, 700 is bold | 400 |
+| `italic` | Italic style | Upright |
+
+The viewer lays the text out inside the frame. The horizontal alignment
+places it at the left edge, in the center, or at the right edge. The vertical
+alignment places the font's line box (ascent plus descent) at the top, in the
+middle, or at the bottom; the middle is the default. Text that does not fit
+is clipped to the frame. There is no wrapping.
+
+#### Design notes
+
+- **The viewer shapes and rasterizes text.** Text stays sharp at any pixel
+  density (philosophy, principle 3), uses the device's own font rendering,
+  and costs a few bytes per string instead of a layer per glyph. The price is
+  that the app cannot know the exact size of the text, so it positions text
+  by frame and alignment rather than by measuring. Reporting measurements
+  back to the app is left for later.
+- **Fonts are requests.** The viewer uses the closest font it has and falls
+  back to its default. Apps cannot send font files, so they cannot make the
+  viewer parse untrusted font data. Family names are restricted to letters,
+  digits, spaces, and hyphens so that a viewer can pass them to its text
+  engine without escaping.
+- **Text is not animated, its color is.** Interpolating between strings or
+  fonts has no useful meaning. Keeping the color separate from `Text` lets
+  `Animate` reuse `LayerProperties` unchanged, and a viewer can draw text as a
+  coverage mask tinted with the color, so a color animation never lays the
+  text out again.
 
 ## The layer tree
 
@@ -122,7 +166,8 @@ The rules:
    compared.
 
 Interpolation is linear and per component: x, y, width, and height for a
-frame; red, green, blue, and alpha for a color.
+frame; red, green, blue, and alpha for a color. `text` cannot be animated;
+`text_color` can.
 
 ### Design notes
 
@@ -156,21 +201,65 @@ The following are invalid:
   layer twice, or would make a layer its own ancestor
 - Removing a layer that does not exist
 - Selecting a root layer that does not exist
-- Animating a layer that does not exist, or an `Animate` whose `to` contains
-  no properties
+- Animating a layer that does not exist, an `Animate` whose `to` contains no
+  properties, or an `Animate` whose `to` or `from` contains text
+- Text content longer than 4096 bytes
+- A font family name longer than 64 bytes or containing anything other than
+  ASCII letters, digits, spaces, and hyphens
+- A font size below 0 or above 1024, or a font weight above 1000
 
 An operation of a kind the viewer does not recognize is not invalid: the
 viewer ignores it, and likewise an envelope whose body it does not recognize.
+An alignment value the viewer does not recognize is treated as the default.
 This lets an app built against a newer protocol version still drive an older
 viewer, at the cost of features the viewer does not have.
+
+## Input
+
+The viewer reports two things to the app.
+
+**`Viewport`** is the size of the drawing area in logical pixels. The viewer
+sends it as the first message on every connection, so the app can lay out
+its first transaction for the right size, and again whenever the size
+changes.
+
+**`PointerEvent`** reports a pointer going down, going up, or being cancelled,
+with its position and the layer under it. Movement is not reported yet. Once
+a pointer goes down, the viewer reports the matching up or cancel even if the
+pointer has left the drawing area. A `pointer_id` tells simultaneous touches
+apart.
+
+### Hit testing happens on the viewer
+
+Each pointer event carries `layer_id`, the topmost layer under the pointer as
+displayed at that moment. The viewer does the hit test because only it knows
+where an animating layer actually is on screen; the app knows only the target
+values.
+
+The rules follow drawing: only the root and its descendants are considered,
+later children are above earlier ones, and a subtree whose accumulated opacity
+is 0 is skipped. A frame contains a point on its left or top edge but not on
+its right or bottom edge. The background color does not matter, so a fully
+transparent layer can be hit, and a layer can be hit outside its parent's
+frame because there is no clipping.
+
+The app receives the deepest layer and decides which of its ancestors should
+handle the event, for example the button that contains a label.
+
+### The app validates input
+
+The trust boundary runs both ways (philosophy, principle 6). The app must
+treat everything from the viewer as untrusted: positions can be non-finite,
+and `layer_id` can name a layer that was just removed or never existed.
 
 ## Not yet in the protocol
 
 The following are deliberately left out of this first version:
 
 - Transforms, corner radius, borders, shadows, and clipping
-- Image and text content, and custom drawing (see
-  [open-questions.md](open-questions.md))
+- Images, custom drawing (see [open-questions.md](open-questions.md)), and
+  multi-line or rich text
+- Text measurement reported to the app, and font files sent by the app
 - Repeating and auto-reversing animations, and keyframes
 - Notification to the app when an animation finishes
-- The viewer-to-app direction: display size, pixel density, and input events
+- Pointer movement, hover, scrolling, keyboard input, and pixel density

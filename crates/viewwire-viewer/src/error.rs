@@ -18,6 +18,10 @@ pub enum Error {
     OutOfRange(&'static str),
     /// An animation has no target properties.
     EmptyAnimation(u32),
+    /// An animation includes text, which cannot be animated.
+    AnimatedText(u32),
+    /// A font family name is too long or contains a disallowed character.
+    InvalidFontFamily,
 }
 
 impl fmt::Display for Error {
@@ -30,6 +34,8 @@ impl fmt::Display for Error {
             Error::NonFinite(what) => write!(f, "{what} is not finite"),
             Error::OutOfRange(what) => write!(f, "{what} is out of range"),
             Error::EmptyAnimation(id) => write!(f, "animation of layer {id} has no target values"),
+            Error::AnimatedText(id) => write!(f, "animation of layer {id} includes text"),
+            Error::InvalidFontFamily => write!(f, "font family name is not valid"),
         }
     }
 }

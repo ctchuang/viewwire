@@ -3,15 +3,26 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/ctchuang/viewwire"
 
 [workspace.dependencies]
 prost = "0.14.6"
+viewwire-app = { path = "crates/viewwire-app" }
 viewwire-protocol = { path = "crates/viewwire-protocol" }
 viewwire-viewer = { path = "crates/viewwire-viewer" }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+# Every unsafe block must explain why it is sound.
+undocumented_unsafe_blocks = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
 
 [profile.release]
 # Keeps the WebAssembly viewer small. Also applies to native binaries,

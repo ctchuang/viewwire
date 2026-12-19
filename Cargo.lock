@@ -1100,20 +1100,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
-name = "viewwire-demo-server"
-version = "0.1.0"
+name = "viewwire-app"
+version = "0.1.1"
 dependencies = [
- "axum",
  "prost",
- "tokio",
- "tower-http",
  "viewwire-protocol",
  "viewwire-viewer",
 ]
 
 [[package]]
+name = "viewwire-demo-server"
+version = "0.1.1"
+dependencies = [
+ "axum",
+ "tokio",
+ "tower-http",
+ "viewwire-app",
+ "viewwire-viewer",
+]
+
+[[package]]
 name = "viewwire-protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "prost",
  "prost-build",
@@ -1122,14 +1130,14 @@ dependencies = [
 
 [[package]]
 name = "viewwire-viewer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "viewwire-protocol",
 ]
 
 [[package]]
 name = "viewwire-web"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "console_error_panic_hook",
  "js-sys",

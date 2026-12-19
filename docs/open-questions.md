@@ -13,8 +13,8 @@ Each question is numbered and dated with the day it was raised.
 
 ### Question
 
-The first version of the protocol can only fill a layer with a solid color.
-Real UIs need arbitrary vector content: paths, strokes, gradients, text,
+The protocol can fill a layer with a solid color and draw a line of text in
+it. Real UIs need arbitrary vector content: paths, strokes, gradients,
 icons. How should an app describe what is drawn inside a layer?
 
 One idea is a small functional drawing language in the spirit of PostScript,
@@ -69,5 +69,6 @@ Properties any answer needs:
   example a path that morphs), or is content static between transactions?
 - Can content be defined once and shared by many layers, to keep the cost of
   a large number of layers low?
-- How is text handled: shaped by the app and sent as positioned glyphs, or
-  sent as strings and shaped by the viewer? Where do fonts come from?
+- Plain text is sent as strings and shaped by the viewer, using its own
+  fonts (see [protocol.md](protocol.md)). Should drawing content be able to
+  include text too, and should apps ever be able to supply fonts?

@@ -29,8 +29,9 @@ commit messages, identifiers, and log and error messages.
 |---|---|
 | `crates/viewwire-protocol` | Rust types generated from the `.proto` file at build time (`prost` with `protox`, no system `protoc`) |
 | `crates/viewwire-viewer` | Platform-independent viewer core: layer tree, transaction validation, animation; no GPU or network code |
-| `crates/viewwire-web` | Web viewer, compiled to WebAssembly: WebGL 2 renderer and WebSocket connection |
-| `crates/viewwire-demo-server` | Test server: serves `web/` and runs a demo app over WebSocket at `/ws` on the same port |
+| `crates/viewwire-web` | Web viewer, compiled to WebAssembly: WebGL 2 renderer (text rasterized by a 2D canvas), WebSocket connection, pointer input |
+| `crates/viewwire-app` | App-side framework: `Ui`, transport-independent `Session`, `App` trait, text and fonts, and widgets (button, grid layout) |
+| `crates/viewwire-demo-server` | Test server: serves `web/` and runs example apps (calculator, animation demo) over WebSocket at `/ws` on the same port |
 | `web/` | `index.html`; `web/pkg/` is generated and not committed |
 
 ## Build and run
@@ -46,5 +47,15 @@ cargo test --workspace                 # native tests
 cargo run -p viewwire-demo-server -- --listen 0.0.0.0:8080
 ```
 
-Then open `http://<host>:8080/`. Run clippy for both the native workspace and
-`-p viewwire-web --target wasm32-unknown-unknown`.
+Then open `http://<host>:8080/` for the calculator or
+`http://<host>:8080/?app=demo` for the animation demo.
+
+`./scripts/check.sh` runs rustfmt, clippy for the native and WebAssembly
+targets with warnings as errors, and all tests. CI runs the same script. It
+must pass before committing.
+
+New code needs tests. Widgets and apps can be tested against a real
+`viewwire_viewer::Scene`, which validates transactions exactly as the viewer
+does and can hit-test presses.
+
+Record notable changes under `Unreleased` in [CHANGELOG.md](CHANGELOG.md).

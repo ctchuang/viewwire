@@ -2,9 +2,11 @@
 //
 // This file is the specification of the messages exchanged between a ViewWire
 // app and a viewer. One transport message carries exactly one envelope
-// message (AppToViewer for the app-to-viewer direction).
+// message: AppToViewer from the app to the viewer, and ViewerToApp from the
+// viewer to the app.
 //
-// The viewer must treat everything it receives as untrusted. Where this file
+// The viewer must treat everything it receives as untrusted, and so must the
+// app. Where this file
 // says a message is "invalid", the viewer must reject the whole transaction
 // that contains it and leave its state unchanged.
 
@@ -20,6 +22,14 @@ package viewwire.v1;
 message AppToViewer {
   oneof body {
     Transaction transaction = 1;
+  }
+}
+
+// A message from the viewer to the app.
+message ViewerToApp {
+  oneof body {
+    Viewport viewport = 1;
+    PointerEvent pointer = 2;
   }
 }
 
@@ -76,6 +86,72 @@ message LayerProperties {
   // Fill color of the frame.
   // Default: fully transparent.
   Color background_color = 3;
+
+  // A line of text drawn inside the frame, above the background color and
+  // below the children. Text cannot be animated: an Animate whose `to` or
+  // `from` contains text is invalid.
+  // Default: no text.
+  Text text = 4;
+
+  // Color of the text. Can be animated.
+  // Default: opaque black.
+  Color text_color = 5;
+}
+
+// A single line of text laid out by the viewer inside the layer's frame.
+//
+// The viewer shapes and rasterizes the text with its own fonts, so the app
+// does not know the exact size of the text. It positions text by choosing the
+// frame and the alignment. Text that does not fit in the frame is clipped to
+// it. There is no wrapping; line breaks and other control characters are
+// drawn however the viewer's text engine draws them.
+message Text {
+  // The text, in UTF-8. An empty string means no text. Longer than 4096
+  // bytes is invalid.
+  string content = 1;
+
+  // If absent, the viewer's default sans-serif font at 16 logical pixels.
+  Font font = 2;
+
+  HorizontalAlignment horizontal_alignment = 3;
+  VerticalAlignment vertical_alignment = 4;
+}
+
+// A font request. The viewer uses the closest font it has: if it does not
+// have the family, it falls back to its default font of the same generic
+// kind, or to sans-serif.
+message Font {
+  // A font family name such as "Inter", or one of the generic families
+  // "sans-serif", "serif", and "monospace". Empty means "sans-serif". A name
+  // may contain only ASCII letters, digits, spaces, and hyphens, and be at
+  // most 64 bytes long; anything else is invalid.
+  string family = 1;
+
+  // The em size in logical pixels. Must be greater than 0 and at most 1024.
+  // 0 means 16.
+  float size = 2;
+
+  // Weight from 1 to 1000, where 400 is regular and 700 is bold. 0 means
+  // 400. Values above 1000 are invalid.
+  uint32 weight = 3;
+
+  bool italic = 4;
+}
+
+// An alignment value the viewer does not recognize is treated as the
+// default (0).
+enum HorizontalAlignment {
+  HORIZONTAL_ALIGNMENT_LEFT = 0;
+  HORIZONTAL_ALIGNMENT_CENTER = 1;
+  HORIZONTAL_ALIGNMENT_RIGHT = 2;
+}
+
+// The text's line box (ascent plus descent of the font) is placed at the top,
+// in the middle, or at the bottom of the frame.
+enum VerticalAlignment {
+  VERTICAL_ALIGNMENT_MIDDLE = 0;
+  VERTICAL_ALIGNMENT_TOP = 1;
+  VERTICAL_ALIGNMENT_BOTTOM = 2;
 }
 
 // Creates a layer, or updates it if a layer with this ID already exists.
@@ -143,7 +219,8 @@ message SetRoot {
 // animation continues smoothly from where it was.
 //
 // Interpolation is linear and per component: x, y, width, and height for a
-// frame; red, green, blue, and alpha for a color.
+// frame; red, green, blue, and alpha for a color. Text cannot be animated,
+// but its color can.
 //
 // Time is measured on the viewer's clock, starting when the transaction is
 // applied.
@@ -180,6 +257,56 @@ message CubicBezier {
   float y1 = 2;
   float x2 = 3;
   float y2 = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------
+
+// The size of the viewer's drawing area in logical pixels. The viewer sends
+// it as its first message on every connection, and again whenever the size
+// changes.
+message Viewport {
+  float width = 1;
+  float height = 2;
+}
+
+// A pointer (mouse button, touch, or pen) went down, went up, or was
+// cancelled. Pointer movement is not reported yet.
+//
+// After a pointer goes down, the viewer reports it going up or being
+// cancelled even if that happens outside the drawing area.
+message PointerEvent {
+  enum Phase {
+    PHASE_UNSPECIFIED = 0;
+    PHASE_DOWN = 1;
+    PHASE_UP = 2;
+    // The pointer was taken away without being released, for example by a
+    // system gesture. The app should undo whatever the press started.
+    PHASE_CANCEL = 3;
+  }
+  Phase phase = 1;
+
+  // Distinguishes pointers that are down at the same time, such as two
+  // fingers. Stays the same from down to up or cancel.
+  uint32 pointer_id = 2;
+
+  // Position in logical pixels relative to the top-left corner of the
+  // drawing area.
+  float x = 3;
+  float y = 4;
+
+  // The topmost layer under the pointer as displayed at the time of the
+  // event, or 0 if there is none. Only the root and its descendants are
+  // considered, and a subtree whose accumulated opacity is 0 is skipped. A
+  // frame contains a point on its left or top edge but not on its right or
+  // bottom edge. The background color does not matter, so a fully
+  // transparent layer can be hit.
+  //
+  // The viewer hit-tests because only it knows where animated layers are on
+  // screen. The app must not trust this value: it can name a layer that was
+  // just removed, or any number at all.
+  uint32 layer_id = 5;
 }
 
 // ---------------------------------------------------------------------------

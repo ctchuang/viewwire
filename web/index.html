@@ -15,6 +15,10 @@
       display: block;
       width: 100vw;
       height: 100vh;
+      /* Presses go to the app instead of scrolling or zooming the page. */
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
     }
     #viewwire-status {
       position: fixed;

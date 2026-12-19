@@ -3,7 +3,9 @@
 //! Connects to the app over a WebSocket at `/ws` on the page's own host,
 //! applies the transactions it receives to a [`Scene`], and draws the scene
 //! into the canvas with ID `viewwire` on every animation frame in which
-//! something changed.
+//! something changed. Reports the canvas size and pointer presses back to
+//! the app. The page's query string is passed on to the WebSocket URL, so
+//! that the server can tell which app to run.
 
 mod renderer;
 
@@ -11,10 +13,15 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use prost::Message;
-use viewwire_protocol::v1::{AppToViewer, app_to_viewer::Body};
-use viewwire_viewer::{DrawRect, Scene};
+use viewwire_protocol::v1::{
+    AppToViewer, PointerEvent as PointerMessage, ViewerToApp, Viewport, app_to_viewer,
+    pointer_event::Phase, viewer_to_app,
+};
+use viewwire_viewer::{DrawCommand, Scene};
 use wasm_bindgen::prelude::*;
-use web_sys::{BinaryType, CloseEvent, HtmlCanvasElement, MessageEvent, WebSocket, Window};
+use web_sys::{
+    BinaryType, CloseEvent, HtmlCanvasElement, MessageEvent, PointerEvent, WebSocket, Window,
+};
 
 use renderer::Renderer;
 
@@ -35,7 +42,7 @@ pub fn start() -> Result<(), JsValue> {
         .dyn_into()?;
 
     let viewer = Rc::new(RefCell::new(Viewer {
-        renderer: Renderer::new(canvas)?,
+        renderer: Renderer::new(canvas.clone())?,
         scene: Scene::new(),
         draw_list: Vec::new(),
         dirty: true,
@@ -43,6 +50,7 @@ pub fn start() -> Result<(), JsValue> {
         connection: None,
     }));
 
+    listen_for_pointers(&canvas, &viewer)?;
     let url = websocket_url(&window)?;
     connect(&viewer, url)?;
     run_frame_loop(viewer)
@@ -51,7 +59,7 @@ pub fn start() -> Result<(), JsValue> {
 struct Viewer {
     renderer: Renderer,
     scene: Scene,
-    draw_list: Vec<DrawRect>,
+    draw_list: Vec<DrawCommand>,
     /// The scene changed since it was last drawn.
     dirty: bool,
     /// An animation was running at the last draw, so the next frame must be
@@ -70,18 +78,55 @@ impl Viewer {
             }
         };
         match message.body {
-            Some(Body::Transaction(transaction)) => match self.scene.apply(&transaction, now()) {
-                Ok(()) => self.dirty = true,
-                Err(error) => warn(&format!("rejected transaction: {error}")),
-            },
+            Some(app_to_viewer::Body::Transaction(transaction)) => {
+                match self.scene.apply(&transaction, now()) {
+                    Ok(()) => self.dirty = true,
+                    Err(error) => warn(&format!("rejected transaction: {error}")),
+                }
+            }
             // A message from a newer protocol version.
             None => {}
         }
     }
 
+    /// Sends a message to the app if the connection is open; otherwise the
+    /// message is dropped.
+    fn send(&self, body: viewer_to_app::Body) {
+        let Some(connection) = &self.connection else {
+            return;
+        };
+        if connection.socket.ready_state() != WebSocket::OPEN {
+            return;
+        }
+        let bytes = ViewerToApp { body: Some(body) }.encode_to_vec();
+        if let Err(error) = connection.socket.send_with_u8_array(&bytes) {
+            warn(&format!("cannot send message: {error:?}"));
+        }
+    }
+
+    fn send_viewport(&self) {
+        let (width, height) = self.renderer.logical_size();
+        self.send(viewer_to_app::Body::Viewport(Viewport { width, height }));
+    }
+
+    fn pointer(&self, phase: Phase, event: &PointerEvent) {
+        let (x, y) = (event.offset_x() as f32, event.offset_y() as f32);
+        let layer_id = self.scene.hit_test(x, y, now()).unwrap_or(0);
+        self.send(viewer_to_app::Body::Pointer(PointerMessage {
+            phase: phase.into(),
+            pointer_id: event.pointer_id() as u32,
+            x,
+            y,
+            layer_id,
+        }));
+    }
+
     fn frame(&mut self) {
         let window = web_sys::window().expect("no window");
         let resized = self.renderer.resize(window.device_pixel_ratio());
+        if resized {
+            self.send_viewport();
+        }
         if !(self.dirty || self.animating || resized) {
             return;
         }
@@ -123,6 +168,10 @@ fn connect(viewer: &Rc<RefCell<Viewer>>, url: String) -> Result<(), JsValue> {
             let mut viewer = viewer.borrow_mut();
             viewer.scene = Scene::new();
             viewer.dirty = true;
+            // The viewport must be the first message on the connection.
+            let window = web_sys::window().expect("no window");
+            viewer.renderer.resize(window.device_pixel_ratio());
+            viewer.send_viewport();
             set_status("");
         })
     };
@@ -180,6 +229,40 @@ fn schedule_reconnect(viewer: Rc<RefCell<Viewer>>, url: String) {
     }
 }
 
+/// Reports pointer presses on the canvas to the app.
+fn listen_for_pointers(
+    canvas: &HtmlCanvasElement,
+    viewer: &Rc<RefCell<Viewer>>,
+) -> Result<(), JsValue> {
+    let handlers: [(&str, Phase); 3] = [
+        ("pointerdown", Phase::Down),
+        ("pointerup", Phase::Up),
+        ("pointercancel", Phase::Cancel),
+    ];
+    for (event_name, phase) in handlers {
+        let viewer = viewer.clone();
+        let canvas_for_capture = canvas.clone();
+        let handler = Closure::<dyn FnMut(PointerEvent)>::new(move |event: PointerEvent| {
+            // Only the primary mouse button presses; touch and pen report
+            // button 0 too. Cancel events carry no button.
+            if phase != Phase::Cancel && event.button() != 0 {
+                return;
+            }
+            if phase == Phase::Down {
+                event.prevent_default();
+                // Keeps the up or cancel event coming to the canvas even if
+                // the pointer leaves it.
+                let _ = canvas_for_capture.set_pointer_capture(event.pointer_id());
+            }
+            viewer.borrow().pointer(phase, &event);
+        });
+        canvas.add_event_listener_with_callback(event_name, handler.as_ref().unchecked_ref())?;
+        // The listeners live as long as the page.
+        handler.forget();
+    }
+    Ok(())
+}
+
 type FrameCallback = Rc<RefCell<Option<Closure<dyn FnMut()>>>>;
 
 fn run_frame_loop(viewer: Rc<RefCell<Viewer>>) -> Result<(), JsValue> {
@@ -205,7 +288,7 @@ fn request_animation_frame(callback: &Closure<dyn FnMut()>) {
 }
 
 /// The WebSocket URL on the page's own host, using `wss:` when the page was
-/// loaded over HTTPS.
+/// loaded over HTTPS, with the page's query string.
 fn websocket_url(window: &Window) -> Result<String, JsValue> {
     let location = window.location();
     let scheme = if location.protocol()? == "https:" {
@@ -213,7 +296,11 @@ fn websocket_url(window: &Window) -> Result<String, JsValue> {
     } else {
         "ws"
     };
-    Ok(format!("{scheme}://{}/ws", location.host()?))
+    Ok(format!(
+        "{scheme}://{}/ws{}",
+        location.host()?,
+        location.search()?
+    ))
 }
 
 /// Milliseconds on the viewer's clock.

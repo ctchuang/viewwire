@@ -6,6 +6,9 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[lints]
+workspace = true
+
 [lib]
 crate-type = ["cdylib"]
 
@@ -22,17 +25,24 @@ wasm-bindgen = "=0.2.130"
 version = "0.3.107"
 features = [
     "BinaryType",
+    "CanvasRenderingContext2d",
     "CloseEvent",
     "Document",
     "Element",
+    "Event",
+    "EventTarget",
     "HtmlCanvasElement",
     "Location",
     "MessageEvent",
+    "MouseEvent",
     "Performance",
+    "PointerEvent",
+    "TextMetrics",
     "WebGl2RenderingContext",
     "WebGlBuffer",
     "WebGlProgram",
     "WebGlShader",
+    "WebGlTexture",
     "WebGlUniformLocation",
     "WebGlVertexArrayObject",
     "WebSocket",

@@ -1,5 +1,7 @@
 //! Validated value types, converted from their protocol messages.
 
+use std::rc::Rc;
+
 use viewwire_protocol::v1;
 
 use crate::Error;
@@ -73,6 +75,127 @@ impl TryFrom<&v1::Color> for Color {
     }
 }
 
+/// Longest allowed text content, in UTF-8 bytes.
+pub const MAX_TEXT_BYTES: usize = 4096;
+/// Longest allowed font family name, in bytes.
+pub const MAX_FAMILY_BYTES: usize = 64;
+/// Largest allowed font size, in logical pixels.
+pub const MAX_FONT_SIZE: f32 = 1024.0;
+
+/// Horizontal placement of text in its frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum HorizontalAlignment {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+/// Vertical placement of the text's line box in its frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum VerticalAlignment {
+    #[default]
+    Middle,
+    Top,
+    Bottom,
+}
+
+/// A validated font request.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Font {
+    /// A family name or a generic family; never empty. Contains only ASCII
+    /// letters, digits, spaces, and hyphens.
+    pub family: String,
+    /// Em size in logical pixels, greater than 0.
+    pub size: f32,
+    /// 1 to 1000.
+    pub weight: u32,
+    pub italic: bool,
+}
+
+impl Default for Font {
+    fn default() -> Self {
+        Font {
+            family: "sans-serif".to_owned(),
+            size: 16.0,
+            weight: 400,
+            italic: false,
+        }
+    }
+}
+
+impl TryFrom<&v1::Font> for Font {
+    type Error = Error;
+
+    fn try_from(font: &v1::Font) -> Result<Self, Error> {
+        let family = if font.family.is_empty() {
+            "sans-serif".to_owned()
+        } else {
+            let allowed = |c: char| c.is_ascii_alphanumeric() || c == ' ' || c == '-';
+            if font.family.len() > MAX_FAMILY_BYTES || !font.family.chars().all(allowed) {
+                return Err(Error::InvalidFontFamily);
+            }
+            font.family.clone()
+        };
+        let size = finite(font.size, "font size")?;
+        let size = if size == 0.0 { 16.0 } else { size };
+        if !(size > 0.0 && size <= MAX_FONT_SIZE) {
+            return Err(Error::OutOfRange("font size"));
+        }
+        let weight = match font.weight {
+            0 => 400,
+            1..=1000 => font.weight,
+            _ => return Err(Error::OutOfRange("font weight")),
+        };
+        Ok(Font {
+            family,
+            size,
+            weight,
+            italic: font.italic,
+        })
+    }
+}
+
+/// Validated text content of a layer. Never empty: a layer without text has
+/// no `Text` at all.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Text {
+    pub content: String,
+    pub font: Font,
+    pub horizontal_alignment: HorizontalAlignment,
+    pub vertical_alignment: VerticalAlignment,
+}
+
+/// Converts a `Text` message: `None` if it has no content, which removes
+/// the text. The result is shared because the draw list refers to it.
+pub(crate) fn text_from_message(text: &v1::Text) -> Result<Option<Rc<Text>>, Error> {
+    if text.content.len() > MAX_TEXT_BYTES {
+        return Err(Error::OutOfRange("text length"));
+    }
+    if text.content.is_empty() {
+        return Ok(None);
+    }
+    let font = text.font.as_ref().map(Font::try_from).transpose()?;
+    // Unknown alignment values, from a newer protocol version, fall back to
+    // the default.
+    let horizontal_alignment = match v1::HorizontalAlignment::try_from(text.horizontal_alignment) {
+        Ok(v1::HorizontalAlignment::Center) => HorizontalAlignment::Center,
+        Ok(v1::HorizontalAlignment::Right) => HorizontalAlignment::Right,
+        _ => HorizontalAlignment::Left,
+    };
+    let vertical_alignment = match v1::VerticalAlignment::try_from(text.vertical_alignment) {
+        Ok(v1::VerticalAlignment::Top) => VerticalAlignment::Top,
+        Ok(v1::VerticalAlignment::Bottom) => VerticalAlignment::Bottom,
+        _ => VerticalAlignment::Middle,
+    };
+    Ok(Some(Rc::new(Text {
+        content: text.content.clone(),
+        font: font.unwrap_or_default(),
+        horizontal_alignment,
+        vertical_alignment,
+    })))
+}
+
 /// Linear interpolation between two values of the same type.
 pub(crate) trait Lerp: Copy {
     fn lerp(self, to: Self, t: f32) -> Self;
@@ -108,11 +231,14 @@ impl Lerp for Color {
 
 /// A validated `LayerProperties` message: each field is present only if the
 /// message set it.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Properties {
     pub frame: Option<Rect>,
     pub opacity: Option<f32>,
     pub background_color: Option<Color>,
+    /// `Some(None)` removes the text.
+    pub text: Option<Option<Rc<Text>>>,
+    pub text_color: Option<Color>,
 }
 
 impl Properties {
@@ -128,11 +254,21 @@ impl Properties {
                 .as_ref()
                 .map(Color::try_from)
                 .transpose()?,
+            text: message.text.as_ref().map(text_from_message).transpose()?,
+            text_color: message
+                .text_color
+                .as_ref()
+                .map(Color::try_from)
+                .transpose()?,
         })
     }
 
     pub fn is_empty(&self) -> bool {
-        self.frame.is_none() && self.opacity.is_none() && self.background_color.is_none()
+        self.frame.is_none()
+            && self.opacity.is_none()
+            && self.background_color.is_none()
+            && self.text.is_none()
+            && self.text_color.is_none()
     }
 }
 
@@ -168,5 +304,88 @@ mod tests {
             alpha: 1.0,
         };
         assert_eq!(Color::try_from(&color), Err(Error::OutOfRange("red")));
+    }
+
+    fn text(content: &str, font: Option<v1::Font>) -> v1::Text {
+        v1::Text {
+            content: content.to_owned(),
+            font,
+            horizontal_alignment: 0,
+            vertical_alignment: 0,
+        }
+    }
+
+    #[test]
+    fn empty_text_means_no_text() {
+        assert_eq!(text_from_message(&text("", None)), Ok(None));
+    }
+
+    #[test]
+    fn fills_in_font_defaults() {
+        let font = v1::Font::default();
+        let converted = text_from_message(&text("hi", Some(font))).unwrap().unwrap();
+        assert_eq!(converted.font, Font::default());
+    }
+
+    #[test]
+    fn rejects_unsafe_family_names() {
+        for family in ["Inter\"", "a;b", "x\u{0}", &"a".repeat(65)] {
+            let font = v1::Font {
+                family: family.to_owned(),
+                ..Default::default()
+            };
+            assert_eq!(
+                Font::try_from(&font),
+                Err(Error::InvalidFontFamily),
+                "{family}"
+            );
+        }
+        let font = v1::Font {
+            family: "Noto Sans-TC 2".to_owned(),
+            ..Default::default()
+        };
+        assert!(Font::try_from(&font).is_ok());
+    }
+
+    #[test]
+    fn rejects_bad_sizes_weights_and_lengths() {
+        let font = |size, weight| v1::Font {
+            size,
+            weight,
+            ..Default::default()
+        };
+        assert_eq!(
+            Font::try_from(&font(-1.0, 0)),
+            Err(Error::OutOfRange("font size"))
+        );
+        assert_eq!(
+            Font::try_from(&font(2000.0, 0)),
+            Err(Error::OutOfRange("font size"))
+        );
+        assert_eq!(
+            Font::try_from(&font(f32::NAN, 0)),
+            Err(Error::NonFinite("font size"))
+        );
+        assert_eq!(
+            Font::try_from(&font(12.0, 1001)),
+            Err(Error::OutOfRange("font weight"))
+        );
+        let long = "x".repeat(MAX_TEXT_BYTES + 1);
+        assert_eq!(
+            text_from_message(&text(&long, None)),
+            Err(Error::OutOfRange("text length"))
+        );
+    }
+
+    #[test]
+    fn unknown_alignment_falls_back_to_default() {
+        let message = v1::Text {
+            horizontal_alignment: 99,
+            vertical_alignment: 99,
+            ..text("hi", None)
+        };
+        let converted = text_from_message(&message).unwrap().unwrap();
+        assert_eq!(converted.horizontal_alignment, HorizontalAlignment::Left);
+        assert_eq!(converted.vertical_alignment, VerticalAlignment::Middle);
     }
 }
