@@ -22,6 +22,10 @@ commit messages, identifiers, and log and error messages.
 - The protocol is defined in proto3 and encoded as Protocol Buffers (`prost`).
   The schema is in `proto/viewwire/v1/viewwire.proto` and its design is
   described in [docs/protocol.md](docs/protocol.md). Keep the two in sync.
+- ViewWire has not been released publicly yet, so breaking backward
+  compatibility of the protocol (renumbering or reusing field numbers,
+  changing field types or meanings) is still acceptable. Once it is public,
+  it is not: changes must then be backward compatible.
 
 ## Layout
 
