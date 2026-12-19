@@ -20,3 +20,5 @@ commit messages, identifiers, and log and error messages.
 - The web viewer (WebGL) is the first client to implement.
 - WebSocket is the first transport. Keep the protocol transport-agnostic.
 - The protocol is defined in proto3 and encoded as Protocol Buffers (`prost`).
+  The schema is in `proto/viewwire/v1/viewwire.proto` and its design is
+  described in [docs/protocol.md](docs/protocol.md). Keep the two in sync.

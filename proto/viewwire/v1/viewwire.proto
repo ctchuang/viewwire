@@ -1,0 +1,206 @@
+// ViewWire protocol, version 1.
+//
+// This file is the specification of the messages exchanged between a ViewWire
+// app and a viewer. One transport message carries exactly one envelope
+// message (AppToViewer for the app-to-viewer direction).
+//
+// The viewer must treat everything it receives as untrusted. Where this file
+// says a message is "invalid", the viewer must reject the whole transaction
+// that contains it and leave its state unchanged.
+
+syntax = "proto3";
+
+package viewwire.v1;
+
+// ---------------------------------------------------------------------------
+// Envelope
+// ---------------------------------------------------------------------------
+
+// A message from the app to the viewer.
+message AppToViewer {
+  oneof body {
+    Transaction transaction = 1;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Transactions
+// ---------------------------------------------------------------------------
+
+// A group of operations applied atomically.
+//
+// The viewer applies the operations in order and then shows the result. It
+// never displays a state in which only some of the operations have been
+// applied.
+message Transaction {
+  repeated Operation operations = 1;
+}
+
+message Operation {
+  oneof kind {
+    SetLayer set_layer = 1;
+    RemoveLayer remove_layer = 2;
+    SetRoot set_root = 3;
+    Animate animate = 4;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Layers
+// ---------------------------------------------------------------------------
+
+// A layer is a rectangle in a tree. The viewer draws a layer by filling its
+// frame with its background color and then drawing its children in list
+// order, so later children appear on top of earlier ones.
+//
+// Layers are identified by an ID chosen by the app. ID 0 is not a valid
+// layer ID.
+
+// The visual properties of a layer. Every field is optional so that the same
+// message can express a full description, a partial update, or the target of
+// an animation.
+message LayerProperties {
+  // Position and size in the coordinate space of the parent layer.
+  // Default: a zero-sized rectangle at the origin.
+  Rect frame = 1;
+
+  // Opacity from 0 (transparent) to 1 (opaque). Values outside that range
+  // are invalid. A layer is drawn with its own opacity multiplied by the
+  // opacity of each of its ancestors.
+  // Default: 1.
+  optional float opacity = 2;
+
+  // Fill color of the frame.
+  // Default: fully transparent.
+  Color background_color = 3;
+}
+
+// Creates a layer, or updates it if a layer with this ID already exists.
+//
+// On creation, properties that are absent take their default values and the
+// layer has no children. On update, properties that are absent keep their
+// current values.
+//
+// Setting a property cancels any animation running on that property of this
+// layer.
+message SetLayer {
+  uint32 id = 1;
+
+  LayerProperties properties = 2;
+
+  // If present, replaces the list of children of this layer. If absent, the
+  // children are unchanged.
+  LayerList children = 3;
+}
+
+// An ordered list of layers, back to front.
+//
+// A layer has at most one parent. Listing a layer that is currently a child
+// of another layer moves it to the new parent. A list is invalid if it names
+// a layer that does not exist, names the same layer twice, or would make a
+// layer its own ancestor.
+message LayerList {
+  repeated uint32 ids = 1;
+}
+
+// Removes a layer and all of its descendants, and removes it from the
+// children of its parent. Animations running on removed layers are discarded.
+// Removing a layer that does not exist is invalid.
+message RemoveLayer {
+  uint32 id = 1;
+}
+
+// Selects the layer at the top of the displayed tree. Only the root layer and
+// its descendants are drawn. The frame of the root layer is relative to the
+// top-left corner of the viewer's drawing area.
+//
+// An ID of 0 clears the root, and nothing is drawn.
+message SetRoot {
+  uint32 id = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Animation
+// ---------------------------------------------------------------------------
+
+// Animates properties of one layer to new values.
+//
+// Each property present in `to` is animated. When the transaction is applied,
+// the layer's value for that property becomes the value in `to`, and the
+// viewer displays a value interpolated from the start value to it over the
+// duration. Once the animation ends the viewer displays the layer's value,
+// so nothing has to be sent when an animation finishes.
+//
+// The start value of a property is the value in `from` if it is present
+// there, and otherwise the value the viewer is displaying at the moment the
+// animation starts. A new animation on a property replaces any animation
+// already running on that property of the same layer, so an interrupted
+// animation continues smoothly from where it was.
+//
+// Interpolation is linear and per component: x, y, width, and height for a
+// frame; red, green, blue, and alpha for a color.
+//
+// Time is measured on the viewer's clock, starting when the transaction is
+// applied.
+message Animate {
+  uint32 layer_id = 1;
+
+  // Target values. Must contain at least one property.
+  LayerProperties to = 2;
+
+  // Optional explicit start values. A property present here but absent from
+  // `to` is ignored.
+  LayerProperties from = 3;
+
+  // Length of the animation in milliseconds. A duration of 0 applies the
+  // target values immediately.
+  uint32 duration_ms = 4;
+
+  // Time to wait before the animation starts, in milliseconds. During the
+  // delay the viewer displays the start value.
+  uint32 delay_ms = 5;
+
+  // Maps elapsed time to progress. If absent, progress is linear.
+  CubicBezier easing = 6;
+}
+
+// A cubic Bezier easing curve from (0, 0) to (1, 1) with control points
+// (x1, y1) and (x2, y2). The horizontal axis is the fraction of the duration
+// that has elapsed and the vertical axis is the progress of the animation.
+//
+// x1 and x2 must be in the range 0 to 1.
+message CubicBezier {
+  float x1 = 1;
+  float y1 = 2;
+  float x2 = 3;
+  float y2 = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Value types
+// ---------------------------------------------------------------------------
+
+// All floating-point values must be finite. A message that contains NaN or
+// an infinity is invalid.
+
+// A rectangle. Units are logical pixels: the viewer scales them by the pixel
+// density of the display. The origin is the top-left corner of the parent,
+// with x increasing to the right and y increasing downward.
+//
+// A negative width or height is invalid.
+message Rect {
+  float x = 1;
+  float y = 2;
+  float width = 3;
+  float height = 4;
+}
+
+// A color in the sRGB color space with straight (non-premultiplied) alpha.
+// Each component is in the range 0 to 1; values outside that range are
+// invalid.
+message Color {
+  float red = 1;
+  float green = 2;
+  float blue = 3;
+  float alpha = 4;
+}
