@@ -5,7 +5,8 @@ layers to a viewer on the user's device, which renders it locally. See
 [docs/philosophy.md](docs/philosophy.md) for the design principles; read it
 before making design decisions. Decisions already made, with their rationale,
 are recorded in [docs/design-decisions.md](docs/design-decisions.md); add new
-ones there.
+ones there. Questions that are raised but not yet decided go in
+[docs/open-questions.md](docs/open-questions.md).
 
 ## Language
 
