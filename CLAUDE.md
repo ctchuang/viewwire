@@ -3,7 +3,9 @@
 ViewWire is a remote UI framework: a headless app in the cloud sends a tree of
 layers to a viewer on the user's device, which renders it locally. See
 [docs/philosophy.md](docs/philosophy.md) for the design principles; read it
-before making design decisions.
+before making design decisions. Decisions already made, with their rationale,
+are recorded in [docs/design-decisions.md](docs/design-decisions.md); add new
+ones there.
 
 ## Language
 
@@ -16,3 +18,4 @@ commit messages, identifiers, and log and error messages.
 - Rust, with WebAssembly as a target for the web viewer.
 - The web viewer (WebGL) is the first client to implement.
 - WebSocket is the first transport. Keep the protocol transport-agnostic.
+- The protocol is defined in proto3 and encoded as Protocol Buffers (`prost`).
