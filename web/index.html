@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ViewWire</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+    }
+    #viewwire {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    #viewwire-status {
+      position: fixed;
+      left: 12px;
+      bottom: 12px;
+      color: #aaa;
+      font: 13px system-ui, sans-serif;
+    }
+    #viewwire-status:empty {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="viewwire"></canvas>
+  <div id="viewwire-status">Loading</div>
+  <script type="module">
+    import init from "./pkg/viewwire_web.js";
+    init().catch((error) => {
+      document.getElementById("viewwire-status").textContent = `Failed to start: ${error}`;
+    });
+  </script>
+</body>
+</html>

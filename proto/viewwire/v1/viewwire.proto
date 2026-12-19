@@ -36,6 +36,9 @@ message Transaction {
   repeated Operation operations = 1;
 }
 
+// An operation of a kind the viewer does not recognize, sent by an app built
+// against a newer version of the protocol, is ignored. The same applies to an
+// envelope whose body the viewer does not recognize.
 message Operation {
   oneof kind {
     SetLayer set_layer = 1;
@@ -114,7 +117,9 @@ message RemoveLayer {
 // its descendants are drawn. The frame of the root layer is relative to the
 // top-left corner of the viewer's drawing area.
 //
-// An ID of 0 clears the root, and nothing is drawn.
+// An ID of 0 clears the root, and nothing is drawn. Selecting a layer that
+// does not exist is invalid. If the root layer is removed, the root is
+// cleared.
 message SetRoot {
   uint32 id = 1;
 }
@@ -133,7 +138,7 @@ message SetRoot {
 //
 // The start value of a property is the value in `from` if it is present
 // there, and otherwise the value the viewer is displaying at the moment the
-// animation starts. A new animation on a property replaces any animation
+// transaction is applied, even if the animation has a delay. A new animation on a property replaces any animation
 // already running on that property of the same layer, so an interrupted
 // animation continues smoothly from where it was.
 //
@@ -143,6 +148,7 @@ message SetRoot {
 // Time is measured on the viewer's clock, starting when the transaction is
 // applied.
 message Animate {
+  // The layer to animate. Animating a layer that does not exist is invalid.
   uint32 layer_id = 1;
 
   // Target values. Must contain at least one property.

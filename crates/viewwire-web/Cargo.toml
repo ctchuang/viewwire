@@ -1,0 +1,41 @@
+[package]
+name = "viewwire-web"
+description = "ViewWire web viewer: WebGL rendering and WebSocket transport, compiled to WebAssembly."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+console_error_panic_hook = "0.1.7"
+js-sys = "0.3.107"
+prost.workspace = true
+viewwire-protocol.workspace = true
+viewwire-viewer.workspace = true
+# Must match the version of the wasm-bindgen CLI exactly.
+wasm-bindgen = "=0.2.130"
+
+[dependencies.web-sys]
+version = "0.3.107"
+features = [
+    "BinaryType",
+    "CloseEvent",
+    "Document",
+    "Element",
+    "HtmlCanvasElement",
+    "Location",
+    "MessageEvent",
+    "Performance",
+    "WebGl2RenderingContext",
+    "WebGlBuffer",
+    "WebGlProgram",
+    "WebGlShader",
+    "WebGlUniformLocation",
+    "WebGlVertexArrayObject",
+    "WebSocket",
+    "Window",
+    "console",
+]

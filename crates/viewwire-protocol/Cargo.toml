@@ -1,0 +1,16 @@
+[package]
+name = "viewwire-protocol"
+description = "Generated Rust types for the ViewWire protocol."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+prost.workspace = true
+
+[build-dependencies]
+prost-build = "0.14.6"
+# A pure-Rust protobuf compiler, so that the build does not need a
+# system-installed protoc.
+protox = "0.10.0"

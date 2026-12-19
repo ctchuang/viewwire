@@ -1,0 +1,10 @@
+[package]
+name = "viewwire-viewer"
+description = "Platform-independent core of a ViewWire viewer: layer tree, validation, and animation."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+viewwire-protocol.workspace = true

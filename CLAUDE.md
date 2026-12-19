@@ -22,3 +22,29 @@ commit messages, identifiers, and log and error messages.
 - The protocol is defined in proto3 and encoded as Protocol Buffers (`prost`).
   The schema is in `proto/viewwire/v1/viewwire.proto` and its design is
   described in [docs/protocol.md](docs/protocol.md). Keep the two in sync.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `crates/viewwire-protocol` | Rust types generated from the `.proto` file at build time (`prost` with `protox`, no system `protoc`) |
+| `crates/viewwire-viewer` | Platform-independent viewer core: layer tree, transaction validation, animation; no GPU or network code |
+| `crates/viewwire-web` | Web viewer, compiled to WebAssembly: WebGL 2 renderer and WebSocket connection |
+| `crates/viewwire-demo-server` | Test server: serves `web/` and runs a demo app over WebSocket at `/ws` on the same port |
+| `web/` | `index.html`; `web/pkg/` is generated and not committed |
+
+## Build and run
+
+Requires the `wasm32-unknown-unknown` target and a `wasm-bindgen` CLI whose
+version exactly matches the `wasm-bindgen` crate in
+`crates/viewwire-web/Cargo.toml`
+(`cargo install --locked wasm-bindgen-cli --version <version>`).
+
+```sh
+cargo test --workspace                 # native tests
+./scripts/build-web.sh                 # builds web/pkg
+cargo run -p viewwire-demo-server -- --listen 0.0.0.0:8080
+```
+
+Then open `http://<host>:8080/`. Run clippy for both the native workspace and
+`-p viewwire-web --target wasm32-unknown-unknown`.

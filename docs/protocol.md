@@ -83,7 +83,8 @@ a whole; if the list is absent, the children are unchanged.
   there.
 - `SetRoot` selects the root. Only the root and its descendants are drawn.
   Layers that are not reachable from the root still exist and can be attached
-  later.
+  later. If the root layer is removed, the root is cleared and nothing is
+  drawn.
 - `RemoveLayer` removes a layer together with all of its descendants.
 
 ## Animation
@@ -108,7 +109,8 @@ The rules:
    sends nothing when an animation finishes.
 2. **The default start value is what is on screen.** If `from` does not give a
    start value for a property, the animation starts from the value the viewer
-   is displaying at that moment.
+   is displaying when the transaction is applied, even if the animation has
+   a delay.
 3. **A new animation replaces the old one.** Starting an animation on a
    property replaces any animation already running on that property of the
    same layer. Combined with rule 2, an interrupted animation continues
@@ -153,7 +155,14 @@ The following are invalid:
 - A children list that names a layer that does not exist, names the same
   layer twice, or would make a layer its own ancestor
 - Removing a layer that does not exist
-- An `Animate` whose `to` contains no properties
+- Selecting a root layer that does not exist
+- Animating a layer that does not exist, or an `Animate` whose `to` contains
+  no properties
+
+An operation of a kind the viewer does not recognize is not invalid: the
+viewer ignores it, and likewise an envelope whose body it does not recognize.
+This lets an app built against a newer protocol version still drive an older
+viewer, at the cost of features the viewer does not have.
 
 ## Not yet in the protocol
 

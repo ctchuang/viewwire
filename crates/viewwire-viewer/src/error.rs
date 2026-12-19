@@ -1,0 +1,37 @@
+use std::fmt;
+
+/// Why a transaction was rejected. A rejected transaction leaves the scene
+/// unchanged.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    /// Layer ID 0 was used where a layer is required.
+    ZeroLayerId,
+    /// An operation refers to a layer that does not exist.
+    UnknownLayer(u32),
+    /// A children list names the same layer twice.
+    DuplicateChild(u32),
+    /// A children list would make a layer its own ancestor.
+    Cycle(u32),
+    /// A floating-point value is NaN or infinite.
+    NonFinite(&'static str),
+    /// A value is outside its allowed range.
+    OutOfRange(&'static str),
+    /// An animation has no target properties.
+    EmptyAnimation(u32),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::ZeroLayerId => write!(f, "layer ID 0 is not valid"),
+            Error::UnknownLayer(id) => write!(f, "layer {id} does not exist"),
+            Error::DuplicateChild(id) => write!(f, "layer {id} is listed twice"),
+            Error::Cycle(id) => write!(f, "layer {id} would become its own ancestor"),
+            Error::NonFinite(what) => write!(f, "{what} is not finite"),
+            Error::OutOfRange(what) => write!(f, "{what} is out of range"),
+            Error::EmptyAnimation(id) => write!(f, "animation of layer {id} has no target values"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}

@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/ctchuang/viewwire"
+
+[workspace.dependencies]
+prost = "0.14.6"
+viewwire-protocol = { path = "crates/viewwire-protocol" }
+viewwire-viewer = { path = "crates/viewwire-viewer" }
+
+[profile.release]
+# Keeps the WebAssembly viewer small. Also applies to native binaries,
+# which is harmless at this stage.
+opt-level = "s"
+lto = true
