@@ -1,15 +1,19 @@
 //! Draws a list of draw commands with WebGL 2.
 //!
-//! Fills are colored triangles. Text is rasterized by the browser into an
-//! offscreen 2D canvas as a white coverage mask, uploaded as a texture, and
+//! Every layer is a quad whose corners are mapped by the layer's matrix to
+//! homogeneous coordinates; the GPU does the perspective divide, so texture
+//! coordinates are interpolated correctly on tilted layers. Fills are
+//! colored quads. Text is rasterized by the browser into an offscreen 2D
+//! canvas as a white coverage mask, uploaded as a mipmapped texture, and
 //! drawn as a quad tinted with the text color, so that animating the color
-//! never rasterizes again. Textures are cached by content, font, and pixel
-//! density, and freed when a frame no longer uses them.
+//! never rasterizes again. Text is clipped to its layer in the fragment
+//! shader, which works under any transform. Textures are cached by content,
+//! font, and pixel density, and freed when a frame no longer uses them.
 
 use std::collections::HashMap;
 
 use viewwire_viewer::{
-    Color, DrawCommand, Font, HorizontalAlignment, Rect, Text, VerticalAlignment,
+    Color, DrawCommand, Font, HorizontalAlignment, Quad, Text, VerticalAlignment,
 };
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
@@ -18,19 +22,27 @@ use web_sys::{
 };
 
 const VERTEX_SHADER: &str = r#"#version 300 es
-in vec2 a_position;
+// Homogeneous x, y, and w, in logical pixels before the divide by w.
+in vec3 a_position;
 in vec2 a_uv;
+// Position in the layer's frame: (0, 0) top left, (1, 1) bottom right.
+in vec2 a_local;
 in vec4 a_color;
 // Size of the drawing area in logical pixels.
 uniform vec2 u_viewport;
 out vec2 v_uv;
+out vec2 v_local;
 out vec4 v_color;
 
 void main() {
-    vec2 clip = a_position / u_viewport * 2.0 - 1.0;
-    // Logical coordinates have y pointing down; clip space has it up.
-    gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+    float w = a_position.z;
+    // The same mapping as from logical pixels to clip space, applied before
+    // the divide by w. Logical y points down; clip space y points up. Depth
+    // is not used: layers are drawn in tree order.
+    vec2 clip = a_position.xy / u_viewport * 2.0 - w;
+    gl_Position = vec4(clip.x, -clip.y, 0.0, w);
     v_uv = a_uv;
+    v_local = a_local;
     v_color = a_color;
 }
 "#;
@@ -38,20 +50,28 @@ void main() {
 const FRAGMENT_SHADER: &str = r#"#version 300 es
 precision mediump float;
 in vec2 v_uv;
+in vec2 v_local;
 in vec4 v_color;
-// Whether to multiply by the coverage in u_texture.
+// Whether to multiply by the coverage in u_texture, clipped to the frame.
 uniform bool u_textured;
 uniform sampler2D u_texture;
 out vec4 o_color;
 
 void main() {
-    float coverage = u_textured ? texture(u_texture, v_uv).a : 1.0;
+    float coverage = 1.0;
+    if (u_textured) {
+        if (any(lessThan(v_local, vec2(0.0))) || any(greaterThan(v_local, vec2(1.0)))) {
+            discard;
+        }
+        coverage = texture(u_texture, v_uv).a;
+    }
     o_color = v_color * coverage;
 }
 "#;
 
-/// Floats per vertex: x, y, u, v, then premultiplied red, green, blue, alpha.
-const VERTEX_FLOATS: usize = 8;
+/// Floats per vertex: homogeneous x, y, w; texture u, v; local x, y in the
+/// frame; then premultiplied red, green, blue, alpha.
+const VERTEX_FLOATS: usize = 11;
 const VERTICES_PER_QUAD: usize = 6;
 /// Upper bound on the size of a text texture in device pixels; text beyond
 /// it is cut off.
@@ -74,16 +94,8 @@ struct TextTexture {
 
 /// A range of the vertex buffer drawn with one draw call.
 enum Batch {
-    Fills {
-        first: usize,
-        count: usize,
-    },
-    Text {
-        first: usize,
-        key: String,
-        /// Scissor rectangle in device pixels, origin at the bottom left.
-        clip: [i32; 4],
-    },
+    Fills { first: usize, count: usize },
+    Text { first: usize, key: String },
 }
 
 pub struct Renderer {
@@ -124,7 +136,12 @@ impl Renderer {
         gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&buffer));
 
         let stride = (VERTEX_FLOATS * size_of::<f32>()) as i32;
-        for (name, size, offset) in [("a_position", 2, 0), ("a_uv", 2, 2), ("a_color", 4, 4)] {
+        for (name, size, offset) in [
+            ("a_position", 3, 0),
+            ("a_uv", 2, 3),
+            ("a_local", 2, 5),
+            ("a_color", 4, 7),
+        ] {
             let location = attribute(&gl, &program, name)?;
             gl.enable_vertex_attrib_array(location);
             gl.vertex_attrib_pointer_with_i32(
@@ -224,9 +241,10 @@ impl Renderer {
         self.batches.clear();
         for command in commands {
             match command {
-                DrawCommand::Fill { rect, color } => {
+                DrawCommand::Fill { quad, color } => {
                     let first = self.vertices.len() / VERTEX_FLOATS;
-                    push_quad(&mut self.vertices, *rect, [0.0; 4], *color);
+                    let whole = [0.0, 0.0, quad.width, quad.height];
+                    push_quad(&mut self.vertices, quad, whole, [0.0; 4], *color);
                     match self.batches.last_mut() {
                         Some(Batch::Fills { count, .. }) => *count += VERTICES_PER_QUAD,
                         _ => self.batches.push(Batch::Fills {
@@ -235,12 +253,12 @@ impl Renderer {
                         }),
                     }
                 }
-                DrawCommand::Text { frame, text, color } => self.build_text(*frame, text, *color),
+                DrawCommand::Text { quad, text, color } => self.build_text(quad, text, *color),
             }
         }
     }
 
-    fn build_text(&mut self, frame: Rect, text: &Text, color: Color) {
+    fn build_text(&mut self, quad: &Quad, text: &Text, color: Color) {
         let scale = self.device_pixel_ratio;
         let css_font = css_font(&text.font, scale);
         let key = format!("{scale}\u{0}{css_font}\u{0}{}", text.content);
@@ -255,49 +273,38 @@ impl Renderer {
         let texture = self.text_textures.get_mut(&key).expect("inserted above");
         texture.last_used = self.frame_number;
 
-        // Place the texture in device pixels, then snap it to whole pixels so
-        // that texels map exactly onto the screen and the text stays sharp.
-        let (texture_width, texture_height) = (texture.width as f32, texture.height as f32);
-        let left = frame.x * scale;
-        let top = frame.y * scale;
-        let frame_width = frame.width * scale;
-        let frame_height = frame.height * scale;
+        // Place the texture in the layer's coordinates, in logical pixels.
+        let width = texture.width as f32 / scale;
+        let height = texture.height as f32 / scale;
+        let advance = texture.advance / scale;
+        let padding = texture.padding / scale;
         let origin = match text.horizontal_alignment {
-            HorizontalAlignment::Left => left,
-            HorizontalAlignment::Center => left + (frame_width - texture.advance) / 2.0,
-            HorizontalAlignment::Right => left + frame_width - texture.advance,
+            HorizontalAlignment::Left => 0.0,
+            HorizontalAlignment::Center => (quad.width - advance) / 2.0,
+            HorizontalAlignment::Right => quad.width - advance,
         };
-        let x = (origin - texture.padding).round();
-        let y = match text.vertical_alignment {
-            VerticalAlignment::Top => top,
-            VerticalAlignment::Middle => top + (frame_height - texture_height) / 2.0,
-            VerticalAlignment::Bottom => top + frame_height - texture_height,
+        let mut x = origin - padding;
+        let mut y = match text.vertical_alignment {
+            VerticalAlignment::Top => 0.0,
+            VerticalAlignment::Middle => (quad.height - height) / 2.0,
+            VerticalAlignment::Bottom => quad.height - height,
+        };
+        // On a layer that is only moved, snap to whole device pixels so that
+        // texels map exactly onto the screen and the text stays sharp.
+        if let Some((tx, ty)) = quad.transform.as_translation() {
+            x = ((tx + x) * scale).round() / scale - tx;
+            y = ((ty + y) * scale).round() / scale - ty;
         }
-        .round();
-        let quad = Rect {
-            x: x / scale,
-            y: y / scale,
-            width: texture_width / scale,
-            height: texture_height / scale,
-        };
-
-        // Clip to the frame. The scissor box has its origin at the bottom
-        // left of the canvas.
-        let canvas_height = self.canvas.height() as f32;
-        let clip_left = left.floor();
-        let clip_right = (left + frame_width).ceil();
-        let clip_top = top.floor();
-        let clip_bottom = (top + frame_height).ceil();
-        let clip = [
-            clip_left as i32,
-            (canvas_height - clip_bottom) as i32,
-            (clip_right - clip_left).max(0.0) as i32,
-            (clip_bottom - clip_top).max(0.0) as i32,
-        ];
 
         let first = self.vertices.len() / VERTEX_FLOATS;
-        push_quad(&mut self.vertices, quad, [0.0, 0.0, 1.0, 1.0], color);
-        self.batches.push(Batch::Text { first, key, clip });
+        push_quad(
+            &mut self.vertices,
+            quad,
+            [x, y, x + width, y + height],
+            [0.0, 0.0, 1.0, 1.0],
+            color,
+        );
+        self.batches.push(Batch::Text { first, key });
     }
 
     /// Draws `content` in white into a new texture, or returns `None` if it
@@ -343,7 +350,9 @@ impl Renderer {
         let texture = gl.create_texture()?;
         gl.bind_texture(Gl::TEXTURE_2D, Some(&texture));
         for (parameter, value) in [
-            (Gl::TEXTURE_MIN_FILTER, Gl::LINEAR),
+            // Mipmaps keep text smooth when a layer is scaled down or tilted
+            // away.
+            (Gl::TEXTURE_MIN_FILTER, Gl::LINEAR_MIPMAP_LINEAR),
             (Gl::TEXTURE_MAG_FILTER, Gl::LINEAR),
             (Gl::TEXTURE_WRAP_S, Gl::CLAMP_TO_EDGE),
             (Gl::TEXTURE_WRAP_T, Gl::CLAMP_TO_EDGE),
@@ -364,6 +373,7 @@ impl Renderer {
             gl.delete_texture(Some(&texture));
             return None;
         }
+        gl.generate_mipmap(Gl::TEXTURE_2D);
         Some(TextTexture {
             texture,
             width,
@@ -391,23 +401,19 @@ impl Renderer {
         for batch in &self.batches {
             match batch {
                 Batch::Fills { first, count } => {
-                    gl.disable(Gl::SCISSOR_TEST);
                     gl.uniform1i(Some(&self.textured_uniform), 0);
                     gl.draw_arrays(Gl::TRIANGLES, *first as i32, *count as i32);
                 }
-                Batch::Text { first, key, clip } => {
+                Batch::Text { first, key } => {
                     let Some(texture) = self.text_textures.get(key) else {
                         continue;
                     };
-                    gl.enable(Gl::SCISSOR_TEST);
-                    gl.scissor(clip[0], clip[1], clip[2], clip[3]);
                     gl.uniform1i(Some(&self.textured_uniform), 1);
                     gl.bind_texture(Gl::TEXTURE_2D, Some(&texture.texture));
                     gl.draw_arrays(Gl::TRIANGLES, *first as i32, VERTICES_PER_QUAD as i32);
                 }
             }
         }
-        gl.disable(Gl::SCISSOR_TEST);
     }
 
     fn free_unused_textures(&mut self) {
@@ -423,13 +429,13 @@ impl Renderer {
     }
 }
 
-/// Appends two triangles covering `rect`. `uv` is left, top, right, bottom
-/// texture coordinates.
-fn push_quad(vertices: &mut Vec<f32>, rect: Rect, uv: [f32; 4], color: Color) {
+/// Appends two triangles covering `area` (left, top, right, bottom in the
+/// layer's coordinates) of `quad`, with texture coordinates `uv` (left, top,
+/// right, bottom).
+fn push_quad(vertices: &mut Vec<f32>, quad: &Quad, area: [f32; 4], uv: [f32; 4], color: Color) {
     let a = color.alpha;
     let rgba = [color.red * a, color.green * a, color.blue * a, a];
-    let (left, top) = (rect.x, rect.y);
-    let (right, bottom) = (rect.x + rect.width, rect.y + rect.height);
+    let [left, top, right, bottom] = area;
     let [u0, v0, u1, v1] = uv;
     for (x, y, u, v) in [
         (left, top, u0, v0),
@@ -439,7 +445,8 @@ fn push_quad(vertices: &mut Vec<f32>, rect: Rect, uv: [f32; 4], color: Color) {
         (right, top, u1, v0),
         (right, bottom, u1, v1),
     ] {
-        vertices.extend_from_slice(&[x, y, u, v]);
+        let [px, py, _, pw] = quad.transform.project(x, y);
+        vertices.extend_from_slice(&[px, py, pw, u, v, x / quad.width, y / quad.height]);
         vertices.extend_from_slice(&rgba);
     }
 }

@@ -4,7 +4,8 @@ use std::rc::Rc;
 use viewwire_protocol::v1::{self, operation::Kind};
 
 use crate::animation::{Animation, displayed};
-use crate::value::Properties;
+use crate::matrix::Mat4;
+use crate::value::{Perspective, Properties, Transform};
 use crate::{Color, CubicBezier, Error, Rect, Text};
 
 /// The default text color: opaque black.
@@ -22,10 +23,15 @@ struct Layer {
     background_color: Color,
     text: Option<Rc<Text>>,
     text_color: Color,
+    transform: Transform,
+    child_perspective: Perspective,
+    backface_visible: bool,
     frame_animation: Option<Animation<Rect>>,
     opacity_animation: Option<Animation<f32>>,
     background_color_animation: Option<Animation<Color>>,
     text_color_animation: Option<Animation<Color>>,
+    transform_animation: Option<Animation<Transform>>,
+    child_perspective_animation: Option<Animation<Perspective>>,
     parent: Option<u32>,
     children: Vec<u32>,
 }
@@ -38,10 +44,15 @@ impl Default for Layer {
             background_color: Color::default(),
             text: None,
             text_color: BLACK,
+            transform: Transform::default(),
+            child_perspective: Perspective::default(),
+            backface_visible: true,
             frame_animation: None,
             opacity_animation: None,
             background_color_animation: None,
             text_color_animation: None,
+            transform_animation: None,
+            child_perspective_animation: None,
             parent: None,
             children: Vec::new(),
         }
@@ -71,6 +82,17 @@ impl Layer {
             self.text_color = color;
             self.text_color_animation = None;
         }
+        if let Some(transform) = properties.transform {
+            self.transform = transform;
+            self.transform_animation = None;
+        }
+        if let Some(perspective) = properties.child_perspective {
+            self.child_perspective = perspective;
+            self.child_perspective_animation = None;
+        }
+        if let Some(visible) = properties.backface_visible {
+            self.backface_visible = visible;
+        }
     }
 
     fn is_animating(&self, now: f64) -> bool {
@@ -80,23 +102,48 @@ impl Layer {
                 .background_color_animation
                 .is_some_and(|a| a.is_running(now))
             || self.text_color_animation.is_some_and(|a| a.is_running(now))
+            || self.transform_animation.is_some_and(|a| a.is_running(now))
+            || self
+                .child_perspective_animation
+                .is_some_and(|a| a.is_running(now))
     }
 }
 
-/// Something to draw. Rectangles are in logical pixels relative to the
-/// top-left corner of the drawing area. Colors are straight-alpha, with the
-/// accumulated opacity of the layer and its ancestors already multiplied into
-/// `alpha`.
+/// Where a layer's content goes on screen: its own rectangle, from (0, 0) to
+/// (`width`, `height`) in the layer's coordinates, mapped by `transform` to
+/// homogeneous coordinates in logical pixels relative to the top-left corner
+/// of the drawing area.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Quad {
+    pub transform: Mat4,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// Something to draw. Colors are straight-alpha, with the accumulated opacity
+/// of the layer and its ancestors already multiplied into `alpha`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DrawCommand {
-    /// Fill a rectangle with a color.
-    Fill { rect: Rect, color: Color },
-    /// Draw a line of text laid out in `frame` and clipped to it.
+    /// Fill the quad with a color.
+    Fill { quad: Quad, color: Color },
+    /// Draw a line of text laid out in the quad and clipped to it.
     Text {
-        frame: Rect,
+        quad: Quad,
         text: Rc<Text>,
         color: Color,
     },
+}
+
+/// A displayed layer as found by [`Scene::walk`].
+struct Placed<'a> {
+    id: u32,
+    layer: &'a Layer,
+    quad: Quad,
+    /// Accumulated opacity, greater than 0.
+    opacity: f32,
+    /// Whether the layer's own background and text are shown, which they are
+    /// not if the layer faces away and hides its back.
+    shows_content: bool,
 }
 
 /// The layer tree as the viewer currently knows it.
@@ -128,21 +175,27 @@ impl Scene {
         Ok(())
     }
 
-    /// Appends what is visible at time `now` to `out`, back to front.
-    /// Returns whether any visible layer is animating, in which case the
-    /// caller should draw again on the next frame.
-    pub fn draw(&self, now: f64, out: &mut Vec<DrawCommand>) -> bool {
+    /// Visits the displayed tree at time `now` in drawing order: depth-first,
+    /// parents before children, children in list order. `animating` is
+    /// called for every layer reached, `visit` for every layer whose
+    /// accumulated opacity is above 0. A subtree whose accumulated opacity is
+    /// 0 is skipped.
+    fn walk<'a>(
+        &'a self,
+        now: f64,
+        mut animating: impl FnMut(&Layer),
+        mut visit: impl FnMut(Placed<'a>),
+    ) {
         let Some(root) = self.root else {
-            return false;
+            return;
         };
-        let mut animating = false;
-
-        // Depth-first, parents before children, children in list order. An
-        // explicit stack keeps a deep tree from overflowing the call stack.
-        let mut stack = vec![(root, 0.0_f32, 0.0_f32, 1.0_f32)];
-        while let Some((id, origin_x, origin_y, inherited_opacity)) = stack.pop() {
+        // Each entry carries the matrix from the parent's coordinates to the
+        // screen, perspective included. An explicit stack keeps a deep tree
+        // from overflowing the call stack.
+        let mut stack = vec![(root, Mat4::IDENTITY, 1.0_f32)];
+        while let Some((id, parent_to_screen, inherited_opacity)) = stack.pop() {
             let layer = &self.layers[&id];
-            animating |= layer.is_animating(now);
+            animating(layer);
 
             let opacity =
                 inherited_opacity * displayed(layer.opacity, &layer.opacity_animation, now);
@@ -152,74 +205,124 @@ impl Scene {
             }
 
             let frame = displayed(layer.frame, &layer.frame_animation, now);
-            let mut color = displayed(
-                layer.background_color,
-                &layer.background_color_animation,
+            let transform = displayed(layer.transform, &layer.transform_animation, now);
+            let to_screen = parent_to_screen
+                .mul(&Mat4::translation(frame.x, frame.y, 0.0))
+                .mul(&Mat4::from_transform(&transform, frame.width, frame.height));
+            let shows_content =
+                layer.backface_visible || to_screen.shows_front(frame.width, frame.height);
+
+            let perspective = displayed(
+                layer.child_perspective,
+                &layer.child_perspective_animation,
                 now,
             );
-            color.alpha *= opacity;
-
-            let x = origin_x + frame.x;
-            let y = origin_y + frame.y;
-            let rect = Rect {
-                x,
-                y,
-                width: frame.width,
-                height: frame.height,
+            let children_to_screen = if perspective.0 > 0.0 {
+                // The eye is in front of the center of this layer's frame.
+                let (cx, cy) = (frame.width / 2.0, frame.height / 2.0);
+                to_screen
+                    .mul(&Mat4::translation(cx, cy, 0.0))
+                    .mul(&Mat4::perspective(perspective.0))
+                    .mul(&Mat4::translation(-cx, -cy, 0.0))
+            } else {
+                to_screen
             };
-            let has_area = frame.width > 0.0 && frame.height > 0.0;
-            if color.alpha > 0.0 && has_area {
-                out.push(DrawCommand::Fill { rect, color });
-            }
-            if let Some(text) = &layer.text {
-                let mut color = displayed(layer.text_color, &layer.text_color_animation, now);
-                color.alpha *= opacity;
-                if color.alpha > 0.0 && has_area {
-                    out.push(DrawCommand::Text {
-                        frame: rect,
-                        text: text.clone(),
-                        color,
-                    });
-                }
+            for &child in layer.children.iter().rev() {
+                stack.push((child, children_to_screen, opacity));
             }
 
-            for &child in layer.children.iter().rev() {
-                stack.push((child, x, y, opacity));
-            }
+            visit(Placed {
+                id,
+                layer,
+                quad: Quad {
+                    transform: to_screen,
+                    width: frame.width,
+                    height: frame.height,
+                },
+                opacity,
+                shows_content,
+            });
         }
+    }
+
+    /// Appends what is visible at time `now` to `out`, back to front.
+    /// Returns whether any visible layer is animating, in which case the
+    /// caller should draw again on the next frame.
+    pub fn draw(&self, now: f64, out: &mut Vec<DrawCommand>) -> bool {
+        let mut animating = false;
+        self.walk(
+            now,
+            |layer| animating |= layer.is_animating(now),
+            |placed| {
+                let Placed {
+                    layer,
+                    quad,
+                    opacity,
+                    shows_content,
+                    ..
+                } = placed;
+                if !shows_content || quad.width <= 0.0 || quad.height <= 0.0 {
+                    return;
+                }
+                let mut color = displayed(
+                    layer.background_color,
+                    &layer.background_color_animation,
+                    now,
+                );
+                color.alpha *= opacity;
+                if color.alpha > 0.0 {
+                    out.push(DrawCommand::Fill { quad, color });
+                }
+                if let Some(text) = &layer.text {
+                    let mut color = displayed(layer.text_color, &layer.text_color_animation, now);
+                    color.alpha *= opacity;
+                    if color.alpha > 0.0 {
+                        out.push(DrawCommand::Text {
+                            quad,
+                            text: text.clone(),
+                            color,
+                        });
+                    }
+                }
+            },
+        );
         animating
     }
 
-    /// The topmost displayed layer whose frame contains the point (`x`, `y`)
-    /// at time `now`, in logical pixels relative to the drawing area.
+    /// The topmost displayed layer under the point (`x`, `y`) at time `now`,
+    /// in logical pixels relative to the drawing area.
     ///
     /// Follows the drawing order: later children are above earlier ones, and
-    /// a subtree whose accumulated opacity is 0 is skipped. A frame contains
-    /// its left and top edges but not its right and bottom edges. Background
-    /// color does not matter.
+    /// a subtree whose accumulated opacity is 0 is skipped. The point is
+    /// mapped back onto each layer's plane through its transform and
+    /// perspective. A frame contains its left and top edges but not its right
+    /// and bottom edges. Background color does not matter, but a layer that
+    /// faces away and hides its back is not hit.
     pub fn hit_test(&self, x: f32, y: f32, now: f64) -> Option<u32> {
-        let root = self.root?;
         let mut hit = None;
-        // Same traversal as `draw`. The last layer that contains the point is
-        // the one drawn on top.
-        let mut stack = vec![(root, 0.0_f32, 0.0_f32, 1.0_f32)];
-        while let Some((id, origin_x, origin_y, inherited_opacity)) = stack.pop() {
-            let layer = &self.layers[&id];
-            let opacity =
-                inherited_opacity * displayed(layer.opacity, &layer.opacity_animation, now);
-            if opacity <= 0.0 {
-                continue;
-            }
-            let frame = displayed(layer.frame, &layer.frame_animation, now);
-            let left = origin_x + frame.x;
-            let top = origin_y + frame.y;
-            if x >= left && x < left + frame.width && y >= top && y < top + frame.height {
-                hit = Some(id);
-            }
-            for &child in layer.children.iter().rev() {
-                stack.push((child, left, top, opacity));
-            }
-        }
+        // The last layer that contains the point is the one drawn on top.
+        self.walk(
+            now,
+            |_| {},
+            |placed| {
+                if !placed.shows_content {
+                    return;
+                }
+                let Quad {
+                    transform,
+                    width,
+                    height,
+                } = placed.quad;
+                if let Some((lx, ly)) = transform.unproject(x, y)
+                    && lx >= 0.0
+                    && lx < width
+                    && ly >= 0.0
+                    && ly < height
+                {
+                    hit = Some(placed.id);
+                }
+            },
+        );
         hit
     }
 
@@ -404,7 +507,10 @@ impl Txn<'_> {
         }
         let from = Properties::from_message(op.from.as_ref())?;
         if to.text.is_some() || from.text.is_some() {
-            return Err(Error::AnimatedText(op.layer_id));
+            return Err(Error::NotAnimatable(op.layer_id, "text"));
+        }
+        if to.backface_visible.is_some() || from.backface_visible.is_some() {
+            return Err(Error::NotAnimatable(op.layer_id, "backface_visible"));
         }
         let easing = op.easing.as_ref().map(CubicBezier::try_from).transpose()?;
         let start = now + f64::from(op.delay_ms);
@@ -437,6 +543,8 @@ impl Txn<'_> {
         animate_property!(opacity, opacity_animation);
         animate_property!(background_color, background_color_animation);
         animate_property!(text_color, text_color_animation);
+        animate_property!(transform, transform_animation);
+        animate_property!(child_perspective, child_perspective_animation);
         Ok(())
     }
 }
@@ -512,13 +620,24 @@ mod tests {
         v1::Transaction { operations }
     }
 
-    /// The fills drawn at `now`, as (rect, color).
+    /// The screen rectangle of an untransformed quad.
+    fn screen_rect(quad: &Quad) -> Rect {
+        let (x, y) = quad.transform.as_translation().expect("plain translation");
+        Rect {
+            x,
+            y,
+            width: quad.width,
+            height: quad.height,
+        }
+    }
+
+    /// The fills drawn at `now`, as (rect, color), for untransformed layers.
     fn draw(scene: &Scene, now: f64) -> Vec<(Rect, Color)> {
         let mut out = Vec::new();
         scene.draw(now, &mut out);
         out.into_iter()
             .filter_map(|command| match command {
-                DrawCommand::Fill { rect, color } => Some((rect, color)),
+                DrawCommand::Fill { quad, color } => Some((screen_rect(&quad), color)),
                 DrawCommand::Text { .. } => None,
             })
             .collect()
@@ -787,8 +906,8 @@ mod tests {
         scene.draw(now, &mut out);
         out.into_iter()
             .filter_map(|command| match command {
-                DrawCommand::Text { frame, text, color } => {
-                    Some((frame, text.content.clone(), color))
+                DrawCommand::Text { quad, text, color } => {
+                    Some((screen_rect(&quad), text.content.clone(), color))
                 }
                 DrawCommand::Fill { .. } => None,
             })
@@ -879,6 +998,171 @@ mod tests {
                 ..Default::default()
             })),
         };
-        assert_eq!(scene.apply(&tx(vec![op]), 0.0), Err(Error::AnimatedText(1)));
+        assert_eq!(
+            scene.apply(&tx(vec![op]), 0.0),
+            Err(Error::NotAnimatable(1, "text"))
+        );
+    }
+
+    fn set_props(id: u32, properties: v1::LayerProperties) -> v1::Operation {
+        v1::Operation {
+            kind: Some(Kind::SetLayer(v1::SetLayer {
+                id,
+                properties: Some(properties),
+                children: None,
+            })),
+        }
+    }
+
+    fn rotate_y(degrees: f32) -> v1::Transform {
+        v1::Transform {
+            rotate_y: degrees,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn rotated_layer_is_hit_where_it_appears() {
+        // Layer 3 is 5 by 5 at absolute (12, 12). Scaled 4 times about its
+        // center (14.5, 14.5), it covers 4.5 to 24.5.
+        let mut scene = small_tree();
+        let scaled = v1::Transform {
+            scale_x: Some(4.0),
+            scale_y: Some(4.0),
+            rotate_z: 45.0,
+            ..Default::default()
+        };
+        scene
+            .apply(
+                &tx(vec![set_props(
+                    3,
+                    v1::LayerProperties {
+                        transform: Some(scaled),
+                        ..Default::default()
+                    },
+                )]),
+                0.0,
+            )
+            .unwrap();
+        assert_eq!(scene.hit_test(14.5, 14.5, 0.0), Some(3));
+        // Rotated 45 degrees, the square reaches about 14 from its center
+        // along the axes, past the corner of the unrotated square.
+        assert_eq!(scene.hit_test(14.5, 26.0, 0.0), Some(3));
+        // But not at the corner of the unrotated, scaled square.
+        assert_eq!(scene.hit_test(23.5, 23.5, 0.0), Some(1));
+    }
+
+    #[test]
+    fn hidden_back_is_neither_drawn_nor_hit() {
+        let mut scene = small_tree();
+        let flipped = v1::LayerProperties {
+            transform: Some(rotate_y(180.0)),
+            backface_visible: Some(false),
+            ..Default::default()
+        };
+        scene.apply(&tx(vec![set_props(3, flipped)]), 0.0).unwrap();
+        let mut out = Vec::new();
+        scene.draw(0.0, &mut out);
+        assert_eq!(out.len(), 2);
+        assert_eq!(scene.hit_test(13.0, 13.0, 0.0), Some(2));
+
+        // Its children still decide for themselves.
+        scene
+            .apply(
+                &tx(vec![
+                    set_layer(4, rect(0.0, 0.0, 5.0, 5.0), None),
+                    set_layer(3, rect(2.0, 2.0, 5.0, 5.0), Some(vec![4])),
+                ]),
+                0.0,
+            )
+            .unwrap();
+        out.clear();
+        scene.draw(0.0, &mut out);
+        assert_eq!(out.len(), 3);
+    }
+
+    #[test]
+    fn child_perspective_projects_children() {
+        // Root 1 is 100 by 100 at (10, 10), so its center is (60, 60).
+        let mut scene = small_tree();
+        let pushed_back = v1::LayerProperties {
+            transform: Some(v1::Transform {
+                translate_z: -100.0,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let perspective = v1::LayerProperties {
+            child_perspective: Some(100.0),
+            ..Default::default()
+        };
+        scene
+            .apply(
+                &tx(vec![set_props(3, pushed_back), set_props(1, perspective)]),
+                0.0,
+            )
+            .unwrap();
+        let mut out = Vec::new();
+        scene.draw(0.0, &mut out);
+        let DrawCommand::Fill { quad, .. } = &out[2] else {
+            panic!("expected a fill");
+        };
+        // Twice as far from the eye, the layer appears half as far from the
+        // center and half the size: its corner at (12, 12) moves to (36, 36).
+        let [x, y, _, w] = quad.transform.project(0.0, 0.0);
+        assert!(((x / w) - 36.0).abs() < 1e-3 && ((y / w) - 36.0).abs() < 1e-3);
+        assert_eq!(scene.hit_test(37.0, 37.0, 0.0), Some(3));
+        assert_eq!(scene.hit_test(13.0, 13.0, 0.0), Some(2));
+    }
+
+    #[test]
+    fn transform_animates_per_component() {
+        let mut scene = small_tree();
+        let turn = v1::Operation {
+            kind: Some(Kind::Animate(v1::Animate {
+                layer_id: 3,
+                to: Some(v1::LayerProperties {
+                    transform: Some(v1::Transform {
+                        rotate_z: 360.0,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                duration_ms: 100,
+                ..Default::default()
+            })),
+        };
+        scene.apply(&tx(vec![turn]), 0.0).unwrap();
+        let mut out = Vec::new();
+        assert!(scene.draw(50.0, &mut out));
+        let DrawCommand::Fill { quad, .. } = &out[2] else {
+            panic!("expected a fill");
+        };
+        // Halfway through a full turn, the layer is upside down: its
+        // top-left corner (12, 12) is mirrored through the center (14.5,
+        // 14.5) to (17, 17).
+        let [x, y, _, w] = quad.transform.project(0.0, 0.0);
+        assert!(((x / w) - 17.0).abs() < 1e-3 && ((y / w) - 17.0).abs() < 1e-3);
+        out.clear();
+        assert!(!scene.draw(100.0, &mut out));
+    }
+
+    #[test]
+    fn rejects_animated_backface_visibility() {
+        let mut scene = small_tree();
+        let op = v1::Operation {
+            kind: Some(Kind::Animate(v1::Animate {
+                layer_id: 1,
+                to: Some(v1::LayerProperties {
+                    backface_visible: Some(false),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })),
+        };
+        assert_eq!(
+            scene.apply(&tx(vec![op]), 0.0),
+            Err(Error::NotAnimatable(1, "backface_visible"))
+        );
     }
 }

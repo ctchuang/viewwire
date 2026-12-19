@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+### Added
+
+- 3D transforms in the protocol: a layer's `transform` translates, rotates,
+  and scales it in 3D about an anchor point, animated per component;
+  `child_perspective` gives a layer's children a shared perspective; and
+  `backface_visible` hides a layer's content when its back faces the viewer.
+  Transforms compose down the tree without flattening.
+- Viewer core composes transforms into 4 by 4 matrices and hit-tests by
+  mapping the pointer back onto each layer's plane.
+- Web viewer draws transformed layers with perspective-correct texturing,
+  clips text in the fragment shader, and mipmaps text textures.
+- `Transform` and the new properties in `viewwire-app`.
+- Cards example app at `/?app=cards`: a cover flow of cards that flip over.
+- README with the design in brief and an architecture diagram.
+
 ## [0.1.1] - 2026-12-20
 
 ### Added

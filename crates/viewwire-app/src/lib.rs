@@ -11,6 +11,7 @@
 pub mod easing;
 mod session;
 mod text;
+mod transform;
 mod ui;
 pub mod widgets;
 
@@ -18,6 +19,7 @@ use std::time::Duration;
 
 pub use session::{InputError, Session};
 pub use text::{Font, HorizontalAlignment, Text, VerticalAlignment};
+pub use transform::Transform;
 pub use ui::{LayerId, Props, Transition, Ui};
 pub use viewwire_protocol::v1::{Color, CubicBezier, Rect};
 

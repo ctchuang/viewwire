@@ -75,6 +75,73 @@ impl TryFrom<&v1::Color> for Color {
     }
 }
 
+/// A 3D transform in components; see the `Transform` message.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Transform {
+    pub translate: [f32; 3],
+    /// Degrees about x, y, and z.
+    pub rotate: [f32; 3],
+    pub scale: [f32; 2],
+    /// Fraction of the frame's width and height.
+    pub anchor: [f32; 2],
+}
+
+impl Default for Transform {
+    fn default() -> Self {
+        Transform {
+            translate: [0.0; 3],
+            rotate: [0.0; 3],
+            scale: [1.0; 2],
+            anchor: [0.5; 2],
+        }
+    }
+}
+
+impl TryFrom<&v1::Transform> for Transform {
+    type Error = Error;
+
+    fn try_from(t: &v1::Transform) -> Result<Self, Error> {
+        Ok(Transform {
+            translate: [
+                finite(t.translate_x, "translate_x")?,
+                finite(t.translate_y, "translate_y")?,
+                finite(t.translate_z, "translate_z")?,
+            ],
+            rotate: [
+                finite(t.rotate_x, "rotate_x")?,
+                finite(t.rotate_y, "rotate_y")?,
+                finite(t.rotate_z, "rotate_z")?,
+            ],
+            scale: [
+                finite(t.scale_x.unwrap_or(1.0), "scale_x")?,
+                finite(t.scale_y.unwrap_or(1.0), "scale_y")?,
+            ],
+            anchor: [
+                finite(t.anchor_x.unwrap_or(0.5), "anchor_x")?,
+                finite(t.anchor_y.unwrap_or(0.5), "anchor_y")?,
+            ],
+        })
+    }
+}
+
+/// The distance of the eye for a layer's children; 0 means none.
+/// Interpolated on its reciprocal, so that 0 behaves as infinitely far.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Perspective(pub f32);
+
+impl Perspective {
+    fn from_value(distance: f32) -> Result<Self, Error> {
+        if finite(distance, "child_perspective")? < 0.0 {
+            return Err(Error::OutOfRange("child_perspective"));
+        }
+        Ok(Perspective(distance))
+    }
+
+    fn reciprocal(self) -> f32 {
+        if self.0 == 0.0 { 0.0 } else { 1.0 / self.0 }
+    }
+}
+
 /// Longest allowed text content, in UTF-8 bytes.
 pub const MAX_TEXT_BYTES: usize = 4096;
 /// Longest allowed font family name, in bytes.
@@ -218,6 +285,34 @@ impl Lerp for Rect {
     }
 }
 
+impl<const N: usize> Lerp for [f32; N] {
+    fn lerp(self, to: Self, t: f32) -> Self {
+        std::array::from_fn(|i| self[i].lerp(to[i], t))
+    }
+}
+
+impl Lerp for Transform {
+    fn lerp(self, to: Self, t: f32) -> Self {
+        Transform {
+            translate: self.translate.lerp(to.translate, t),
+            rotate: self.rotate.lerp(to.rotate, t),
+            scale: self.scale.lerp(to.scale, t),
+            anchor: self.anchor.lerp(to.anchor, t),
+        }
+    }
+}
+
+impl Lerp for Perspective {
+    fn lerp(self, to: Self, t: f32) -> Self {
+        let reciprocal = self.reciprocal().lerp(to.reciprocal(), t);
+        Perspective(if reciprocal == 0.0 {
+            0.0
+        } else {
+            1.0 / reciprocal
+        })
+    }
+}
+
 impl Lerp for Color {
     fn lerp(self, to: Self, t: f32) -> Self {
         Color {
@@ -239,6 +334,9 @@ pub(crate) struct Properties {
     /// `Some(None)` removes the text.
     pub text: Option<Option<Rc<Text>>>,
     pub text_color: Option<Color>,
+    pub transform: Option<Transform>,
+    pub child_perspective: Option<Perspective>,
+    pub backface_visible: Option<bool>,
 }
 
 impl Properties {
@@ -260,6 +358,16 @@ impl Properties {
                 .as_ref()
                 .map(Color::try_from)
                 .transpose()?,
+            transform: message
+                .transform
+                .as_ref()
+                .map(Transform::try_from)
+                .transpose()?,
+            child_perspective: message
+                .child_perspective
+                .map(Perspective::from_value)
+                .transpose()?,
+            backface_visible: message.backface_visible,
         })
     }
 
@@ -269,6 +377,9 @@ impl Properties {
             && self.background_color.is_none()
             && self.text.is_none()
             && self.text_color.is_none()
+            && self.transform.is_none()
+            && self.child_perspective.is_none()
+            && self.backface_visible.is_none()
     }
 }
 
@@ -313,6 +424,31 @@ mod tests {
             horizontal_alignment: 0,
             vertical_alignment: 0,
         }
+    }
+
+    #[test]
+    fn transform_defaults_to_identity_components() {
+        assert_eq!(
+            Transform::try_from(&v1::Transform::default()),
+            Ok(Transform::default())
+        );
+        let nan = v1::Transform {
+            rotate_y: f32::NAN,
+            ..Default::default()
+        };
+        assert_eq!(Transform::try_from(&nan), Err(Error::NonFinite("rotate_y")));
+    }
+
+    #[test]
+    fn perspective_interpolates_on_reciprocal() {
+        let none = Perspective(0.0);
+        let near = Perspective(500.0);
+        assert!((none.lerp(near, 0.5).0 - 1000.0).abs() < 0.01);
+        assert_eq!(none.lerp(near, 0.0), none);
+        assert_eq!(
+            Perspective::from_value(-1.0),
+            Err(Error::OutOfRange("child_perspective"))
+        );
     }
 
     #[test]

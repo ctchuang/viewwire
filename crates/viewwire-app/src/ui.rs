@@ -4,7 +4,7 @@ use viewwire_protocol::v1::{
     self, LayerList, LayerProperties, Operation, RemoveLayer, SetLayer, SetRoot, operation::Kind,
 };
 
-use crate::{Color, CubicBezier, Rect, Text};
+use crate::{Color, CubicBezier, Rect, Text, Transform};
 
 /// Identifies a layer. Assigned by [`Ui::create_layer`]; never 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -33,6 +33,12 @@ pub struct Props {
     /// be animated.
     pub text: Option<Text>,
     pub text_color: Option<Color>,
+    pub transform: Option<Transform>,
+    /// Distance of the eye for the children; 0 means no perspective.
+    pub child_perspective: Option<f32>,
+    /// Whether the layer's own content shows when its back faces the viewer.
+    /// Cannot be animated.
+    pub backface_visible: Option<bool>,
 }
 
 impl Props {
@@ -65,6 +71,21 @@ impl Props {
         self
     }
 
+    pub fn transform(mut self, transform: Transform) -> Self {
+        self.transform = Some(transform);
+        self
+    }
+
+    pub fn child_perspective(mut self, distance: f32) -> Self {
+        self.child_perspective = Some(distance);
+        self
+    }
+
+    pub fn backface_visible(mut self, visible: bool) -> Self {
+        self.backface_visible = Some(visible);
+        self
+    }
+
     fn into_message(self) -> LayerProperties {
         LayerProperties {
             frame: self.frame,
@@ -72,6 +93,9 @@ impl Props {
             background_color: self.background_color,
             text: self.text.map(Text::into_message),
             text_color: self.text_color,
+            transform: self.transform.map(Transform::to_message),
+            child_perspective: self.child_perspective,
+            backface_visible: self.backface_visible,
         }
     }
 }
@@ -177,11 +201,15 @@ impl Ui {
     ///
     /// # Panics
     ///
-    /// If `to` contains text, which cannot be animated; animate the text
-    /// color instead.
+    /// If `to` contains text or backface visibility, which cannot be
+    /// animated.
     pub fn animate(&mut self, id: LayerId, to: Props, transition: Transition) {
         self.node(id);
         assert!(to.text.is_none(), "text cannot be animated");
+        assert!(
+            to.backface_visible.is_none(),
+            "backface visibility cannot be animated"
+        );
         self.push(Kind::Animate(v1::Animate {
             layer_id: id.0,
             to: Some(to.into_message()),
@@ -377,6 +405,35 @@ mod tests {
             Transition::new(100, crate::easing::LINEAR),
         );
         apply(&mut ui, &mut scene);
+    }
+
+    #[test]
+    fn viewer_accepts_transforms() {
+        let mut ui = Ui::new();
+        let mut scene = Scene::new();
+        let stage = ui.create_layer(
+            Props::new()
+                .frame(rect(0.0, 0.0, 400.0, 300.0))
+                .child_perspective(800.0),
+        );
+        let card = ui.create_layer(
+            Props::new()
+                .frame(rect(150.0, 100.0, 100.0, 100.0))
+                .background_color(hex(0xffffff))
+                .backface_visible(false),
+        );
+        ui.set_children(stage, &[card]);
+        ui.set_root(stage);
+        ui.animate(
+            card,
+            Props::new().transform(Transform::new().rotate_y(180.0).translate(0.0, 0.0, -50.0)),
+            Transition::new(100, crate::easing::LINEAR),
+        );
+        apply(&mut ui, &mut scene);
+        // At the start of the turn, the card is still where it was placed.
+        assert_eq!(scene.hit_test(200.0, 150.0, 0.0), Some(card.get()));
+        // Facing away at the end, it hides its back and lets presses through.
+        assert_eq!(scene.hit_test(200.0, 150.0, 100.0), Some(stage.get()));
     }
 
     #[test]

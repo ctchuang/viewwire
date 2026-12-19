@@ -12,10 +12,12 @@
 mod animation;
 mod easing;
 mod error;
+mod matrix;
 mod scene;
 mod value;
 
 pub use easing::CubicBezier;
 pub use error::Error;
-pub use scene::{DrawCommand, Scene};
-pub use value::{Color, Font, HorizontalAlignment, Rect, Text, VerticalAlignment};
+pub use matrix::Mat4;
+pub use scene::{DrawCommand, Quad, Scene};
+pub use value::{Color, Font, HorizontalAlignment, Rect, Text, Transform, VerticalAlignment};

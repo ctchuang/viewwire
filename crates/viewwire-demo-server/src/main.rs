@@ -6,6 +6,7 @@
 //! `/?app=calculator` (the default) or `/?app=demo`.
 
 mod calculator;
+mod cards;
 mod demo;
 
 use std::collections::HashMap;
@@ -116,6 +117,7 @@ async fn main() {
 fn create_app(name: Option<&str>) -> Option<Box<dyn App>> {
     match name.unwrap_or("calculator") {
         "calculator" => Some(Box::new(calculator::Calculator::new())),
+        "cards" => Some(Box::new(cards::Cards::new())),
         "demo" => {
             let seed = SystemTime::now()
                 .duration_since(UNIX_EPOCH)

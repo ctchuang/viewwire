@@ -96,6 +96,72 @@ message LayerProperties {
   // Color of the text. Can be animated.
   // Default: opaque black.
   Color text_color = 5;
+
+  // A 3D transform applied to the layer and its subtree, on top of the
+  // position given by `frame`. Can be animated, per component.
+  // Default: the identity.
+  Transform transform = 6;
+
+  // Gives the children of this layer perspective: they are projected onto
+  // the plane of this layer as seen by an eye at this distance, in logical
+  // pixels, in front of the center of this layer's frame. 0 means no
+  // perspective (parallel projection). Negative values are invalid. Can be
+  // animated; interpolation is on the reciprocal of the distance, so
+  // animating to or from 0 is smooth.
+  // Default: 0.
+  optional float child_perspective = 7;
+
+  // Whether the layer's own background and text are drawn when its back
+  // faces the viewer. Its children are not affected: each has its own
+  // setting. A layer whose content is hidden this way is not hit either.
+  // Cannot be animated: an Animate whose `to` or `from` contains it is
+  // invalid.
+  // Default: true.
+  optional bool backface_visible = 8;
+}
+
+// A 3D transform made of components, so that it can be animated without the
+// distortion of interpolating matrices.
+//
+// Coordinates are those of the layer: x to the right, y down, and z toward
+// the viewer, in logical pixels. The transform is applied about the anchor
+// point, which stays fixed under rotation and scaling. A point p of the
+// layer is mapped, with column vectors, by
+//
+//   T(anchor) * T(translate) * Rx * Ry * Rz * S * T(-anchor) * p
+//
+// so scaling happens first, then rotation about z, y, and x, then
+// translation. Angles are in degrees:
+//
+//   Rz: x' = x cos a - y sin a,  y' = x sin a + y cos a  (clockwise on screen)
+//   Ry: x' = x cos a + z sin a,  z' = -x sin a + z cos a (right edge recedes)
+//   Rx: y' = y cos a - z sin a,  z' = y sin a + z cos a  (bottom edge comes
+//                                                         closer)
+//
+// Angles are interpolated as numbers, so animating rotate_y from 0 to 360
+// turns the layer once.
+//
+// The layer's subtree stays in 3D: transforms multiply down the tree and
+// nothing is flattened. Layers are still drawn in tree order, without depth
+// sorting, so the app orders children back to front.
+message Transform {
+  float translate_x = 1;
+  float translate_y = 2;
+  float translate_z = 3;
+
+  float rotate_x = 4;
+  float rotate_y = 5;
+  float rotate_z = 6;
+
+  // Default: 1.
+  optional float scale_x = 7;
+  optional float scale_y = 8;
+
+  // The anchor point as a fraction of the frame's width and height: (0, 0)
+  // is the top-left corner and (1, 1) the bottom-right corner.
+  // Default: 0.5, the center.
+  optional float anchor_x = 9;
+  optional float anchor_y = 10;
 }
 
 // A single line of text laid out by the viewer inside the layer's frame.
@@ -219,8 +285,8 @@ message SetRoot {
 // animation continues smoothly from where it was.
 //
 // Interpolation is linear and per component: x, y, width, and height for a
-// frame; red, green, blue, and alpha for a color. Text cannot be animated,
-// but its color can.
+// frame; red, green, blue, and alpha for a color; each component of a
+// transform. Text and backface_visible cannot be animated.
 //
 // Time is measured on the viewer's clock, starting when the transaction is
 // applied.
@@ -298,7 +364,9 @@ message PointerEvent {
 
   // The topmost layer under the pointer as displayed at the time of the
   // event, or 0 if there is none. Only the root and its descendants are
-  // considered, and a subtree whose accumulated opacity is 0 is skipped. A
+  // considered, and a subtree whose accumulated opacity is 0 is skipped.
+  // The point is mapped back through each layer's transform and perspective
+  // onto the layer's plane; a layer seen exactly edge-on is not hit. A
   // frame contains a point on its left or top edge but not on its right or
   // bottom edge. The background color does not matter, so a fully
   // transparent layer can be hit.

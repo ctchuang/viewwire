@@ -7,8 +7,8 @@ which is the authoritative specification. If this document and the `.proto`
 file disagree, the `.proto` file is right and this document needs fixing.
 
 The protocol is at an early stage. It currently covers what a viewer needs to
-draw a tree of colored rectangles with single lines of text, and animate
-them.
+draw a tree of colored rectangles with single lines of text, place them in
+3D with perspective, and animate them.
 
 ## Messages and transport
 
@@ -38,7 +38,7 @@ There are four operations:
 A layer is a rectangle in a tree. It is identified by a 32-bit ID chosen by
 the app; ID 0 is not a valid layer.
 
-A layer has five visual properties, grouped in `LayerProperties`:
+A layer has eight visual properties, grouped in `LayerProperties`:
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
@@ -47,6 +47,9 @@ A layer has five visual properties, grouped in `LayerProperties`:
 | `background_color` | `Color` (red, green, blue, alpha) | Fully transparent | Fills the frame |
 | `text` | `Text` | None | A line of text drawn in the frame |
 | `text_color` | `Color` | Opaque black | Color of the text |
+| `transform` | `Transform` | Identity | 3D transform of the layer and its subtree |
+| `child_perspective` | float, 0 or more | 0 (none) | Perspective given to the children |
+| `backface_visible` | bool | true | Whether the layer's own content shows from behind |
 
 Every property is optional in the message. `SetLayer` uses this to send only
 what changed: a property that is absent takes its default when the layer is
@@ -114,6 +117,49 @@ is clipped to the frame. There is no wrapping.
   coverage mask tinted with the color, so a color animation never lays the
   text out again.
 
+### Transforms
+
+`transform` moves, rotates, and scales a layer in 3D on top of the position
+given by its frame. It is made of components rather than a matrix:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `translate_x`, `translate_y`, `translate_z` | 0 | Offset in logical pixels; z points toward the viewer |
+| `rotate_x`, `rotate_y`, `rotate_z` | 0 | Angles in degrees |
+| `scale_x`, `scale_y` | 1 | Scale factors |
+| `anchor_x`, `anchor_y` | 0.5 | The point that stays fixed, as a fraction of the frame's size |
+
+About the anchor, the layer is scaled, then rotated about z, then y, then x,
+then translated. Positive `rotate_z` turns clockwise on screen, positive
+`rotate_y` makes the right edge recede, and positive `rotate_x` brings the
+bottom edge closer. These match CSS transforms.
+
+`child_perspective` on a layer gives its children perspective, as seen by an
+eye at that distance in front of the center of the layer's frame. Children
+share one vanishing point, which is what a row of cards turning in 3D needs.
+
+`backface_visible` set to false hides the layer's own background and text
+while its back faces the viewer, and stops it being hit. Two such layers back
+to back, one turned half a turn, make a card with two faces.
+
+#### Design notes
+
+- **Components, not matrices.** Interpolating matrices distorts a layer in
+  the middle of a rotation and collapses it at half a turn. Components are
+  interpolated one by one, so a flip is `rotate_y` going from 0 to 180, and
+  an animation from 0 to 360 turns a layer once.
+- **Nothing is flattened.** Transforms and perspective multiply down the
+  tree, so a layer's children stay in 3D with it, and the faces of a card
+  turn with the card. Flattening a subtree would need an offscreen buffer,
+  which the protocol avoids, as with opacity.
+- **Drawing order is still tree order.** There is no depth buffer and no
+  sorting: the app orders children back to front. Depth testing and
+  translucency do not mix well, and an explicit order is predictable.
+- **Perspective belongs to the parent.** A per-layer perspective would give
+  each layer its own vanishing point, which looks wrong when layers are
+  arranged together. It is interpolated on the reciprocal of the distance,
+  so animating it to or from 0 (no perspective) is smooth.
+
 ## The layer tree
 
 The structure of the tree is defined only by each layer's list of children.
@@ -166,8 +212,9 @@ The rules:
    compared.
 
 Interpolation is linear and per component: x, y, width, and height for a
-frame; red, green, blue, and alpha for a color. `text` cannot be animated;
-`text_color` can.
+frame; red, green, blue, and alpha for a color; each component of a
+transform. `text` and `backface_visible` cannot be animated; `text_color` and
+`child_perspective` can.
 
 ### Design notes
 
@@ -202,7 +249,9 @@ The following are invalid:
 - Removing a layer that does not exist
 - Selecting a root layer that does not exist
 - Animating a layer that does not exist, an `Animate` whose `to` contains no
-  properties, or an `Animate` whose `to` or `from` contains text
+  properties, or an `Animate` whose `to` or `from` contains text or
+  `backface_visible`
+- A negative `child_perspective`
 - Text content longer than 4096 bytes
 - A font family name longer than 64 bytes or containing anything other than
   ASCII letters, digits, spaces, and hyphens
@@ -238,8 +287,11 @@ values.
 
 The rules follow drawing: only the root and its descendants are considered,
 later children are above earlier ones, and a subtree whose accumulated opacity
-is 0 is skipped. A frame contains a point on its left or top edge but not on
-its right or bottom edge. The background color does not matter, so a fully
+is 0 is skipped. The point is mapped back through each layer's transform and
+perspective onto the layer's own plane, so a tilted layer is hit exactly where
+it appears; a layer seen exactly edge-on, or one hiding its back, is not hit.
+A frame contains a point on its left or top edge but not on its right or
+bottom edge. The background color does not matter, so a fully
 transparent layer can be hit, and a layer can be hit outside its parent's
 frame because there is no clipping.
 
@@ -256,7 +308,7 @@ and `layer_id` can name a layer that was just removed or never existed.
 
 The following are deliberately left out of this first version:
 
-- Transforms, corner radius, borders, shadows, and clipping
+- Corner radius, borders, shadows, lighting, and clipping
 - Images, custom drawing (see [open-questions.md](open-questions.md)), and
   multi-line or rich text
 - Text measurement reported to the app, and font files sent by the app
