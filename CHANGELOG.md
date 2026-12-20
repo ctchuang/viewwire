@@ -9,6 +9,40 @@ a one-line summary.
 
 ## [Unreleased]
 
+### Added
+
+- In debug builds, the app framework panics where an app sets a value the
+  viewer would reject, naming it, instead of sending a transaction the
+  viewer drops whole.
+
+### Changed
+
+- The viewer clamps every animated value to its valid range, so an easing
+  curve that overshoots or extreme keyframes can no longer display an
+  invalid opacity, color, radius, or lens. Design decision 10.
+- Every number in a message must be at most 1,000,000 in magnitude, a
+  viewer holds at most 50,000 layers, and setting the children of a layer
+  with more than 256 ancestors is invalid. Breaking: such messages were
+  accepted before.
+- A layer with a subtree effect that hides its whole subtree also keeps it
+  from being hit; the docs now say so.
+- The demo server ends a session whose viewer stops reading for 30
+  seconds, and prepares the launcher's photo with a third less memory.
+
+### Fixed
+
+- WebGPU stopped drawing, and WebGL left out the inner image, when a
+  subtree effect was inside another.
+- WebGL drew a picture larger than the GPU's texture limit as a black
+  rectangle; it is now skipped.
+- A light animated to face the other way made everything it lit flash
+  unlit halfway.
+- On phones, the canvas was taller than the visible area.
+- `Ui` sent animations and children lists the viewer rejects: keyframes
+  with a background image, animations with no target, and a child listed
+  twice. `GridLayout` could compute negative sizes.
+- On the calculator, ± before the first digit lost its sign.
+
 ## [0.1.6] - 2026-12-21
 
 Glass lenses through subtree effects, timelines, pointer movement, and
