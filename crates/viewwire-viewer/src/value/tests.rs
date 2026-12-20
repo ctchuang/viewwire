@@ -235,3 +235,14 @@ fn unknown_alignment_falls_back_to_default() {
     assert_eq!(converted.horizontal_alignment, HorizontalAlignment::Left);
     assert_eq!(converted.vertical_alignment, VerticalAlignment::Middle);
 }
+
+#[test]
+fn unknown_blend_modes_fall_back_to_normal() {
+    // From a newer protocol version.
+    assert_eq!(BlendMode::from_value(99), BlendMode::Normal);
+    assert_eq!(BlendMode::from_value(-1), BlendMode::Normal);
+    assert_eq!(
+        BlendMode::from_value(v1::BlendMode::Add as i32),
+        BlendMode::Add
+    );
+}
