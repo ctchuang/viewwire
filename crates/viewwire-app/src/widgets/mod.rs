@@ -1,18 +1,34 @@
-//! Controls built out of layers.
+//! Widgets: what apps build their UI from, instead of layers.
+//!
+//! An app's widgets form a tree, held by [`Widgets`], which lays them out:
+//! constraints go down, sizes come up, and each parent places its children.
+//! Every widget owns a root layer, so the widget tree is part of the scene
+//! graph, and has a [`Style`] for the look of that layer. [`Stack`] and
+//! [`Label`] are the first widgets; `docs/widgets.md` has the design.
 //!
 //! Widgets run entirely in the app. The viewer only ever sees the layers they
 //! create, so adding a widget never requires a viewer change.
+//!
+//! [`Button`], [`GridLayout`], and [`Particles`] predate the tree and work
+//! on layers directly; they move into it as it grows.
 
 mod button;
 mod grid;
+mod label;
 mod layout;
 mod particles;
+mod stack;
 mod style;
 mod tree;
 
 pub use button::{Button, ButtonStyle};
 pub use grid::{Cell, GridLayout};
+pub use label::Label;
 pub use layout::{Align, Constraints, Insets, Length, Size, Sizing};
 pub use particles::Particles;
+pub use stack::Stack;
 pub use style::Style;
 pub use tree::{LayoutCx, Widget, WidgetId, WidgetMut, WidgetRef, Widgets};
+
+#[cfg(test)]
+mod tests;
