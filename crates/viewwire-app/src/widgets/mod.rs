@@ -15,16 +15,15 @@
 //! Widgets run entirely in the app. The viewer only ever sees the layers they
 //! create, so adding a widget never requires a viewer change.
 //!
-//! [`LayerButton`] and [`Particles`] predate the tree and work on layers
-//! directly; they move into it as it grows. [`GridLayout`] computes frames
-//! for code that places layers itself.
+//! [`Particles`] predates the tree and works on layers directly; it moves
+//! into the tree with the launcher. [`GridLayout`] computes frames for code
+//! that places layers itself.
 
 mod app;
 mod button;
 mod grid;
 mod image;
 mod label;
-mod layer_button;
 mod layout;
 mod linear;
 mod particles;
@@ -34,11 +33,10 @@ mod style;
 mod tree;
 
 pub use app::{AppAdapter, Cx, WidgetApp};
-pub use button::Button;
+pub use button::{Button, ButtonStyle};
 pub use grid::{Cell, Grid, GridLayout};
 pub use image::Image;
 pub use label::Label;
-pub use layer_button::{ButtonStyle, LayerButton};
 pub use layout::{Align, Constraints, Insets, Length, Size, Sizing};
 pub use linear::{Column, Row, Spacer};
 pub use particles::Particles;

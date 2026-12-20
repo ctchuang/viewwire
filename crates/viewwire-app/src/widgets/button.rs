@@ -1,9 +1,18 @@
 use super::label::estimate;
 use super::{
-    ButtonStyle, Constraints, EventCx, Insets, LayoutCx, Press, PressChange, Response, Size, Style,
-    Widget, WidgetMut, WidgetPointer,
+    Constraints, EventCx, Insets, LayoutCx, Press, PressChange, Response, Size, Style, Widget,
+    WidgetMut, WidgetPointer,
 };
-use crate::{Font, HorizontalAlignment, LayerId, Props, Text, Transition, Ui, easing};
+use crate::{Color, Font, HorizontalAlignment, LayerId, Props, Text, Transition, Ui, easing};
+
+/// Colors of a button.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ButtonStyle {
+    pub background: Color,
+    /// Background while the button is held down.
+    pub pressed_background: Color,
+    pub text: Color,
+}
 
 /// Darkens quickly on press so the response feels immediate.
 const PRESS: Transition = Transition::new(50, easing::EASE_OUT);
