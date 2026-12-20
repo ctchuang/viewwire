@@ -200,3 +200,44 @@ impl Gradient {
         }
     }
 }
+
+/// An effect on the image of a layer and its descendants, which the viewer
+/// renders offscreen and draws through the effect. It costs the viewer an
+/// image as large as the layer on screen, so it is more expensive than a
+/// plain layer. The layer's descendants are flattened into the image and
+/// clipped to the layer's frame and corners.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SubtreeEffect {
+    /// No effect; setting it removes one.
+    None,
+    /// A convex lens like a glass dome: it magnifies by 1 / (1 - strength)
+    /// at the center of an ellipse with radii `radius` (fractions of the
+    /// frame, centered on it) and less toward its rim, where it leaves the
+    /// image unchanged. `strength` is from 0 to 0.9 and `radius` from 0 to
+    /// 1.
+    Lens { strength: f32, radius: [f32; 2] },
+}
+
+impl SubtreeEffect {
+    /// A lens of `strength` over the ellipse that touches the frame's edges.
+    pub const fn lens(strength: f32) -> SubtreeEffect {
+        SubtreeEffect::Lens {
+            strength,
+            radius: [0.5, 0.5],
+        }
+    }
+
+    pub(crate) fn to_message(self) -> v1::SubtreeEffect {
+        let kind = match self {
+            SubtreeEffect::None => None,
+            SubtreeEffect::Lens { strength, radius } => {
+                Some(v1::subtree_effect::Kind::Lens(v1::LensEffect {
+                    strength,
+                    radius_x: Some(radius[0]),
+                    radius_y: Some(radius[1]),
+                }))
+            }
+        };
+        v1::SubtreeEffect { kind }
+    }
+}

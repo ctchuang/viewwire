@@ -20,7 +20,7 @@ pub mod widgets;
 
 use std::time::Duration;
 
-pub use effects::{Gradient, GradientShape, Light, Shadow};
+pub use effects::{Gradient, GradientShape, Light, Shadow, SubtreeEffect};
 pub use embed::Embedded;
 pub use session::{InputError, Session};
 pub use text::{Font, HorizontalAlignment, Text, VerticalAlignment};

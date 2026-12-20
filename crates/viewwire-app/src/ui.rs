@@ -4,7 +4,9 @@ use viewwire_protocol::v1::{
     self, LayerList, LayerProperties, Operation, RemoveLayer, SetLayer, SetRoot, operation::Kind,
 };
 
-use crate::{BlendMode, Color, CubicBezier, Gradient, Light, Rect, Shadow, Text, Transform};
+use crate::{
+    BlendMode, Color, CubicBezier, Gradient, Light, Rect, Shadow, SubtreeEffect, Text, Transform,
+};
 
 /// Identifies a layer. Assigned by [`Ui::create_layer`]; never 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -53,6 +55,10 @@ pub struct Props {
     /// How the layer's own content combines with what is beneath it.
     /// Cannot be animated.
     pub blend_mode: Option<BlendMode>,
+    /// Draws the layer and its descendants as one image through an effect;
+    /// [`SubtreeEffect::None`] removes it. Animates only between effects of
+    /// the same kind.
+    pub subtree_effect: Option<SubtreeEffect>,
 }
 
 impl Props {
@@ -125,6 +131,11 @@ impl Props {
         self
     }
 
+    pub fn subtree_effect(mut self, effect: SubtreeEffect) -> Self {
+        self.subtree_effect = Some(effect);
+        self
+    }
+
     fn into_message(self) -> LayerProperties {
         LayerProperties {
             frame: self.frame,
@@ -140,7 +151,7 @@ impl Props {
             corner_radius: self.corner_radius,
             background_gradient: self.background_gradient.as_ref().map(Gradient::to_message),
             blend_mode: self.blend_mode.map(|mode| mode as i32),
-            subtree_effect: None,
+            subtree_effect: self.subtree_effect.map(SubtreeEffect::to_message),
         }
     }
 }
@@ -664,6 +675,51 @@ mod tests {
         assert!(scene.draw(1e7, &mut Vec::new()), "breathes forever");
         ui.set(root, Props::new().background_gradient(Gradient::none()));
         apply(&mut ui, &mut scene);
+    }
+
+    #[test]
+    fn viewer_accepts_subtree_effects() {
+        let mut ui = Ui::new();
+        let mut scene = Scene::new();
+        let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 400.0, 300.0)));
+        let glass = ui.create_layer(
+            Props::new()
+                .frame(rect(100.0, 100.0, 80.0, 80.0))
+                .background_color(hex(0x3366ff))
+                .subtree_effect(crate::SubtreeEffect::lens(0.2)),
+        );
+        ui.set_children(root, &[glass]);
+        ui.set_root(root);
+        ui.animate(
+            glass,
+            Props::new().subtree_effect(crate::SubtreeEffect::Lens {
+                strength: 0.5,
+                radius: [0.4, 0.3],
+            }),
+            Transition::new(100, crate::easing::LINEAR),
+        );
+        apply(&mut ui, &mut scene);
+        let mut commands = Vec::new();
+        scene.draw(0.0, &mut commands);
+        assert!(
+            commands.iter().any(|command| matches!(
+                command,
+                viewwire_viewer::DrawCommand::BeginOffscreen { .. }
+            ))
+        );
+        ui.set(
+            glass,
+            Props::new().subtree_effect(crate::SubtreeEffect::None),
+        );
+        apply(&mut ui, &mut scene);
+        commands.clear();
+        scene.draw(0.0, &mut commands);
+        assert!(
+            !commands.iter().any(|command| matches!(
+                command,
+                viewwire_viewer::DrawCommand::BeginOffscreen { .. }
+            ))
+        );
     }
 
     #[test]
