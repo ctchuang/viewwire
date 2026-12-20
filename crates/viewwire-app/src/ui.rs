@@ -265,8 +265,22 @@ impl Keyframes {
     }
 }
 
+/// Panics if `props` sets a property that cannot be animated.
+fn assert_animatable(props: &Props) {
+    assert!(props.text.is_none(), "text cannot be animated");
+    assert!(
+        props.backface_visible.is_none(),
+        "backface visibility cannot be animated"
+    );
+    assert!(props.blend_mode.is_none(), "blend mode cannot be animated");
+    assert!(
+        props.background_image.is_none(),
+        "background image cannot be animated"
+    );
+}
+
 /// Which properties a message sets.
-fn present(props: &LayerProperties) -> [bool; 14] {
+fn present(props: &LayerProperties) -> [bool; 15] {
     [
         props.frame.is_some(),
         props.opacity.is_some(),
@@ -282,6 +296,7 @@ fn present(props: &LayerProperties) -> [bool; 14] {
         props.background_gradient.is_some(),
         props.blend_mode.is_some(),
         props.subtree_effect.is_some(),
+        props.background_image.is_some(),
     ]
 }
 
@@ -442,17 +457,10 @@ impl Ui {
         transition: Transition,
     ) {
         self.node(id);
-        for props in [&from, &to] {
-            assert!(props.text.is_none(), "text cannot be animated");
-            assert!(
-                props.backface_visible.is_none(),
-                "backface visibility cannot be animated"
-            );
-            assert!(props.blend_mode.is_none(), "blend mode cannot be animated");
-            assert!(
-                props.background_image.is_none(),
-                "background image cannot be animated"
-            );
+        assert_animatable(&from);
+        assert_animatable(&to);
+        for (_, props) in &keyframes.keyframes {
+            assert_animatable(props);
         }
         let from = from.into_message();
         let from = (from != v1::LayerProperties::default()).then_some(from);
@@ -923,6 +931,20 @@ mod tests {
         ui.animate(
             layer,
             Props::new().background_image("/a.png"),
+            Transition::new(100, crate::easing::LINEAR),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "background image cannot be animated")]
+    fn rejects_keyframes_with_background_images() {
+        let mut ui = Ui::new();
+        let layer = ui.create_layer(Props::new());
+        ui.animate_through(
+            layer,
+            Props::new(),
+            Keyframes::new().at(0.5, Props::new().opacity(0.5).background_image("/a.png")),
+            Props::new().opacity(1.0),
             Transition::new(100, crate::easing::LINEAR),
         );
     }
