@@ -472,7 +472,9 @@ large content without carrying it in the session.
 
 ### Consequences
 
-- An app that shows images needs its server to serve them over HTTP, as
-  the demo server does from `web/`.
+- An app that shows images needs its server to serve them over HTTP. An
+  image published elsewhere comes through that server, as the demo server
+  does with the photo behind its launcher: it downloads the photo, scales
+  it, and serves it at a path of its own.
 - Images private to a user need authentication, which is still open, as
   are other kinds of content such as video.

@@ -47,9 +47,11 @@ a one-line summary.
   with HTTP GET and draws it over the background color, scaled to cover the
   frame. Apps set it with `Props::background_image`. Design decision 9,
   which partly answers open question 2.
-- The launcher's background is a dark, veined stone that the viewer
-  downloads from the demo server (`web/images/background.jpg`, CC0 from
-  Poly Haven), darkened toward the edges.
+- The launcher's background is the Andromeda galaxy, darkened toward the
+  edges. The demo server downloads the photo (CC0, from Wikimedia Commons)
+  when it starts, scales it to 6016 pixels wide, enough for a 6K display,
+  and serves it to viewers; the repository does not hold it.
+- Viewers draw background images up to 8192 pixels on a side.
 
 ## [0.1.5] - 2026-12-20
 

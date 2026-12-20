@@ -39,9 +39,9 @@ use viewwire_app::{
 use crate::{calculator, cards};
 
 const BACKGROUND_COLOR: u32 = 0x161a21;
-/// A dark, veined stone behind everything, which the viewer downloads from
+/// The Andromeda galaxy behind everything, which the viewer downloads from
 /// the server; until it has, the background color shows.
-const BACKGROUND_IMAGE: &str = "/images/background.jpg";
+const BACKGROUND_IMAGE: &str = crate::remote_images::ANDROMEDA.path;
 const PARTICLE_COUNT: usize = 40;
 /// Blue, violet, teal, and amber halos.
 const PARTICLE_COLORS: [Color; 4] = [hex(0x7fb2ff), hex(0x9d7bff), hex(0x5ee0d0), hex(0xffc56b)];
@@ -711,7 +711,7 @@ impl App for Launcher {
             Props::new()
                 .background_color(hex(BACKGROUND_COLOR))
                 .background_image(BACKGROUND_IMAGE)
-                // Darker toward the edges, so that the stone stays behind
+                // Darker toward the edges, so that the galaxy stays behind
                 // the icons and the particles.
                 .background_gradient(
                     Gradient::radial([0.5, 0.45], [0.8, 0.8])
@@ -1162,21 +1162,23 @@ mod tests {
     }
 
     #[test]
-    fn the_background_is_a_downloaded_stone_under_everything() {
+    fn the_background_is_a_downloaded_galaxy_under_everything() {
         let harness = Harness::new();
         let mut out = Vec::new();
         harness.scene.draw(harness.now, &mut out);
-        // The background color, then the stone over it, before anything else.
+        // The background color, then the galaxy over it, before anything
+        // else.
         assert!(matches!(out[0], DrawCommand::Fill { .. }));
         assert!(matches!(
             &out[1],
             DrawCommand::Image { url, .. } if &**url == BACKGROUND_IMAGE
         ));
-        // The image is served from `web/`.
-        let served = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../web")
-            .join(BACKGROUND_IMAGE.trim_start_matches('/'));
-        assert!(served.is_file(), "{}", served.display());
+        // The server serves it.
+        assert!(
+            crate::remote_images::IMAGES
+                .iter()
+                .any(|image| image.path == BACKGROUND_IMAGE)
+        );
     }
 
     #[test]
