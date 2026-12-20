@@ -258,8 +258,8 @@ impl WebGpu {
     }
 
     /// Whether pictures have loaded since the last frame.
-    pub fn has_picture_arrivals(&self) -> bool {
-        self.pictures.has_arrivals()
+    pub fn pictures_need_frame(&self, now: f64) -> bool {
+        self.pictures.need_frame(now)
     }
 
     /// Clears the canvas and draws `commands`, building them into `frame`.

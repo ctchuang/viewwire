@@ -35,7 +35,7 @@ pub struct Target<'a> {
 }
 
 enum Backend {
-    WebGl(WebGl),
+    WebGl(Box<WebGl>),
     WebGpu(Box<WebGpu>),
 }
 
@@ -56,7 +56,7 @@ impl Renderer {
     pub async fn new(canvas: HtmlCanvasElement, choice: Option<&str>) -> Result<Self, JsValue> {
         let (backend, fallback_reason) = match choice {
             Some("webgl") => (
-                Backend::WebGl(WebGl::new(&canvas)?),
+                Backend::WebGl(Box::new(WebGl::new(&canvas)?)),
                 Some("renderer=webgl in the query string".to_owned()),
             ),
             Some("webgpu") => (Backend::WebGpu(Box::new(WebGpu::new(&canvas).await?)), None),
@@ -66,7 +66,7 @@ impl Renderer {
                     let reason = webgpu_unavailable_reason(&error);
                     let message = format!("WebGPU not used: {reason}");
                     web_sys::console::warn_1(&message.into());
-                    (Backend::WebGl(WebGl::new(&canvas)?), Some(reason))
+                    (Backend::WebGl(Box::new(WebGl::new(&canvas)?)), Some(reason))
                 }
             },
         };
@@ -132,12 +132,13 @@ impl Renderer {
         self.logical_size
     }
 
-    /// Whether pictures have loaded since the last frame, so that the next
-    /// one should be drawn even if nothing else changed.
-    pub fn has_picture_arrivals(&self) -> bool {
+    /// Whether the frame at `now` should be drawn for the pictures' sake,
+    /// even if nothing else changed: some have loaded since the last frame,
+    /// or one that failed is due to be downloaded again.
+    pub fn pictures_need_frame(&self, now: f64) -> bool {
         match &self.backend {
-            Backend::WebGl(webgl) => webgl.has_picture_arrivals(),
-            Backend::WebGpu(webgpu) => webgpu.has_picture_arrivals(),
+            Backend::WebGl(webgl) => webgl.pictures_need_frame(now),
+            Backend::WebGpu(webgpu) => webgpu.pictures_need_frame(now),
         }
     }
 

@@ -249,9 +249,10 @@ impl Viewer {
         }
         self.send_moves();
         let now = now();
-        // A picture that has loaded is drawn as soon as it is uploaded.
-        let pictures_arrived = self.renderer.has_picture_arrivals();
-        if self.dirty || self.animating || resized || pictures_arrived {
+        // A picture that has loaded is drawn as soon as it is uploaded, and
+        // one that failed is downloaded again when its retry is due.
+        let pictures = self.renderer.pictures_need_frame(now);
+        if self.dirty || self.animating || resized || pictures {
             self.draw_list.clear();
             self.animating = self.scene.draw(now, &mut self.draw_list);
             self.renderer.render(&self.draw_list, now);

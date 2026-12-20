@@ -5,9 +5,10 @@
 //! The browser downloads and decodes a picture as an `<img>`. Once it has
 //! loaded, it is drawn into a 2D canvas, which a renderer uploads as it does
 //! rasterized text, with mipmaps, so that a large picture stays smooth when
-//! drawn small. Pictures that fail to load are remembered and not tried
-//! again. A picture not drawn for [`UNUSED_MS`] is freed, and downloaded
-//! again, usually from the browser's cache, if it is drawn later.
+//! drawn small. A picture that fails to load is downloaded again after a
+//! wait that doubles with each failure, from [`FIRST_RETRY_MS`] up to
+//! [`MAX_RETRY_MS`]. A picture not drawn for [`UNUSED_MS`] is freed, and
+//! downloaded again, usually from the browser's cache, if it is drawn later.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -27,6 +28,17 @@ use super::text::canvas_2d;
 pub const MAX_PICTURE_SIZE: u32 = 8192;
 /// How long a picture stays uploaded without being drawn.
 const UNUSED_MS: f64 = 30_000.0;
+/// How long to wait before downloading a picture again after it first
+/// fails: a server that proxies it may have failed only for a moment.
+const FIRST_RETRY_MS: f64 = 5_000.0;
+/// The longest wait between downloads of a picture that keeps failing.
+const MAX_RETRY_MS: f64 = 300_000.0;
+
+/// How long to wait before the next download of a picture after one more
+/// failure, given the wait before the last one, if it failed before.
+fn retry_wait(previous: Option<f64>) -> f64 {
+    previous.map_or(FIRST_RETRY_MS, |wait| (wait * 2.0).min(MAX_RETRY_MS))
+}
 
 enum Picture<T> {
     Loading,
@@ -36,7 +48,10 @@ enum Picture<T> {
         /// When the picture was last drawn, in milliseconds.
         last_used: f64,
     },
-    Failed,
+    /// Downloaded again once a frame at or after `retry_at` uses it.
+    Failed {
+        retry_at: f64,
+    },
 }
 
 /// Pictures that finished loading, as canvases, or `None` for those that
@@ -47,6 +62,9 @@ type Arrivals = Rc<RefCell<Vec<(Rc<str>, Option<HtmlCanvasElement>)>>>;
 pub struct PictureCache<T> {
     pictures: HashMap<Rc<str>, Picture<T>>,
     arrivals: Arrivals,
+    /// The wait before the last retry of each picture that has failed since
+    /// it last loaded.
+    waits: HashMap<Rc<str>, f64>,
     /// The time of the frame being built, in milliseconds.
     now: f64,
 }
@@ -56,14 +74,29 @@ impl<T> PictureCache<T> {
         PictureCache {
             pictures: HashMap::new(),
             arrivals: Rc::default(),
+            waits: HashMap::new(),
             now: 0.0,
         }
     }
 
-    /// Whether pictures have finished loading since the last frame, so that
-    /// the next one should be drawn.
-    pub fn has_arrivals(&self) -> bool {
+    /// Whether the frame at `now` should be drawn for the pictures' sake:
+    /// some have finished loading, or one that failed is due to be
+    /// downloaded again.
+    pub fn need_frame(&self, now: f64) -> bool {
         !self.arrivals.borrow().is_empty()
+            || self
+                .pictures
+                .values()
+                .any(|picture| matches!(picture, Picture::Failed { retry_at } if now >= *retry_at))
+    }
+
+    /// Records that the picture at `url` failed, and when to try it again.
+    fn failed(&mut self, url: &Rc<str>) -> Picture<T> {
+        let wait = retry_wait(self.waits.get(url).copied());
+        self.waits.insert(url.clone(), wait);
+        Picture::Failed {
+            retry_at: self.now + wait,
+        }
     }
 
     /// Starts a frame at `now`: uploads, with `upload`, the pictures that
@@ -89,14 +122,17 @@ impl<T> PictureCache<T> {
                 upload(&canvas, size)
             });
             let picture = match (texture, size) {
-                (Some(texture), Some(size)) => Picture::Ready {
-                    texture,
-                    size,
-                    last_used: now,
-                },
+                (Some(texture), Some(size)) => {
+                    self.waits.remove(&url);
+                    Picture::Ready {
+                        texture,
+                        size,
+                        last_used: now,
+                    }
+                }
                 _ => {
                     warn(&format!("cannot load the picture {url}"));
-                    Picture::Failed
+                    self.failed(&url)
                 }
             };
             self.pictures.insert(url, picture);
@@ -138,13 +174,14 @@ impl<T> PictureSource for PictureCache<T> {
                 *last_used = self.now;
                 Some(*size)
             }
-            Some(Picture::Loading | Picture::Failed) => None,
-            None => {
+            Some(Picture::Loading) => None,
+            Some(Picture::Failed { retry_at }) if self.now < *retry_at => None,
+            _ => {
                 let picture = match download(url.clone(), self.arrivals.clone()) {
                     Ok(()) => Picture::Loading,
                     Err(error) => {
                         warn(&format!("cannot download the picture {url}: {error:?}"));
-                        Picture::Failed
+                        self.failed(url)
                     }
                 };
                 self.pictures.insert(url.clone(), picture);
@@ -191,4 +228,25 @@ fn to_canvas(image: &HtmlImageElement) -> Option<HtmlCanvasElement> {
 
 fn warn(message: &str) {
     web_sys::console::warn_1(&message.into());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failing_picture_is_retried_less_and_less_often() {
+        let mut wait = None;
+        let waits: Vec<f64> = (0..9)
+            .map(|_| {
+                let next = retry_wait(wait);
+                wait = Some(next);
+                next / 1000.0
+            })
+            .collect();
+        assert_eq!(
+            waits,
+            [5.0, 10.0, 20.0, 40.0, 80.0, 160.0, 300.0, 300.0, 300.0]
+        );
+    }
 }
