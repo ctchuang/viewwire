@@ -1,0 +1,264 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use viewwire_viewer::{DrawCommand, Scene};
+
+use super::*;
+use crate::widgets::Length;
+use crate::{easing, hex};
+
+/// Wants to be `size`, and counts how often it is measured.
+struct Leaf {
+    size: Size,
+    measures: Arc<AtomicU32>,
+}
+
+impl Leaf {
+    fn new(width: f32, height: f32) -> Leaf {
+        Leaf {
+            size: Size::new(width, height),
+            measures: Arc::default(),
+        }
+    }
+}
+
+impl Widget<()> for Leaf {
+    fn measure(&mut self, _cx: &mut LayoutCx<'_, ()>, _constraints: Constraints) -> Size {
+        self.measures.fetch_add(1, Ordering::Relaxed);
+        self.size
+    }
+
+    fn place(&mut self, _cx: &mut LayoutCx<'_, ()>, _size: Size) {}
+}
+
+/// Lines its children up from left to right, at the top.
+struct Pile;
+
+impl Widget<()> for Pile {
+    fn measure(&mut self, cx: &mut LayoutCx<'_, ()>, constraints: Constraints) -> Size {
+        let mut size = Size::ZERO;
+        for child in cx.children() {
+            let child = cx.measure(child, constraints.loosen());
+            size.width += child.width;
+            size.height = size.height.max(child.height);
+        }
+        size
+    }
+
+    fn place(&mut self, cx: &mut LayoutCx<'_, ()>, _size: Size) {
+        let mut x = 0.0;
+        for child in cx.children() {
+            cx.place(child, x, 0.0);
+            x += cx.size(child).width;
+        }
+    }
+}
+
+/// Measures a widget that is not its child.
+struct Thief(WidgetId);
+
+impl Widget<()> for Thief {
+    fn measure(&mut self, cx: &mut LayoutCx<'_, ()>, constraints: Constraints) -> Size {
+        cx.measure(self.0, constraints)
+    }
+
+    fn place(&mut self, _cx: &mut LayoutCx<'_, ()>, _size: Size) {}
+}
+
+struct Harness {
+    ui: Ui,
+    scene: Scene,
+    widgets: Widgets<()>,
+}
+
+impl Harness {
+    fn new() -> Harness {
+        Harness {
+            ui: Ui::new(),
+            scene: Scene::new(),
+            widgets: Widgets::new(),
+        }
+    }
+
+    fn add<T: Widget<()>>(&mut self, widget: T) -> WidgetRef<T> {
+        self.widgets.add(&mut self.ui, widget)
+    }
+
+    /// A root pile holding leaves of the given widths, 10 high.
+    fn pile(&mut self, widths: &[f32]) -> (WidgetRef<Pile>, Vec<WidgetRef<Leaf>>) {
+        let pile = self.add(Pile);
+        let leaves: Vec<_> = widths
+            .iter()
+            .map(|&w| self.add(Leaf::new(w, 10.0)))
+            .collect();
+        let ids: Vec<WidgetId> = leaves.iter().map(|leaf| leaf.id()).collect();
+        self.widgets.set_children(&mut self.ui, pile, &ids);
+        self.widgets.set_root(&mut self.ui, pile);
+        (pile, leaves)
+    }
+
+    /// Lays out and applies the changes to the viewer; returns whether
+    /// there were any.
+    fn sync(&mut self) -> bool {
+        self.widgets.layout(&mut self.ui);
+        match self.ui.take_transaction() {
+            Some(transaction) => {
+                self.scene
+                    .apply(&transaction, 0.0)
+                    .expect("viewer rejected");
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn measures(&mut self, leaf: WidgetRef<Leaf>) -> u32 {
+        let mut leaf = self.widgets.get(&mut self.ui, leaf);
+        leaf.widget().measures.load(Ordering::Relaxed)
+    }
+}
+
+#[test]
+fn widgets_become_layers_placed_in_their_parents() {
+    let mut harness = Harness::new();
+    let (pile, leaves) = harness.pile(&[30.0, 50.0]);
+    harness.sync();
+    assert_eq!(harness.scene.layer_count(), 3);
+    // The root is given exactly the viewport.
+    assert_eq!(harness.widgets.frame(pile), rect(0.0, 0.0, 800.0, 600.0));
+    assert_eq!(harness.widgets.frame(leaves[0]), rect(0.0, 0.0, 30.0, 10.0));
+    assert_eq!(
+        harness.widgets.frame(leaves[1]),
+        rect(30.0, 0.0, 50.0, 10.0)
+    );
+    let hit = harness.scene.hit_test(40.0, 5.0, 0.0);
+    assert_eq!(hit, Some(harness.widgets.layer(leaves[1]).get()));
+}
+
+#[test]
+fn layout_again_without_changes_sends_nothing() {
+    let mut harness = Harness::new();
+    let (_, leaves) = harness.pile(&[30.0, 50.0]);
+    harness.sync();
+    assert!(!harness.sync());
+    assert_eq!(harness.measures(leaves[0]), 1);
+}
+
+#[test]
+fn only_what_changed_is_measured_again() {
+    let mut harness = Harness::new();
+    let (_, leaves) = harness.pile(&[30.0, 50.0, 20.0]);
+    harness.sync();
+    let mut first = harness.widgets.get(&mut harness.ui, leaves[0]);
+    first.widget().size.width = 40.0;
+    first.request_layout();
+    assert!(harness.sync());
+    assert_eq!(harness.measures(leaves[0]), 2);
+    assert_eq!(harness.measures(leaves[1]), 1);
+    // The others moved, without being measured again.
+    assert_eq!(
+        harness.widgets.frame(leaves[2]),
+        rect(90.0, 0.0, 20.0, 10.0)
+    );
+}
+
+#[test]
+fn the_root_follows_the_viewport() {
+    let mut harness = Harness::new();
+    let (pile, leaves) = harness.pile(&[30.0]);
+    harness.sync();
+    harness.ui.set_viewport(400.0, 300.0);
+    assert!(harness.sync());
+    assert_eq!(harness.widgets.frame(pile), rect(0.0, 0.0, 400.0, 300.0));
+    assert_eq!(harness.widgets.frame(leaves[0]), rect(0.0, 0.0, 30.0, 10.0));
+}
+
+#[test]
+fn sizing_narrows_what_a_widget_may_be() {
+    let mut harness = Harness::new();
+    let (_, leaves) = harness.pile(&[30.0, 50.0]);
+    harness
+        .widgets
+        .set_sizing(leaves[0], Sizing::fixed(70.0, 5.0));
+    harness
+        .widgets
+        .set_sizing(leaves[1], Sizing::new(Length::Fit, Length::Fill));
+    harness.sync();
+    assert_eq!(harness.widgets.frame(leaves[0]), rect(0.0, 0.0, 70.0, 5.0));
+    assert_eq!(
+        harness.widgets.frame(leaves[1]),
+        rect(70.0, 0.0, 50.0, 600.0)
+    );
+}
+
+#[test]
+fn a_child_moves_between_parents_and_removal_takes_its_layers() {
+    let mut harness = Harness::new();
+    let (root, leaves) = harness.pile(&[30.0]);
+    let inner = harness.add(Pile);
+    harness
+        .widgets
+        .set_children(&mut harness.ui, inner, &[leaves[0].id()]);
+    harness
+        .widgets
+        .set_children(&mut harness.ui, root, &[inner.id()]);
+    harness.sync();
+    assert_eq!(harness.widgets.parent(leaves[0]), Some(inner.id()));
+    assert_eq!(harness.widgets.frame(inner), rect(0.0, 0.0, 30.0, 10.0));
+    assert_eq!(harness.scene.layer_count(), 3);
+
+    harness.widgets.remove(&mut harness.ui, inner);
+    harness.sync();
+    assert!(!harness.widgets.exists(leaves[0]));
+    assert_eq!(harness.widgets.len(), 1);
+    assert_eq!(harness.scene.layer_count(), 1);
+    assert!(harness.widgets.children(root).is_empty());
+}
+
+#[test]
+fn styles_reach_the_root_layer() {
+    let mut harness = Harness::new();
+    let (pile, _) = harness.pile(&[]);
+    let red = Style::new().background_color(hex(0xff0000));
+    harness.widgets.set_style(&mut harness.ui, pile, red);
+    let fade = Transition::new(100, easing::LINEAR);
+    harness
+        .widgets
+        .animate(&mut harness.ui, pile, Style::new().opacity(0.0), fade);
+    harness.sync();
+    let mut commands = Vec::new();
+    harness.scene.draw(50.0, &mut commands);
+    let color = commands
+        .iter()
+        .find_map(|command| match command {
+            DrawCommand::Fill { color, .. } => Some(*color),
+            _ => None,
+        })
+        .expect("a fill");
+    assert_eq!((color.red, color.alpha), (1.0, 0.5));
+}
+
+#[test]
+#[should_panic(expected = "lays out only its own children")]
+fn a_widget_cannot_lay_out_another_widgets_child() {
+    let mut harness = Harness::new();
+    let pile = harness.add(Pile);
+    let leaf = harness.add(Leaf::new(30.0, 10.0));
+    harness
+        .widgets
+        .set_children(&mut harness.ui, pile, &[leaf.id()]);
+    let thief = harness.add(Thief(leaf.id()));
+    harness.widgets.set_root(&mut harness.ui, thief);
+    harness.sync();
+}
+
+#[test]
+#[should_panic(expected = "the root cannot be a child")]
+fn the_root_cannot_be_a_child() {
+    let mut harness = Harness::new();
+    let (pile, _) = harness.pile(&[]);
+    let other = harness.add(Pile);
+    harness
+        .widgets
+        .set_children(&mut harness.ui, other, &[pile.id()]);
+}

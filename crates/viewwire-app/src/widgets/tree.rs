@@ -1,0 +1,479 @@
+//! The widget tree of one app.
+
+use std::any::Any;
+use std::collections::HashMap;
+use std::fmt;
+use std::marker::PhantomData;
+
+use super::{Constraints, Size, Sizing, Style};
+use crate::{LayerId, Props, Rect, Transition, Ui, rect};
+
+/// Something on screen: the type every widget implements.
+///
+/// A widget owns one root layer, which the tree creates, and may create more
+/// layers under it to draw itself. The tree makes the root layers of the
+/// widget's children the children of its root layer, and sets every frame.
+/// `M` is the type of the messages that the app's widgets send.
+pub trait Widget<M>: Any + Send {
+    /// Called once, when the widget joins a tree, with its root layer: the
+    /// time to give the layer the widget's content.
+    fn mount(&mut self, _ui: &mut Ui, _layer: LayerId) {}
+
+    /// Returns the widget's size within `constraints`, measuring its
+    /// children through `cx` as it needs. A size outside the constraints is
+    /// brought within them.
+    fn measure(&mut self, cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size;
+
+    /// Places the children within `size`, the size that `measure` gave,
+    /// through `cx`.
+    fn place(&mut self, cx: &mut LayoutCx<'_, M>, size: Size);
+}
+
+/// Identifies a widget in its tree. IDs are never reused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WidgetId(u32);
+
+/// A widget's ID that remembers the widget's type, to get the widget back
+/// with [`Widgets::get`].
+pub struct WidgetRef<T> {
+    id: WidgetId,
+    kind: PhantomData<fn() -> T>,
+}
+
+impl<T> WidgetRef<T> {
+    pub fn id(self) -> WidgetId {
+        self.id
+    }
+}
+
+impl<T> Clone for WidgetRef<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for WidgetRef<T> {}
+
+impl<T> PartialEq for WidgetRef<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl<T> Eq for WidgetRef<T> {}
+
+impl<T> fmt::Debug for WidgetRef<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "WidgetRef({})", self.id.0)
+    }
+}
+
+impl<T> From<WidgetRef<T>> for WidgetId {
+    fn from(widget: WidgetRef<T>) -> WidgetId {
+        widget.id
+    }
+}
+
+struct Node<M> {
+    /// Taken out while the widget itself is being called.
+    widget: Option<Box<dyn Widget<M>>>,
+    layer: LayerId,
+    parent: Option<WidgetId>,
+    children: Vec<WidgetId>,
+    sizing: Sizing,
+    /// Whether the widget changed since it was last laid out. Every
+    /// ancestor of a dirty widget is dirty too.
+    dirty: bool,
+    /// The constraints the widget was last measured within, and its size.
+    measured: Option<(Constraints, Size)>,
+    /// The frame last given to the root layer.
+    frame: Rect,
+}
+
+/// The widgets of one app, as a tree, and their layout.
+///
+/// Changes reach the viewer through the [`Ui`] passed in. Frames are set
+/// only by [`Widgets::layout`], which lays out again only the widgets that
+/// changed, and sends only the frames that moved.
+///
+/// Referring to a widget that does not exist is a bug in the app and panics.
+pub struct Widgets<M> {
+    next_id: u32,
+    nodes: HashMap<WidgetId, Node<M>>,
+    root: Option<WidgetId>,
+}
+
+impl<M: 'static> Default for Widgets<M> {
+    fn default() -> Self {
+        Widgets::new()
+    }
+}
+
+impl<M: 'static> Widgets<M> {
+    pub fn new() -> Self {
+        Widgets {
+            next_id: 1,
+            nodes: HashMap::new(),
+            root: None,
+        }
+    }
+
+    /// Adds a widget, with no parent, and creates its root layer.
+    pub fn add<T: Widget<M>>(&mut self, ui: &mut Ui, mut widget: T) -> WidgetRef<T> {
+        let layer = ui.create_layer(Props::new());
+        widget.mount(ui, layer);
+        let id = WidgetId(self.next_id);
+        self.next_id = self.next_id.checked_add(1).expect("widget IDs exhausted");
+        self.nodes.insert(
+            id,
+            Node {
+                widget: Some(Box::new(widget)),
+                layer,
+                parent: None,
+                children: Vec::new(),
+                sizing: Sizing::FIT,
+                dirty: true,
+                measured: None,
+                frame: Rect::default(),
+            },
+        );
+        WidgetRef {
+            id,
+            kind: PhantomData,
+        }
+    }
+
+    /// The widget, to read or change it.
+    pub fn get<'a, T: Widget<M>>(
+        &'a mut self,
+        ui: &'a mut Ui,
+        widget: WidgetRef<T>,
+    ) -> WidgetMut<'a, T, M> {
+        self.node(widget.id);
+        WidgetMut {
+            tree: self,
+            ui,
+            id: widget.id,
+            kind: PhantomData,
+        }
+    }
+
+    /// Makes `id` the widget that fills the viewport.
+    pub fn set_root(&mut self, ui: &mut Ui, id: impl Into<WidgetId>) {
+        let id = id.into();
+        assert!(self.node(id).parent.is_none(), "the root has no parent");
+        ui.set_root(self.node(id).layer);
+        self.root = Some(id);
+        self.mark_dirty(id);
+    }
+
+    pub fn root(&self) -> Option<WidgetId> {
+        self.root
+    }
+
+    /// Replaces the children of `parent`, which are drawn in this order,
+    /// the last on top. A child that had another parent moves; a former
+    /// child stays, without a parent.
+    pub fn set_children(
+        &mut self,
+        ui: &mut Ui,
+        parent: impl Into<WidgetId>,
+        children: &[WidgetId],
+    ) {
+        let parent = parent.into();
+        assert!(
+            self.root.is_none_or(|root| !children.contains(&root)),
+            "the root cannot be a child"
+        );
+        let layers: Vec<LayerId> = children.iter().map(|&id| self.node(id).layer).collect();
+        // Refuses children listed twice and cycles.
+        ui.set_children(self.node(parent).layer, &layers);
+
+        let previous = std::mem::replace(&mut self.node_mut(parent).children, children.to_vec());
+        for id in previous {
+            if !children.contains(&id) {
+                self.node_mut(id).parent = None;
+            }
+        }
+        for &child in children {
+            match self.node(child).parent {
+                Some(old) if old == parent => continue,
+                Some(old) => {
+                    self.node_mut(old).children.retain(|&id| id != child);
+                    self.mark_dirty(old);
+                }
+                None => {}
+            }
+            self.node_mut(child).parent = Some(parent);
+        }
+        self.mark_dirty(parent);
+    }
+
+    /// Removes a widget, its descendants, and their layers.
+    pub fn remove(&mut self, ui: &mut Ui, id: impl Into<WidgetId>) {
+        let id = id.into();
+        let layer = self.node(id).layer;
+        if let Some(parent) = self.node(id).parent {
+            self.node_mut(parent).children.retain(|&child| child != id);
+            self.mark_dirty(parent);
+        }
+        if self.root == Some(id) {
+            self.root = None;
+        }
+        let mut pending = vec![id];
+        while let Some(id) = pending.pop() {
+            if let Some(node) = self.nodes.remove(&id) {
+                pending.extend(node.children);
+            }
+        }
+        ui.remove(layer);
+    }
+
+    pub fn set_sizing(&mut self, id: impl Into<WidgetId>, sizing: Sizing) {
+        let id = id.into();
+        if self.node(id).sizing != sizing {
+            self.node_mut(id).sizing = sizing;
+            self.mark_dirty(id);
+        }
+    }
+
+    pub fn sizing(&self, id: impl Into<WidgetId>) -> Sizing {
+        self.node(id.into()).sizing
+    }
+
+    /// The widget's root layer.
+    pub fn layer(&self, id: impl Into<WidgetId>) -> LayerId {
+        self.node(id.into()).layer
+    }
+
+    /// The frame layout last gave the widget, relative to its parent.
+    pub fn frame(&self, id: impl Into<WidgetId>) -> Rect {
+        self.node(id.into()).frame
+    }
+
+    pub fn parent(&self, id: impl Into<WidgetId>) -> Option<WidgetId> {
+        self.node(id.into()).parent
+    }
+
+    pub fn children(&self, id: impl Into<WidgetId>) -> &[WidgetId] {
+        &self.node(id.into()).children
+    }
+
+    pub fn exists(&self, id: impl Into<WidgetId>) -> bool {
+        self.nodes.contains_key(&id.into())
+    }
+
+    /// The number of widgets.
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+
+    /// Sets the widget's style at once, cancelling animations of the
+    /// properties it sets.
+    pub fn set_style(&mut self, ui: &mut Ui, id: impl Into<WidgetId>, style: Style) {
+        ui.set(self.layer(id), style.into());
+    }
+
+    /// Animates the widget from its current style to `to`.
+    pub fn animate(
+        &mut self,
+        ui: &mut Ui,
+        id: impl Into<WidgetId>,
+        to: Style,
+        transition: Transition,
+    ) {
+        ui.animate(self.layer(id), to.into(), transition);
+    }
+
+    /// Animates the widget from `from` to `to`.
+    pub fn animate_from(
+        &mut self,
+        ui: &mut Ui,
+        id: impl Into<WidgetId>,
+        from: Style,
+        to: Style,
+        transition: Transition,
+    ) {
+        ui.animate_from(self.layer(id), from.into(), to.into(), transition);
+    }
+
+    /// Lays out the widgets that changed, giving the root exactly the
+    /// viewport, and sends the frames that moved.
+    pub fn layout(&mut self, ui: &mut Ui) {
+        let Some(root) = self.root else {
+            return;
+        };
+        let (width, height) = ui.viewport();
+        self.measure(ui, root, Constraints::tight(Size::new(width, height)));
+        self.place(ui, root, 0.0, 0.0);
+    }
+
+    fn measure(&mut self, ui: &mut Ui, id: WidgetId, constraints: Constraints) -> Size {
+        let node = self.node_mut(id);
+        let constraints = node.sizing.apply(constraints);
+        if !node.dirty
+            && let Some((last, size)) = node.measured
+            && last == constraints
+        {
+            return size;
+        }
+        let mut widget = node
+            .widget
+            .take()
+            .expect("a widget is laid out inside itself");
+        let size = widget.measure(&mut LayoutCx { tree: self, ui, id }, constraints);
+        let size = constraints.constrain(size);
+        let node = self.node_mut(id);
+        node.widget = Some(widget);
+        node.measured = Some((constraints, size));
+        size
+    }
+
+    fn place(&mut self, ui: &mut Ui, id: WidgetId, x: f32, y: f32) {
+        let node = self.node_mut(id);
+        let (_, size) = node
+            .measured
+            .expect("a widget is placed after it is measured");
+        let resized = (node.frame.width, node.frame.height) != (size.width, size.height);
+        let frame = rect(x, y, size.width, size.height);
+        if frame != node.frame {
+            node.frame = frame;
+            ui.set(node.layer, Props::new().frame(frame));
+        }
+        // The children's places depend only on this widget's size and
+        // theirs, and their sizes changed only if one of them is dirty.
+        if node.dirty || resized {
+            let mut widget = node
+                .widget
+                .take()
+                .expect("a widget is laid out inside itself");
+            widget.place(&mut LayoutCx { tree: self, ui, id }, size);
+            self.node_mut(id).widget = Some(widget);
+        }
+        self.node_mut(id).dirty = false;
+    }
+
+    /// Marks a widget and its ancestors as needing layout.
+    fn mark_dirty(&mut self, id: WidgetId) {
+        let mut current = Some(id);
+        while let Some(id) = current {
+            let node = self.node_mut(id);
+            node.dirty = true;
+            current = node.parent;
+        }
+    }
+
+    fn node(&self, id: WidgetId) -> &Node<M> {
+        self.nodes
+            .get(&id)
+            .unwrap_or_else(|| panic!("widget {} does not exist", id.0))
+    }
+
+    fn node_mut(&mut self, id: WidgetId) -> &mut Node<M> {
+        self.nodes
+            .get_mut(&id)
+            .unwrap_or_else(|| panic!("widget {} does not exist", id.0))
+    }
+}
+
+/// What a widget can do while it is laid out.
+pub struct LayoutCx<'a, M> {
+    tree: &'a mut Widgets<M>,
+    ui: &'a mut Ui,
+    id: WidgetId,
+}
+
+impl<M: 'static> LayoutCx<'_, M> {
+    /// The widget's children, in drawing order.
+    pub fn children(&self) -> Vec<WidgetId> {
+        self.tree.node(self.id).children.clone()
+    }
+
+    /// Measures a child within `constraints`, narrowed by the child's own
+    /// sizing, and returns its size.
+    pub fn measure(&mut self, child: WidgetId, constraints: Constraints) -> Size {
+        self.check_child(child);
+        self.tree.measure(self.ui, child, constraints)
+    }
+
+    /// The size a child was last measured at.
+    pub fn size(&self, child: WidgetId) -> Size {
+        self.check_child(child);
+        self.tree
+            .node(child)
+            .measured
+            .map_or(Size::ZERO, |(_, size)| size)
+    }
+
+    /// Places a measured child with its top left corner at `x`, `y` in the
+    /// widget's coordinates.
+    pub fn place(&mut self, child: WidgetId, x: f32, y: f32) {
+        self.check_child(child);
+        self.tree.place(self.ui, child, x, y);
+    }
+
+    /// The widget's root layer.
+    pub fn layer(&self) -> LayerId {
+        self.tree.node(self.id).layer
+    }
+
+    pub fn ui(&mut self) -> &mut Ui {
+        self.ui
+    }
+
+    fn check_child(&self, child: WidgetId) {
+        assert_eq!(
+            self.tree.node(child).parent,
+            Some(self.id),
+            "a widget lays out only its own children"
+        );
+    }
+}
+
+/// A widget borrowed from its tree, to read or change it.
+///
+/// Each kind of widget adds its own methods, which change its layers through
+/// [`WidgetMut::ui`] and call [`WidgetMut::request_layout`] when its size may
+/// have changed.
+pub struct WidgetMut<'a, T, M> {
+    tree: &'a mut Widgets<M>,
+    ui: &'a mut Ui,
+    id: WidgetId,
+    kind: PhantomData<fn() -> T>,
+}
+
+impl<T: Widget<M>, M: 'static> WidgetMut<'_, T, M> {
+    pub fn widget(&mut self) -> &mut T {
+        let widget: &mut dyn Widget<M> = self
+            .tree
+            .node_mut(self.id)
+            .widget
+            .as_deref_mut()
+            .expect("a widget is changed while it is laid out");
+        let widget: &mut dyn Any = widget;
+        widget
+            .downcast_mut()
+            .expect("a widget reference has its widget's type")
+    }
+
+    /// The widget's root layer.
+    pub fn layer(&self) -> LayerId {
+        self.tree.node(self.id).layer
+    }
+
+    pub fn ui(&mut self) -> &mut Ui {
+        self.ui
+    }
+
+    /// Lays the widget out again at the next [`Widgets::layout`].
+    pub fn request_layout(&mut self) {
+        self.tree.mark_dirty(self.id);
+    }
+}
+
+#[cfg(test)]
+mod tests;
