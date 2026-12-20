@@ -185,3 +185,47 @@ an older viewer must still show something reasonable.
    P3, and so on).
 3. **A color space per session.** The app declares once which space all its
    colors use, and the viewer converts.
+
+## 4. Should the viewer respond to input without a round trip?
+
+**Raised:** 2026-12-20
+
+### Question
+
+Everything the user does goes to the app, and the app's answer comes back
+over the network. A hover effect that follows the pointer, such as light on
+an icon's glass, therefore lags it by one round trip
+([design decision 7](design-decisions.md#7-pointer-movement-is-reported-coalesced-to-one-per-frame)).
+Should an app be able to tell the viewer how to respond to some input
+itself, so that the response is immediate?
+
+### Why this is hard
+
+Principle 5 already moves animation to the viewer so that it does not
+depend on the network, and immediate input response is the same argument
+applied to input. But principle 6 and the non-goals say the viewer does not
+execute app-supplied code. Any answer must stay on the data side of that
+line, with the same properties as content in question 1: bounded cost, no
+ambient capability, small and auditable, portable.
+
+### Options
+
+1. **Round trip only.** Apps smooth the lag by animating toward each
+   position they receive. Simplest, and enough when latency is low.
+2. **Declarative bindings.** An app binds an input to a property, for
+   example "while the pointer is over layer A, set the center of B's
+   gradient to the pointer's position in A, mapped linearly", or "while
+   layer A is pressed, use these properties". A fixed vocabulary of
+   bindings, like CSS `:hover` and scroll-linked animations, is data, not
+   code.
+3. **Restricted expressions.** Bindings whose mapping is a small expression
+   language without loops, sharing its evaluator with option 2 of question
+   1.
+4. **General scripting on the viewer.** Most expressive, but it is
+   executing app-supplied code, which the philosophy rules out.
+
+### Related questions
+
+- How does the app learn what the viewer did on its own, if it needs to?
+- Would declarative press feedback (option 2) remove the round trip from
+  button presses too?

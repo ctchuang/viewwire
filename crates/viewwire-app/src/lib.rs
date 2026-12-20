@@ -60,6 +60,12 @@ pub enum PointerPhase {
     /// The pointer was taken away without being released; undo whatever the
     /// press started.
     Cancel,
+    /// The pointer moved, whether or not it is down. The viewer reports at
+    /// most one movement per frame, so positions in between are not seen.
+    Move,
+    /// A pointer that is not down left the drawing area; end whatever
+    /// hovering started.
+    Leave,
 }
 
 /// A validated pointer event from the viewer.

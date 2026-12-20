@@ -335,3 +335,52 @@ drawn one by one into the canvas, so no property can express them today.
 - Each effect layer costs a texture and a pass on the viewer; a viewer may
   skip effects when out of texture memory.
 - Renderers draw nested ranges of the draw list into textures.
+
+## 7. Pointer movement is reported, coalesced to one per frame
+
+**Status:** Accepted\
+**Date:** 2026-12-20
+
+### Context
+
+Hover effects, such as light on an icon's glass that follows the mouse,
+and dragging need the pointer's position between presses. A mouse reports
+movement far more often than a screen shows frames, and with ViewWire each
+report crosses the network to the app.
+
+### Decision
+
+- `PointerEvent` gains two phases: `PHASE_MOVE`, while a pointer is down
+  or not, and `PHASE_LEAVE`, when a pointer that is not down leaves the
+  drawing area.
+- The viewer sends at most one movement per pointer for each frame it
+  displays, with the latest position, and may skip movements while earlier
+  messages are still waiting to be sent.
+- Movement is never reordered with presses.
+- Every viewer reports movement to every app; there is no subscription.
+
+### Rationale
+
+- A position nobody sees on screen is worth nothing to the app, so one per
+  frame loses no visible information. It bounds the traffic at about one
+  small message per frame while the pointer moves, and none while it rests.
+- Skipping movements while the connection is backed up keeps a slow
+  network from building a queue of stale positions, which would make the
+  lag grow instead of staying at one round trip.
+- Keeping order with presses lets an app trust that the last movement it
+  saw before a release is where the pointer was.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Report every movement | Many times the traffic for positions no one sees |
+| Apps subscribe to movement per layer | A new message and state on both sides; can be added later if traffic matters |
+| Hover effects declared to the viewer | Needs logic on the viewer; see open question 4 |
+
+### Consequences
+
+- Hover effects lag the pointer by one round trip. Apps animate toward each
+  new position over a short time to smooth it.
+- The viewer's coalescing is a rule of the protocol, so apps must not rely
+  on seeing every position.

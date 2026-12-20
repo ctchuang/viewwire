@@ -540,11 +540,33 @@ sends it as the first message on every connection, so the app can lay out
 its first transaction for the right size, and again whenever the size
 changes.
 
-**`PointerEvent`** reports a pointer going down, going up, or being cancelled,
-with its position and the layer under it. Movement is not reported yet. Once
-a pointer goes down, the viewer reports the matching up or cancel even if the
-pointer has left the drawing area. A `pointer_id` tells simultaneous touches
-apart.
+**`PointerEvent`** reports a pointer going down, going up, being cancelled,
+moving, or leaving the drawing area, with its position and the layer under
+it. Once a pointer goes down, the viewer reports its movement and the
+matching up or cancel even if the pointer has left the drawing area. A
+`pointer_id` tells simultaneous touches apart.
+
+Movement is reported while a pointer is down, for dragging, and while it is
+not, for hovering with a mouse or a pen. A pointer that is not down and
+leaves the drawing area is reported once with `PHASE_LEAVE`, so the app can
+end a hover effect.
+
+### Movement is coalesced
+
+A mouse reports movement far more often than a screen shows frames, and each
+report crosses the network. So the viewer sends at most one movement per
+pointer for each frame it displays, carrying the latest position, and it may
+skip movements while earlier messages are still waiting to be sent. The app
+sees where the pointer is now, not every point along the way. Presses are
+never coalesced, and are never reordered with movement: any movement that
+happened before a down, up, or cancel is reported before it.
+
+The app answers movement after a round trip, so a hover effect lags the
+pointer by the network's latency. An app hides most of the lag by animating
+toward each new position over a short time instead of jumping to it; the
+viewer then moves smoothly between the positions it reports. Effects that
+must follow the pointer exactly would need code running on the viewer, which
+the protocol does not have (see [open-questions.md](open-questions.md)).
 
 ### Hit testing happens on the viewer
 
@@ -587,4 +609,4 @@ The following are deliberately left out of this first version:
 - Text measurement reported to the app, and font files sent by the app
 - Keyframes
 - Notification to the app when an animation finishes
-- Pointer movement, hover, scrolling, keyboard input, and pixel density
+- Scrolling, keyboard input, and pixel density

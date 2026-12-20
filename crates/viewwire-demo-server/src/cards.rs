@@ -280,7 +280,7 @@ impl App for Cards {
                     self.tap(ui, index);
                 }
             }
-            PointerPhase::Down => {}
+            PointerPhase::Down | PointerPhase::Move | PointerPhase::Leave => {}
         }
     }
 }

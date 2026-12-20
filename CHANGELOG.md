@@ -19,6 +19,12 @@ a one-line summary.
   effect is a lens that magnifies like a glass dome. Both web renderers draw
   images in passes of their own. Design in `docs/offscreen-subtrees.md` and
   design decision 6.
+- Pointer movement: `PointerEvent` has `PHASE_MOVE`, reported while a
+  pointer is down or hovering, at most once per pointer per frame, and
+  `PHASE_LEAVE`, when a hovering pointer leaves the drawing area. Apps see
+  them as `PointerPhase::Move` and `PointerPhase::Leave`. Design decision 7;
+  open question 4 asks whether the viewer should respond to input without a
+  round trip.
 - `DrawCommand::flatten_offscreen` places what offscreen images hold on
   screen, for tests.
 

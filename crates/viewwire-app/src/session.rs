@@ -81,6 +81,8 @@ impl Session {
                     Phase::Down => PointerPhase::Down,
                     Phase::Up => PointerPhase::Up,
                     Phase::Cancel => PointerPhase::Cancel,
+                    Phase::Move => PointerPhase::Move,
+                    Phase::Leave => PointerPhase::Leave,
                     // Unknown phases come from a newer viewer.
                     Phase::Unspecified => return Ok(()),
                 };
@@ -199,9 +201,21 @@ mod tests {
         session.start();
         session.handle_message(&viewport(100.0, 50.0)).unwrap();
         session.handle_message(&pointer(Phase::Up, 0.0, 0)).unwrap();
+        session
+            .handle_message(&pointer(Phase::Move, 0.0, 1))
+            .unwrap();
+        session
+            .handle_message(&pointer(Phase::Leave, 0.0, 0))
+            .unwrap();
         assert_eq!(
             *log.lock().unwrap(),
-            vec!["start 800x600", "viewport 100x50", "Up None"]
+            vec![
+                "start 800x600",
+                "viewport 100x50",
+                "Up None",
+                "Move Some(LayerId(1))",
+                "Leave None"
+            ]
         );
     }
 

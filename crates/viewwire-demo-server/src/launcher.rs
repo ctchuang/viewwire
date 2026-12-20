@@ -470,6 +470,16 @@ impl App for Launcher {
     }
 
     fn pointer(&mut self, ui: &mut Ui, event: &PointerEvent) {
+        // Movement goes to the running app; the home screen ignores it.
+        match event.phase {
+            PointerPhase::Move | PointerPhase::Leave => {
+                if let Some(running) = &mut self.running {
+                    running.app.pointer(ui, event);
+                }
+                return;
+            }
+            PointerPhase::Down | PointerPhase::Up | PointerPhase::Cancel => {}
+        }
         let target = match event.phase {
             PointerPhase::Down => {
                 let Some(target) = self.target_at(ui, event.layer) else {
@@ -486,6 +496,7 @@ impl App for Launcher {
                 self.show_pressed(ui, target, false);
                 target
             }
+            PointerPhase::Move | PointerPhase::Leave => return,
         };
         let released_on_target =
             event.phase == PointerPhase::Up && self.target_at(ui, event.layer) == Some(target);

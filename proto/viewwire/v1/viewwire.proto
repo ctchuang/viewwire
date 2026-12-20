@@ -569,11 +569,19 @@ message Viewport {
   float height = 2;
 }
 
-// A pointer (mouse button, touch, or pen) went down, went up, or was
-// cancelled. Pointer movement is not reported yet.
+// A pointer (mouse, touch, or pen) went down, went up, was cancelled, moved,
+// or left the drawing area.
 //
-// After a pointer goes down, the viewer reports it going up or being
-// cancelled even if that happens outside the drawing area.
+// After a pointer goes down, the viewer reports it moving and going up or
+// being cancelled even if that happens outside the drawing area.
+//
+// Movement is reported both while a pointer is down (dragging) and while it
+// is not (hovering, for a mouse or a pen that can hover). The viewer reports
+// at most one movement per pointer for each frame it displays, with the
+// latest position, and may skip movements while earlier messages are still
+// waiting to be sent, so the app must not rely on seeing every position.
+// Movements are never reordered with presses: a down, up, or cancel comes
+// after any movement of the same pointer that happened before it.
 message PointerEvent {
   enum Phase {
     PHASE_UNSPECIFIED = 0;
@@ -582,6 +590,12 @@ message PointerEvent {
     // The pointer was taken away without being released, for example by a
     // system gesture. The app should undo whatever the press started.
     PHASE_CANCEL = 3;
+    // The pointer moved, whether or not it is down.
+    PHASE_MOVE = 4;
+    // A pointer that is not down left the drawing area, so the app should
+    // end whatever hovering started. Its position is where it left, and
+    // layer_id is 0. A pointer that is down reports up or cancel instead.
+    PHASE_LEAVE = 5;
   }
   Phase phase = 1;
 
