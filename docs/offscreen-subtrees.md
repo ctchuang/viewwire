@@ -60,12 +60,12 @@ icon                      the icon's frame and corner radius
 
 Without a mouse over the icon, the reflection and the focused light are
 clear, so only the rim and the passing band show. When a mouse hovers over
-the icon, the app shines a light on the glass from the pointer. The light comes in from the pointer's side of the
-icon's center, at a lower angle the further the pointer is from it. The
-app moves the dome's reflection to where a dome would reflect that light,
-and the focused light to the opposite side. The lighting following the
-pointer shows that the glass is a curved surface rather than part of a
-static picture.
+the icon, the app shines a light on the glass from the pointer. The light
+comes in from the pointer's side of the icon's center, at a lower angle the
+further the pointer is from it. The app moves the dome's reflection to
+where a dome would reflect that light, and the focused light to the
+opposite side. The lighting following the pointer shows that the glass is
+a curved surface rather than part of a static picture.
 
 ## Protocol
 
