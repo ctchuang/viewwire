@@ -308,7 +308,7 @@ drawn one by one into the canvas, so no property can express them today.
 - The effect applies to the layer's own subtree, not to what was drawn
   before it: the layer that distorts is the parent of what it distorts.
 - The effects are a fixed list with bounded parameters, starting with a
-  lens and a blur; apps cannot send shaders.
+  lens, with a blur planned; apps cannot send shaders.
 - The details, including flattening, clipping, group opacity, and the
   draw commands, are in [offscreen-subtrees.md](offscreen-subtrees.md).
 

@@ -7,9 +7,11 @@ which is the authoritative specification. If this document and the `.proto`
 file disagree, the `.proto` file is right and this document needs fixing.
 
 The protocol is at an early stage. It currently covers what a viewer needs to
-draw a tree of colored or gradient-filled, optionally rounded rectangles
-with single lines of text, place them in 3D with perspective, light and
-shadow them, blend them additively, and animate them, once or repeatedly.
+draw a tree of colored, gradient-filled, or image-filled, optionally rounded
+rectangles with single lines of text, place them in 3D with perspective,
+light and shadow them, blend them additively, distort a subtree through a
+lens, animate them, once, repeatedly, or through keyframes, and report
+presses and pointer movement back to the app.
 
 ## Messages and transport
 
