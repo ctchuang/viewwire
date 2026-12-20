@@ -6,7 +6,8 @@
 //! graph, and has a [`Style`] for the look of that layer. Pointer events go
 //! to widgets through [`Widgets::pointer`], and widgets answer with the
 //! app's messages. The widgets so far are [`Stack`], [`Row`], [`Column`],
-//! [`Grid`], [`Spacer`], [`Label`], and [`Button`]; `docs/widgets.md` has the design.
+//! [`Grid`], [`Spacer`], [`Label`], [`Image`], and [`Button`];
+//! `docs/widgets.md` has the design.
 //!
 //! Widgets run entirely in the app. The viewer only ever sees the layers they
 //! create, so adding a widget never requires a viewer change.
@@ -17,6 +18,7 @@
 
 mod button;
 mod grid;
+mod image;
 mod label;
 mod layer_button;
 mod layout;
@@ -29,6 +31,7 @@ mod tree;
 
 pub use button::Button;
 pub use grid::{Cell, Grid, GridLayout};
+pub use image::Image;
 pub use label::Label;
 pub use layer_button::{ButtonStyle, LayerButton};
 pub use layout::{Align, Constraints, Insets, Length, Size, Sizing};
