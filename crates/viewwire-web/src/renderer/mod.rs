@@ -117,7 +117,7 @@ impl Renderer {
         self.device_pixel_ratio = device_pixel_ratio as f32;
         self.canvas.set_width(width);
         self.canvas.set_height(height);
-        if let Backend::WebGl(webgl) = &self.backend {
+        if let Backend::WebGl(webgl) = &mut self.backend {
             webgl.resized(width, height);
         }
         true

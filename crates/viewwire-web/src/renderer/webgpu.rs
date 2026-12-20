@@ -3,8 +3,9 @@
 //! It draws exactly what the WebGL renderer draws, with a WGSL port of the
 //! same shader; keep the two in step. The differences are WebGPU's:
 //! gradient stops are in a storage buffer instead of a float texture, the
-//! blend modes are two pipelines, and text mipmaps are made by the 2D canvas,
-//! since WebGPU cannot generate them.
+//! blend modes are two pipelines, text mipmaps are made by the 2D canvas,
+//! since WebGPU cannot generate them, and an offscreen image is a texture
+//! with its own render pass, which needs no flip when it is sampled.
 //!
 //! WGSL requires derivatives and implicit-level texture sampling in uniform
 //! control flow, and every fragment input counts as non-uniform, so the
@@ -24,7 +25,7 @@ use web_sys::{
     GpuColorDict, GpuColorTargetState, GpuCopyExternalImageDestInfo,
     GpuCopyExternalImageSourceInfo, GpuDevice, GpuExtent3dDict, GpuFilterMode, GpuFragmentState,
     GpuLoadOp, GpuMipmapFilterMode, GpuPipelineLayout, GpuPipelineLayoutDescriptor,
-    GpuRenderPassColorAttachment, GpuRenderPassDescriptor, GpuRenderPipeline,
+    GpuRenderPassColorAttachment, GpuRenderPassDescriptor, GpuRenderPassEncoder, GpuRenderPipeline,
     GpuRenderPipelineDescriptor, GpuSampler, GpuSamplerBindingLayout, GpuSamplerDescriptor,
     GpuShaderModuleDescriptor, GpuStoreOp, GpuTexture, GpuTextureBindingLayout,
     GpuTextureDescriptor, GpuTextureFormat, GpuUncapturedErrorEvent, GpuVertexAttribute,
@@ -33,28 +34,24 @@ use web_sys::{
 };
 
 use super::Target;
-use super::frame::{ATTRIBUTES, Batch, Frame, TextSize, VERTEX_FLOATS, VERTICES_PER_QUAD};
+use super::frame::{ATTRIBUTES, Batch, Frame, Pass, TextSize, VERTEX_FLOATS, VERTICES_PER_QUAD};
 use super::text::{TextCache, canvas_2d};
 
 const SHADER: &str = r#"
-// Size of the drawing area in logical pixels.
-struct Uniforms {
-    viewport: vec2<f32>,
-}
-
-@group(0) @binding(0) var<uniform> uniforms: Uniforms;
 // One row per gradient: two vectors of stop positions, then the stops'
 // premultiplied colors. Unused stops repeat the last one.
 @group(0) @binding(1) var<storage, read> gradients: array<vec4<f32>>;
 @group(0) @binding(2) var text_sampler: sampler;
-// The text of a text quad; a placeholder for other quads.
+// The text of a text quad, or the image of an image quad; a placeholder for
+// other quads.
 @group(1) @binding(0) var text_texture: texture_2d<f32>;
 
 const GRADIENT_TEXELS: u32 = 10u;
 const MAX_STOPS: u32 = 8u;
 
 struct VertexInput {
-    // Homogeneous x, y, and w, in logical pixels before the divide by w.
+    // Homogeneous clip x, y, and w. Depth is not used: layers are drawn in
+    // tree order.
     @location(0) position: vec3<f32>,
     @location(1) uv: vec2<f32>,
     // Position in the layer's coordinates, in logical pixels.
@@ -64,13 +61,14 @@ struct VertexInput {
     @location(3) frame_size: vec2<f32>,
     // The rectangle that a shadow blurs: x, y, width, height. For a
     // gradient, its geometry in fractions of the frame: start and end, or
-    // center and radii.
+    // center and radii. For an image through a lens: its strength and radii.
     @location(4) rect: vec4<f32>,
     // Standard deviation of a shadow's blur. For a gradient, its row.
     @location(5) sigma: f32,
     // Radius of the corners of the frame and of the shadow's rectangle.
     @location(6) corner_radius: f32,
-    // 0: fill, 1: text, 2: shadow, 3: linear gradient, 4: radial gradient.
+    // 0: fill, 1: text, 2: shadow, 3: linear gradient, 4: radial gradient,
+    // 5: offscreen image through a lens.
     @location(7) kind: f32,
     @location(8) color: vec4<f32>,
     // The highlight: the vector toward the eye (not normalized), the unit
@@ -102,12 +100,7 @@ struct Varyings {
 @vertex
 fn vertex_main(a: VertexInput) -> Varyings {
     var v: Varyings;
-    let w = a.position.z;
-    // The same mapping as from logical pixels to clip space, applied before
-    // the divide by w. Logical y points down; clip space y points up. Depth
-    // is not used: layers are drawn in tree order.
-    let clip = a.position.xy / uniforms.viewport * 2.0 - w;
-    v.position = vec4<f32>(clip.x, -clip.y, 0.0, w);
+    v.position = vec4<f32>(a.position.xy, 0.0, a.position.z);
     v.uv = a.uv;
     v.local = a.local;
     v.frame_size = a.frame_size;
@@ -203,6 +196,22 @@ fn frame_coverage(v: Varyings, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
     return inside.x * inside.y;
 }
 
+// Where a lens with strength and radii in v.rect shows the image at uv, in
+// fractions of the frame: magnified toward the center of the ellipse,
+// unchanged outside it.
+fn lens_uv(v: Varyings) -> vec2<f32> {
+    let radius = v.rect.yz;
+    if (radius.x <= 0.0 || radius.y <= 0.0) {
+        return v.uv;
+    }
+    let d = v.uv - 0.5;
+    let r = length(d / radius);
+    if (r >= 1.0) {
+        return v.uv;
+    }
+    return 0.5 + d * (1.0 - v.rect.x * (1.0 - r * r));
+}
+
 fn gaussian(x: f32, sigma: f32) -> f32 {
     return exp(-(x * x) / (2.0 * sigma * sigma)) / (2.50662827 * sigma);
 }
@@ -255,19 +264,23 @@ fn fragment_main(v: Varyings) -> @location(0) vec4<f32> {
     // In uniform control flow, before any branch.
     let dx = dpdx(v.local);
     let dy = dpdy(v.local);
-    let text_coverage = textureSample(text_texture, text_sampler, v.uv).a;
+    let uv = select(v.uv, lens_uv(v), v.kind == 5u);
+    let texel = textureSample(text_texture, text_sampler, uv);
 
     var coverage = 1.0;
     var color = v.color;
-    if (v.kind == 0u || v.kind >= 3u) {
+    if (v.kind == 0u || v.kind == 3u || v.kind == 4u) {
         if (v.corner_radius > 0.0) {
             coverage = frame_coverage(v, dx, dy);
         }
-        if (v.kind >= 3u) {
+        if (v.kind != 0u) {
             color = gradient_color(u32(v.sigma + 0.5), gradient_parameter(v));
         }
+    } else if (v.kind == 5u) {
+        color = texel * v.color.a;
+        coverage = frame_coverage(v, dx, dy);
     } else if (v.kind == 1u) {
-        coverage = text_coverage;
+        coverage = texel.a;
         if (v.corner_radius > 0.0) {
             coverage *= frame_coverage(v, dx, dy);
         } else if (any(v.local < vec2<f32>(0.0)) || any(v.local > v.frame_size)) {
@@ -299,6 +312,14 @@ const TEXT_FORMAT: GpuTextureFormat = GpuTextureFormat::Rgba8unorm;
 struct TextTexture {
     texture: GpuTexture,
     bind_group: GpuBindGroup,
+}
+
+/// An offscreen image: a texture that a pass draws into and a later pass
+/// samples, with the bind group that samples it.
+struct Image {
+    texture: GpuTexture,
+    bind_group: GpuBindGroup,
+    size: (u32, u32),
 }
 
 /// A buffer that grows to fit what is written to it.
@@ -354,15 +375,19 @@ pub struct WebGpu {
     shared_layout: GpuBindGroupLayout,
     text_layout: GpuBindGroupLayout,
     sampler: GpuSampler,
-    uniforms: GpuBuffer,
+    /// The format of the canvas, which offscreen images share so that the
+    /// same pipelines draw into both.
+    format: GpuTextureFormat,
     vertices: GrowingBuffer,
     gradients: GrowingBuffer,
-    /// Binds the uniforms, the gradients, and the sampler; made again when
-    /// the gradient buffer grows.
+    /// Binds the gradients and the sampler; made again when the gradient
+    /// buffer grows.
     shared_bind_group: GpuBindGroup,
     /// For quads without text.
     placeholder_text: TextTexture,
     texts: TextCache<TextTexture>,
+    /// The offscreen images, by number, kept between frames.
+    images: Vec<Image>,
     /// Two canvases that text mipmaps are drawn into, each level from the
     /// one before.
     mip_canvases: [(HtmlCanvasElement, CanvasRenderingContext2d); 2],
@@ -411,13 +436,6 @@ impl WebGpu {
             &device,
             &[
                 {
-                    let entry = GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::VERTEX);
-                    let layout = GpuBufferBindingLayout::new();
-                    layout.set_type(GpuBufferBindingType::Uniform);
-                    entry.set_buffer(&layout);
-                    entry
-                },
-                {
                     let entry = GpuBindGroupLayoutEntry::new(1, gpu_shader_stage::FRAGMENT);
                     let layout = GpuBufferBindingLayout::new();
                     layout.set_type(GpuBufferBindingType::ReadOnlyStorage);
@@ -459,10 +477,6 @@ impl WebGpu {
         sampler_descriptor.set_mipmap_filter(GpuMipmapFilterMode::Linear);
         let sampler = device.create_sampler_with_descriptor(&sampler_descriptor);
 
-        let uniforms = device.create_buffer(&GpuBufferDescriptor::new(
-            16,
-            gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
-        ))?;
         let vertices = GrowingBuffer::new(
             &device,
             gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST,
@@ -471,8 +485,7 @@ impl WebGpu {
             &device,
             gpu_buffer_usage::STORAGE | gpu_buffer_usage::COPY_DST,
         )?;
-        let shared_bind_group =
-            shared_bind_group(&device, &shared_layout, &uniforms, &gradients, &sampler);
+        let shared_bind_group = shared_bind_group(&device, &shared_layout, &gradients, &sampler);
         let placeholder = device.create_texture(&GpuTextureDescriptor::new(
             TEXT_FORMAT,
             &[Number::from(1), Number::from(1)],
@@ -488,12 +501,13 @@ impl WebGpu {
             shared_layout,
             text_layout,
             sampler,
-            uniforms,
+            format,
             vertices,
             gradients,
             shared_bind_group,
             placeholder_text,
             texts: TextCache::new(),
+            images: Vec::new(),
             mip_canvases: [canvas_2d()?, canvas_2d()?],
             hdr,
             _on_error: on_error,
@@ -516,7 +530,13 @@ impl WebGpu {
                     .inspect_err(|error| warn(&format!("cannot upload text: {error:?}")))
                     .ok()
             });
-            frame.build(commands, target.scale, self.hdr.is_ok(), &mut texts);
+            frame.build(
+                commands,
+                target.logical_size,
+                target.scale,
+                self.hdr.is_ok(),
+                &mut texts,
+            );
         }
         if let Err(error) = self.submit(target, frame) {
             warn(&format!("cannot render: {error:?}"));
@@ -530,61 +550,112 @@ impl WebGpu {
             return Ok(());
         }
         let device = &self.device;
-        let queue = device.queue();
-        queue.write_buffer_with_u32_and_u8_slice(
-            &self.uniforms,
-            0,
-            as_bytes(&[width, height, 0.0, 0.0]),
-        )?;
         if !frame.vertices.is_empty() {
             self.vertices.write(device, &frame.vertices)?;
         }
         if self.gradients.write(device, &frame.gradients)? {
-            self.shared_bind_group = shared_bind_group(
-                device,
-                &self.shared_layout,
-                &self.uniforms,
-                &self.gradients,
-                &self.sampler,
-            );
+            self.shared_bind_group =
+                shared_bind_group(device, &self.shared_layout, &self.gradients, &self.sampler);
         }
 
-        let view = self.context.get_current_texture()?.create_view()?;
-        let attachment = GpuRenderPassColorAttachment::new_with_gpu_texture_view(
-            GpuLoadOp::Clear,
-            GpuStoreOp::Store,
-            &view,
-        );
-        attachment.set_clear_value_gpu_color_dict(&GpuColorDict::new(0.0, 0.0, 0.0, 0.0));
-        let encoder = device.create_command_encoder();
-        let pass = encoder.begin_render_pass(&GpuRenderPassDescriptor::new(&[
-            js_sys::JsNullable::wrap(attachment),
-        ]))?;
-        pass.set_bind_group(0, Some(&self.shared_bind_group));
-        pass.set_vertex_buffer(0, Some(&self.vertices.buffer));
+        // Images no longer drawn are freed.
+        let image_count = frame
+            .passes
+            .iter()
+            .filter(|pass| pass.image.is_some())
+            .count();
+        for image in self.images.drain(image_count.min(self.images.len())..) {
+            image.texture.destroy();
+        }
+        let encoder = self.device.create_command_encoder();
+        for pass in &frame.passes {
+            let view = match pass.image {
+                Some((index, width, height)) => {
+                    self.image(index, width, height)?.texture.create_view()?
+                }
+                None => self.context.get_current_texture()?.create_view()?,
+            };
+            let attachment = GpuRenderPassColorAttachment::new_with_gpu_texture_view(
+                GpuLoadOp::Clear,
+                GpuStoreOp::Store,
+                &view,
+            );
+            attachment.set_clear_value_gpu_color_dict(&GpuColorDict::new(0.0, 0.0, 0.0, 0.0));
+            let render_pass = encoder.begin_render_pass(&GpuRenderPassDescriptor::new(&[
+                js_sys::JsNullable::wrap(attachment),
+            ]))?;
+            self.draw_pass(&render_pass, pass);
+            render_pass.end();
+        }
+        self.device.queue().submit(&[encoder.finish()]);
+        Ok(())
+    }
+
+    /// Records the draw calls of `pass` into `render_pass`.
+    fn draw_pass(&self, render_pass: &GpuRenderPassEncoder, pass: &Pass) {
+        render_pass.set_bind_group(0, Some(&self.shared_bind_group));
+        render_pass.set_vertex_buffer(0, Some(&self.vertices.buffer));
         let mut current_blend = None;
-        for batch in &frame.batches {
+        for batch in &pass.batches {
             let blend = batch.blend();
             if current_blend != Some(blend) {
-                pass.set_pipeline(match blend {
+                render_pass.set_pipeline(match blend {
                     BlendMode::Normal => &self.normal_pipeline,
                     BlendMode::Add => &self.add_pipeline,
                 });
                 current_blend = Some(blend);
             }
-            let (first, count, text) = match batch {
-                Batch::Fills { first, count, .. } => (*first, *count, &self.placeholder_text),
+            let (first, count, bind_group) = match batch {
+                Batch::Fills { first, count, .. } => {
+                    (*first, *count, &self.placeholder_text.bind_group)
+                }
                 Batch::Text { first, key, .. } => match self.texts.texture(key) {
-                    Some(text) => (*first, VERTICES_PER_QUAD, text),
+                    Some(text) => (*first, VERTICES_PER_QUAD, &text.bind_group),
+                    None => continue,
+                },
+                Batch::Image { first, image, .. } => match self.images.get(*image) {
+                    Some(image) => (*first, VERTICES_PER_QUAD, &image.bind_group),
                     None => continue,
                 },
             };
-            pass.set_bind_group(1, Some(&text.bind_group));
-            pass.draw_with_instance_count_and_first_vertex(count as u32, 1, first as u32);
+            render_pass.set_bind_group(1, Some(bind_group));
+            render_pass.draw_with_instance_count_and_first_vertex(count as u32, 1, first as u32);
         }
-        pass.end();
-        queue.submit(&[encoder.finish()]);
-        Ok(())
+    }
+
+    /// Offscreen image `index`, made, or made again at a new size, to be
+    /// `width` by `height` device pixels. Images are numbered in the order
+    /// their passes come, so the ones before `index` exist.
+    fn image(&mut self, index: usize, width: u32, height: u32) -> Result<&Image, JsValue> {
+        let current = self.images.get(index).map(|image| image.size);
+        if current == Some((width, height)) {
+            return Ok(&self.images[index]);
+        }
+        if index > self.images.len() {
+            return Err("offscreen images out of order".into());
+        }
+        let texture = self.device.create_texture(&GpuTextureDescriptor::new(
+            self.format,
+            &[Number::from(width), Number::from(height)],
+            gpu_texture_usage::TEXTURE_BINDING | gpu_texture_usage::RENDER_ATTACHMENT,
+        ))?;
+        let TextTexture {
+            texture,
+            bind_group,
+        } = text_texture(&self.device, &self.text_layout, texture)?;
+        let image = Image {
+            texture,
+            bind_group,
+            size: (width, height),
+        };
+        if current.is_some() {
+            std::mem::replace(&mut self.images[index], image)
+                .texture
+                .destroy();
+        } else {
+            self.images.push(image);
+        }
+        Ok(&self.images[index])
     }
 }
 
@@ -668,13 +739,11 @@ fn bind_group_layout(
 fn shared_bind_group(
     device: &GpuDevice,
     layout: &GpuBindGroupLayout,
-    uniforms: &GpuBuffer,
     gradients: &GrowingBuffer,
     sampler: &GpuSampler,
 ) -> GpuBindGroup {
     device.create_bind_group(&GpuBindGroupDescriptor::new(
         &[
-            GpuBindGroupEntry::new_with_gpu_buffer_binding(0, &GpuBufferBinding::new(uniforms)),
             GpuBindGroupEntry::new_with_gpu_buffer_binding(
                 1,
                 &GpuBufferBinding::new(&gradients.buffer),

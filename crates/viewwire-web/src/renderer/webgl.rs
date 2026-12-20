@@ -3,7 +3,8 @@
 //! Text is clipped to its layer in the fragment shader, which works under
 //! any transform. Shadows are computed in the fragment shader too: a
 //! Gaussian-blurred rectangle has a closed form, so no blur pass or
-//! offscreen buffer is needed. A light's highlight is computed per fragment
+//! offscreen buffer is needed. The only offscreen buffers are the images of
+//! subtrees with an effect, each a framebuffer with a texture. A light's highlight is computed per fragment
 //! from the direction toward the eye, which is affine in the layer's
 //! coordinates and so is interpolated exactly. Gradients are computed per
 //! fragment as well, with their stops uploaded each frame as rows of a float
@@ -14,19 +15,20 @@
 use viewwire_viewer::{BlendMode, DrawCommand};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
-    HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlBuffer, WebGlProgram, WebGlShader,
-    WebGlTexture, WebGlUniformLocation, WebGlVertexArrayObject,
+    HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlBuffer, WebGlFramebuffer, WebGlProgram,
+    WebGlShader, WebGlTexture, WebGlUniformLocation, WebGlVertexArrayObject,
 };
 
 use super::Target;
 use super::frame::{
-    ATTRIBUTES, Batch, Frame, GRADIENT_FLOATS, GRADIENT_TEXELS, TextSize, VERTEX_FLOATS,
+    ATTRIBUTES, Batch, Frame, GRADIENT_FLOATS, GRADIENT_TEXELS, Pass, TextSize, VERTEX_FLOATS,
     VERTICES_PER_QUAD,
 };
 use super::text::TextCache;
 
 const VERTEX_SHADER: &str = r#"#version 300 es
-// Homogeneous x, y, and w, in logical pixels before the divide by w.
+// Homogeneous clip x, y, and w. Depth is not used: layers are drawn in tree
+// order.
 in vec3 a_position;
 in vec2 a_uv;
 // Position in the layer's coordinates, in logical pixels.
@@ -36,14 +38,15 @@ in vec2 a_local;
 in vec2 a_box;
 // The rectangle that a shadow blurs: x, y, width, height. For a gradient,
 // its geometry in fractions of the frame: start and end, or center and
-// radii.
+// radii. For an image through a lens: its strength and radii.
 in vec4 a_rect;
 // Standard deviation of a shadow's blur. For a gradient, its row in the
 // gradient texture.
 in float a_sigma;
 // Radius of the corners of the frame and of the shadow's rectangle.
 in float a_corner_radius;
-// 0: fill, 1: text, 2: shadow, 3: linear gradient, 4: radial gradient.
+// 0: fill, 1: text, 2: shadow, 3: linear gradient, 4: radial gradient,
+// 5: offscreen image through a lens.
 in float a_kind;
 in vec4 a_color;
 // The highlight: the vector toward the eye (not normalized), the unit normal,
@@ -54,8 +57,6 @@ in vec3 a_toward_eye;
 in vec3 a_normal;
 in vec3 a_light;
 in vec3 a_specular;
-// Size of the drawing area in logical pixels.
-uniform vec2 u_viewport;
 out vec2 v_uv;
 out vec2 v_local;
 flat out vec2 v_box;
@@ -70,12 +71,7 @@ flat out vec3 v_light;
 flat out vec3 v_specular;
 
 void main() {
-    float w = a_position.z;
-    // The same mapping as from logical pixels to clip space, applied before
-    // the divide by w. Logical y points down; clip space y points up. Depth
-    // is not used: layers are drawn in tree order.
-    vec2 clip = a_position.xy / u_viewport * 2.0 - w;
-    gl_Position = vec4(clip.x, -clip.y, 0.0, w);
+    gl_Position = vec4(a_position.xy, 0.0, a_position.z);
     v_uv = a_uv;
     v_local = a_local;
     v_box = a_box;
@@ -185,6 +181,22 @@ float frame_coverage() {
     return inside.x * inside.y;
 }
 
+// Where a lens with strength and radii in v_rect shows the image at uv, in
+// fractions of the frame: magnified toward the center of the ellipse,
+// unchanged outside it.
+vec2 lens_uv(vec2 uv) {
+    vec2 radius = v_rect.yz;
+    if (radius.x <= 0.0 || radius.y <= 0.0) {
+        return uv;
+    }
+    vec2 d = uv - 0.5;
+    float r = length(d / radius);
+    if (r >= 1.0) {
+        return uv;
+    }
+    return 0.5 + d * (1.0 - v_rect.x * (1.0 - r * r));
+}
+
 float gaussian(float x, float sigma) {
     return exp(-(x * x) / (2.0 * sigma * sigma)) / (2.50662827 * sigma);
 }
@@ -235,13 +247,19 @@ float blurred_rect() {
 void main() {
     float coverage = 1.0;
     vec4 color = v_color;
-    if (v_kind == 0 || v_kind >= 3) {
+    if (v_kind == 0 || v_kind == 3 || v_kind == 4) {
         if (v_corner_radius > 0.0) {
             coverage = frame_coverage();
         }
-        if (v_kind >= 3) {
+        if (v_kind != 0) {
             color = gradient_color(gradient_parameter());
         }
+    } else if (v_kind == 5) {
+        // An image drawn into a framebuffer has its first row at the bottom,
+        // so v is flipped.
+        vec2 uv = lens_uv(v_uv);
+        color = texture(u_texture, vec2(uv.x, 1.0 - uv.y)) * v_color.a;
+        coverage = frame_coverage();
     } else if (v_kind == 1) {
         coverage = texture(u_texture, v_uv).a;
         if (v_corner_radius > 0.0) {
@@ -289,9 +307,20 @@ pub struct WebGl {
     _program: WebGlProgram,
     _vertex_array: WebGlVertexArrayObject,
     buffer: WebGlBuffer,
-    viewport_uniform: WebGlUniformLocation,
     gradient_texture: WebGlTexture,
     texts: TextCache<WebGlTexture>,
+    /// The offscreen images, by number, kept between frames.
+    images: Vec<Image>,
+    /// Size of the canvas in device pixels.
+    canvas_size: (i32, i32),
+}
+
+/// An offscreen image: a texture, the framebuffer that draws into it, and its
+/// size in device pixels.
+struct Image {
+    framebuffer: WebGlFramebuffer,
+    texture: WebGlTexture,
+    size: (u32, u32),
 }
 
 impl WebGl {
@@ -325,7 +354,6 @@ impl WebGl {
             );
         }
 
-        let viewport_uniform = uniform(&gl, &program, "u_viewport")?;
         // Text is on texture unit 0, the default; gradients on unit 1.
         gl.uniform1i(Some(&uniform(&gl, &program, "u_gradients")?), 1);
         let gradient_texture = gl.create_texture().ok_or("cannot create texture")?;
@@ -349,32 +377,39 @@ impl WebGl {
             _program: program,
             _vertex_array: vertex_array,
             buffer,
-            viewport_uniform,
             gradient_texture,
             texts: TextCache::new(),
+            images: Vec::new(),
+            canvas_size: (canvas.width() as i32, canvas.height() as i32),
         })
     }
 
     /// Called when the canvas's backing store changed size.
-    pub fn resized(&self, width: u32, height: u32) {
-        self.gl.viewport(0, 0, width as i32, height as i32);
+    pub fn resized(&mut self, width: u32, height: u32) {
+        self.canvas_size = (width as i32, height as i32);
     }
 
     /// Clears the canvas and draws `commands`, building them into `frame`.
     pub fn render(&mut self, commands: &[DrawCommand], target: &Target, frame: &mut Frame) {
         self.texts.begin_frame();
         let gl = &self.gl;
-        gl.clear_color(0.0, 0.0, 0.0, 0.0);
-        gl.clear(Gl::COLOR_BUFFER_BIT);
         let mut texts = self.texts.source(target.rasterizer, |canvas, size| {
             upload_text(gl, canvas, size)
         });
         // WebGL draws into an 8-bit canvas: no HDR.
-        frame.build(commands, target.scale, false, &mut texts);
+        frame.build(
+            commands,
+            target.logical_size,
+            target.scale,
+            false,
+            &mut texts,
+        );
         let (width, height) = target.logical_size;
-        if !frame.batches.is_empty() && width > 0.0 && height > 0.0 {
-            let logical_size = target.logical_size;
-            self.submit(logical_size, frame);
+        if width > 0.0 && height > 0.0 {
+            self.submit(frame);
+        } else {
+            gl.clear_color(0.0, 0.0, 0.0, 0.0);
+            gl.clear(Gl::COLOR_BUFFER_BIT);
         }
         let gl = &self.gl;
         self.texts
@@ -382,10 +417,8 @@ impl WebGl {
     }
 
     /// Uploads the frame's vertices and gradients and issues its draw calls.
-    fn submit(&self, logical_size: (f32, f32), frame: &Frame) {
+    fn submit(&mut self, frame: &Frame) {
         let gl = &self.gl;
-        let (width, height) = logical_size;
-        gl.uniform2f(Some(&self.viewport_uniform), width, height);
         gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.buffer));
         // SAFETY: the view borrows the vertices without copying and is
         // consumed by `buffer_data` before any Rust allocation could move or
@@ -396,9 +429,44 @@ impl WebGl {
         }
         self.upload_gradients(frame);
 
+        // Images no longer drawn are freed.
+        let image_count = frame
+            .passes
+            .iter()
+            .filter(|pass| pass.image.is_some())
+            .count();
+        for image in self.images.drain(image_count.min(self.images.len())..) {
+            gl.delete_framebuffer(Some(&image.framebuffer));
+            gl.delete_texture(Some(&image.texture));
+        }
+        for pass in &frame.passes {
+            if let Err(error) = self.draw_pass(pass) {
+                web_sys::console::warn_1(&format!("cannot draw a pass: {error:?}").into());
+            }
+        }
+    }
+
+    /// Binds what `pass` draws into, clears it, and draws its batches.
+    fn draw_pass(&mut self, pass: &Pass) -> Result<(), JsValue> {
+        let (width, height) = match pass.image {
+            Some((index, width, height)) => {
+                let framebuffer = self.image(index, width, height)?.framebuffer.clone();
+                self.gl
+                    .bind_framebuffer(Gl::FRAMEBUFFER, Some(&framebuffer));
+                (width as i32, height as i32)
+            }
+            None => {
+                self.gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
+                self.canvas_size
+            }
+        };
+        let gl = &self.gl;
+        gl.viewport(0, 0, width, height);
+        gl.clear_color(0.0, 0.0, 0.0, 0.0);
+        gl.clear(Gl::COLOR_BUFFER_BIT);
         let mut current_blend = BlendMode::Normal;
         set_blend(gl, current_blend);
-        for batch in &frame.batches {
+        for batch in &pass.batches {
             let blend = batch.blend();
             if blend != current_blend {
                 set_blend(gl, blend);
@@ -415,8 +483,63 @@ impl WebGl {
                     gl.bind_texture(Gl::TEXTURE_2D, Some(texture));
                     gl.draw_arrays(Gl::TRIANGLES, *first as i32, VERTICES_PER_QUAD as i32);
                 }
+                Batch::Image { first, image, .. } => {
+                    let Some(image) = self.images.get(*image) else {
+                        continue;
+                    };
+                    gl.bind_texture(Gl::TEXTURE_2D, Some(&image.texture));
+                    gl.draw_arrays(Gl::TRIANGLES, *first as i32, VERTICES_PER_QUAD as i32);
+                }
             }
         }
+        Ok(())
+    }
+
+    /// Offscreen image `index`, made, or made again at a new size, to be
+    /// `width` by `height` device pixels. Images are numbered in the order
+    /// their passes come, so the ones before `index` exist.
+    fn image(&mut self, index: usize, width: u32, height: u32) -> Result<&Image, JsValue> {
+        let gl = &self.gl;
+        let current = self.images.get(index).map(|image| image.size);
+        if current == Some((width, height)) {
+            return Ok(&self.images[index]);
+        }
+        if index > self.images.len() {
+            return Err("offscreen images out of order".into());
+        }
+        let texture = gl.create_texture().ok_or("cannot create texture")?;
+        gl.bind_texture(Gl::TEXTURE_2D, Some(&texture));
+        for (parameter, value) in [
+            (Gl::TEXTURE_MIN_FILTER, Gl::LINEAR),
+            (Gl::TEXTURE_MAG_FILTER, Gl::LINEAR),
+            (Gl::TEXTURE_WRAP_S, Gl::CLAMP_TO_EDGE),
+            (Gl::TEXTURE_WRAP_T, Gl::CLAMP_TO_EDGE),
+        ] {
+            gl.tex_parameteri(Gl::TEXTURE_2D, parameter, value as i32);
+        }
+        gl.tex_storage_2d(Gl::TEXTURE_2D, 1, Gl::RGBA8, width as i32, height as i32);
+        let framebuffer = gl.create_framebuffer().ok_or("cannot create framebuffer")?;
+        gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&framebuffer));
+        gl.framebuffer_texture_2d(
+            Gl::FRAMEBUFFER,
+            Gl::COLOR_ATTACHMENT0,
+            Gl::TEXTURE_2D,
+            Some(&texture),
+            0,
+        );
+        let image = Image {
+            framebuffer,
+            texture,
+            size: (width, height),
+        };
+        if current.is_some() {
+            let old = std::mem::replace(&mut self.images[index], image);
+            gl.delete_framebuffer(Some(&old.framebuffer));
+            gl.delete_texture(Some(&old.texture));
+        } else {
+            self.images.push(image);
+        }
+        Ok(&self.images[index])
     }
 
     /// Uploads the frame's gradients to texture unit 1.

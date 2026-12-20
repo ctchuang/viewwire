@@ -4,22 +4,28 @@
 //! natively.
 //!
 //! Every layer is a quad whose corners are mapped by the layer's matrix to
-//! homogeneous coordinates; the GPU does the perspective divide, so texture
-//! coordinates are interpolated correctly on tilted layers. What the fragment
-//! shader does with a quad (fill, text, shadow, or gradient) and everything
-//! it needs for that travel as vertex attributes, except gradient stops,
-//! which are too many and go in a separate table.
+//! homogeneous clip coordinates; the GPU does the perspective divide, so
+//! texture coordinates are interpolated correctly on tilted layers. What the
+//! fragment shader does with a quad (fill, text, shadow, gradient, or an
+//! image drawn through an effect) and everything it needs for that travel as
+//! vertex attributes, except gradient stops, which are too many and go in a
+//! separate table.
+//!
+//! A frame is drawn in passes: one into each offscreen image of a subtree
+//! with an effect, then one onto the screen. A pass comes before every pass
+//! that draws its image, so each is drawn in one go.
 
 use viewwire_viewer::{
     BlendMode, Color, DrawCommand, Font, Gradient, GradientShape, Highlight, HorizontalAlignment,
-    MAX_GRADIENT_STOPS, Quad, Rect, Text, VerticalAlignment,
+    MAX_GRADIENT_STOPS, Quad, Rect, SubtreeEffect, Text, VerticalAlignment,
 };
 
-/// Floats per vertex: homogeneous x, y, w; texture u, v; local x, y; frame
-/// width, height; shadow rectangle x, y, width, height (or a gradient's
-/// geometry); sigma (or a gradient's row); corner radius; kind; premultiplied
-/// red, green, blue, alpha; then the highlight: toward the eye x, y, z;
-/// normal x, y, z; light x, y, z; strength; shininess; brightness.
+/// Floats per vertex: homogeneous clip x, y, w; texture u, v; local x, y;
+/// frame width, height; shadow rectangle x, y, width, height (or a
+/// gradient's geometry, or an effect's parameters); sigma (or a gradient's
+/// row); corner radius; kind; premultiplied red, green, blue, alpha; then
+/// the highlight: toward the eye x, y, z; normal x, y, z; light x, y, z;
+/// strength; shininess; brightness.
 pub const VERTEX_FLOATS: usize = 32;
 pub const VERTICES_PER_QUAD: usize = 6;
 /// Each vertex attribute: its offset in floats and its number of floats, in
@@ -54,6 +60,10 @@ pub const GRADIENT_FLOATS: usize = 4 * GRADIENT_TEXELS;
 /// Most gradients drawn in one frame: the smallest maximum texture height
 /// WebGL 2 allows. Gradients beyond it are not drawn.
 pub const MAX_GRADIENTS: usize = 2048;
+/// The largest offscreen image, in device pixels on each side: the smallest
+/// maximum texture size WebGPU guarantees is 8192, and this leaves memory for
+/// several.
+pub const MAX_IMAGE_SIZE: u32 = 4096;
 
 /// What the fragment shader does with a quad, beyond its color.
 #[derive(Clone, Copy)]
@@ -71,6 +81,8 @@ enum Kind {
         shape: GradientShape,
         row: usize,
     },
+    /// An offscreen image, drawn through an effect and clipped to the frame.
+    Image(SubtreeEffect),
 }
 
 /// The size of a rasterized line of text, in device pixels.
@@ -106,48 +118,84 @@ pub enum Batch {
         key: String,
         blend: BlendMode,
     },
+    /// One quad showing offscreen image `image`, drawn by an earlier pass.
+    Image {
+        first: usize,
+        image: usize,
+        blend: BlendMode,
+    },
 }
 
 impl Batch {
     pub fn blend(&self) -> BlendMode {
         match self {
-            Batch::Fills { blend, .. } | Batch::Text { blend, .. } => *blend,
+            Batch::Fills { blend, .. } | Batch::Text { blend, .. } | Batch::Image { blend, .. } => {
+                *blend
+            }
         }
     }
+}
+
+/// What one pass draws into, and its batches.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Pass {
+    /// The offscreen image drawn into, numbered from 0 in each frame, with
+    /// its size in device pixels; `None` for the screen.
+    pub image: Option<(usize, u32, u32)>,
+    pub batches: Vec<Batch>,
+}
+
+/// A pass being built, with the space its quads are drawn in.
+struct OpenPass {
+    pass: Pass,
+    /// Size of the drawing area, in the units of the quads drawn into it.
+    size: (f32, f32),
+    /// Device pixels per unit.
+    scale: f32,
 }
 
 /// Everything a renderer uploads and draws for one frame.
 #[derive(Default)]
 pub struct Frame {
     pub vertices: Vec<f32>,
-    pub batches: Vec<Batch>,
+    /// In the order they are drawn: the screen last.
+    pub passes: Vec<Pass>,
     /// Gradient rows of [`GRADIENT_FLOATS`] floats, always at least one, so
     /// that the table is never empty.
     pub gradients: Vec<f32>,
     /// The highest highlight brightness drawn: 1 where colors brighter than
     /// SDR white cannot be shown, so that highlights keep their SDR look.
     max_highlight_brightness: f32,
+    /// The passes being built, innermost last; the screen's is first.
+    open: Vec<OpenPass>,
+    /// The number of offscreen images so far.
+    images: usize,
 }
 
 impl Frame {
-    /// Fills the frame from `commands`, at `scale` device pixels per logical
-    /// pixel, getting text from `texts`. `hdr` says whether colors brighter
-    /// than SDR white are shown.
+    /// Fills the frame from `commands`, for a drawing area of `logical_size`
+    /// at `scale` device pixels per logical pixel, getting text from
+    /// `texts`. `hdr` says whether colors brighter than SDR white are shown.
     pub fn build(
         &mut self,
         commands: &[DrawCommand],
+        logical_size: (f32, f32),
         scale: f32,
         hdr: bool,
         texts: &mut impl TextSource,
     ) {
         self.max_highlight_brightness = if hdr { f32::INFINITY } else { 1.0 };
         self.vertices.clear();
-        self.batches.clear();
+        self.passes.clear();
         self.gradients.clear();
-        // Subtree effects are not drawn yet: what each image holds is drawn
-        // where the image goes.
-        let commands = DrawCommand::flatten_offscreen(commands);
-        for command in &commands {
+        self.images = 0;
+        self.open.clear();
+        self.open.push(OpenPass {
+            pass: Pass::default(),
+            size: logical_size,
+            scale,
+        });
+        for command in commands {
             match command {
                 DrawCommand::Fill {
                     quad,
@@ -204,9 +252,48 @@ impl Frame {
                     color,
                     highlight,
                     blend,
-                } => self.push_text(quad, text, *color, highlight, *blend, scale, texts),
-                DrawCommand::BeginOffscreen { .. } | DrawCommand::EndOffscreen { .. } => {}
+                } => self.push_text(quad, text, *color, highlight, *blend, texts),
+                DrawCommand::BeginOffscreen {
+                    width,
+                    height,
+                    scale: screen_scale,
+                } => {
+                    let pixels = |units: f32| {
+                        ((units * scale * screen_scale).ceil() as u32).clamp(1, MAX_IMAGE_SIZE)
+                    };
+                    let (pixel_width, pixel_height) = (pixels(*width), pixels(*height));
+                    self.open.push(OpenPass {
+                        pass: Pass {
+                            image: Some((self.images, pixel_width, pixel_height)),
+                            batches: Vec::new(),
+                        },
+                        size: (*width, *height),
+                        scale: (pixel_width as f32 / width).min(pixel_height as f32 / height),
+                    });
+                    self.images += 1;
+                }
+                DrawCommand::EndOffscreen {
+                    quad,
+                    opacity,
+                    effect,
+                    blend,
+                } => {
+                    // The screen's pass is never closed here.
+                    if self.open.len() < 2 {
+                        continue;
+                    }
+                    let open = self.open.pop().expect("an offscreen pass");
+                    let Some((image, ..)) = open.pass.image else {
+                        continue;
+                    };
+                    self.passes.push(open.pass);
+                    self.push_image(quad, image, *effect, *opacity, *blend);
+                }
             }
+        }
+        // Passes left open by a missing EndOffscreen, then the screen.
+        while let Some(open) = self.open.pop() {
+            self.passes.push(open.pass);
         }
         if self.gradients.is_empty() {
             self.gradients.resize(GRADIENT_FLOATS, 0.0);
@@ -219,6 +306,74 @@ impl Frame {
             brightness: highlight.brightness.min(self.max_highlight_brightness),
             ..highlight
         })
+    }
+
+    /// The pass being built.
+    fn current(&mut self) -> &mut OpenPass {
+        self.open.last_mut().expect("the screen's pass is open")
+    }
+
+    /// The screen's batches, once built.
+    #[cfg(test)]
+    pub fn screen_batches(&self) -> &[Batch] {
+        self.passes.last().map_or(&[], |pass| &pass.batches)
+    }
+
+    /// Appends a quad to the vertices, in the current pass's clip space, and
+    /// returns the index of its first vertex.
+    fn push_vertices(
+        &mut self,
+        quad: &Quad,
+        area: [f32; 4],
+        uv: [f32; 4],
+        kind: Kind,
+        color: Color,
+        highlight: &Option<Highlight>,
+    ) -> usize {
+        let first = self.vertices.len() / VERTEX_FLOATS;
+        let highlight = self.capped(highlight);
+        push_quad(
+            &mut self.vertices,
+            quad,
+            area,
+            uv,
+            kind,
+            color,
+            highlight.as_ref(),
+        );
+        let (width, height) = self.current().size;
+        to_clip(&mut self.vertices[first * VERTEX_FLOATS..], width, height);
+        first
+    }
+
+    /// Adds a quad that shows offscreen image `image` through `effect`.
+    fn push_image(
+        &mut self,
+        quad: &Quad,
+        image: usize,
+        effect: SubtreeEffect,
+        opacity: f32,
+        blend: BlendMode,
+    ) {
+        let area = fill_area(quad);
+        let uv = [
+            area[0] / quad.width,
+            area[1] / quad.height,
+            area[2] / quad.width,
+            area[3] / quad.height,
+        ];
+        let color = Color {
+            red: 1.0,
+            green: 1.0,
+            blue: 1.0,
+            alpha: opacity,
+        };
+        let first = self.push_vertices(quad, area, uv, Kind::Image(effect), color, &None);
+        self.current().pass.batches.push(Batch::Image {
+            first,
+            image,
+            blend,
+        });
     }
 
     /// The number of gradient rows.
@@ -237,24 +392,14 @@ impl Frame {
         highlight: &Option<Highlight>,
         blend: BlendMode,
     ) {
-        let first = self.vertices.len() / VERTEX_FLOATS;
-        let highlight = self.capped(highlight);
-        push_quad(
-            &mut self.vertices,
-            quad,
-            area,
-            [0.0; 4],
-            kind,
-            color,
-            highlight.as_ref(),
-        );
-        match self.batches.last_mut() {
+        let first = self.push_vertices(quad, area, [0.0; 4], kind, color, highlight);
+        match self.current().pass.batches.last_mut() {
             Some(Batch::Fills {
                 count,
                 blend: batch_blend,
                 ..
             }) if *batch_blend == blend => *count += VERTICES_PER_QUAD,
-            _ => self.batches.push(Batch::Fills {
+            _ => self.current().pass.batches.push(Batch::Fills {
                 first,
                 count: VERTICES_PER_QUAD,
                 blend,
@@ -262,7 +407,6 @@ impl Frame {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn push_text(
         &mut self,
         quad: &Quad,
@@ -270,9 +414,9 @@ impl Frame {
         color: Color,
         highlight: &Option<Highlight>,
         blend: BlendMode,
-        scale: f32,
         texts: &mut impl TextSource,
     ) {
+        let scale = self.current().scale;
         let css_font = css_font(&text.font, scale);
         let key = format!("{scale}\u{0}{css_font}\u{0}{}", text.content);
         let Some(size) = texts.text(&key, &text.content, &css_font) else {
@@ -302,18 +446,18 @@ impl Frame {
             y = ((ty + y) * scale).round() / scale - ty;
         }
 
-        let first = self.vertices.len() / VERTEX_FLOATS;
-        let highlight = self.capped(highlight);
-        push_quad(
-            &mut self.vertices,
+        let first = self.push_vertices(
             quad,
             [x, y, x + width, y + height],
             [0.0, 0.0, 1.0, 1.0],
             Kind::Text,
             color,
-            highlight.as_ref(),
+            highlight,
         );
-        self.batches.push(Batch::Text { first, key, blend });
+        self.current()
+            .pass
+            .batches
+            .push(Batch::Text { first, key, blend });
     }
 }
 
@@ -326,6 +470,17 @@ fn fill_area(quad: &Quad) -> [f32; 4] {
         0.0
     };
     [-m, -m, quad.width + m, quad.height + m]
+}
+
+/// Maps the homogeneous positions of `vertices` from units of a drawing area
+/// of `width` by `height`, with y down, to clip space, with y up, before the
+/// divide by w.
+fn to_clip(vertices: &mut [f32], width: f32, height: f32) {
+    for vertex in vertices.as_chunks_mut::<VERTEX_FLOATS>().0 {
+        let w = vertex[2];
+        vertex[0] = vertex[0] / width * 2.0 - w;
+        vertex[1] = w - vertex[1] / height * 2.0;
+    }
 }
 
 /// Appends a gradient row for `gradient`: its stop positions, then its
@@ -369,6 +524,11 @@ fn push_quad(
                 4.0,
             ),
         },
+        Kind::Image(SubtreeEffect::Lens(lens)) => (
+            [lens.strength, lens.radius[0], lens.radius[1], 0.0],
+            0.0,
+            5.0,
+        ),
     };
     let a = color.alpha;
     let rgba = [color.red * a, color.green * a, color.blue * a, a];
@@ -504,7 +664,7 @@ mod tests {
         scene.draw(0.0, &mut commands);
         let mut frame = Frame::default();
         let mut texts = FixedText::default();
-        frame.build(&commands, 2.0, hdr, &mut texts);
+        frame.build(&commands, (200.0, 100.0), 2.0, hdr, &mut texts);
         (frame, texts)
     }
 
@@ -525,11 +685,11 @@ mod tests {
             fill(v1::BlendMode::Normal),
         ]);
         let blends: Vec<(usize, BlendMode)> = frame
-            .batches
+            .screen_batches()
             .iter()
             .map(|batch| match batch {
                 Batch::Fills { count, blend, .. } => (count / VERTICES_PER_QUAD, *blend),
-                Batch::Text { .. } => panic!("no text"),
+                other => panic!("{other:?}"),
             })
             .collect();
         assert_eq!(
@@ -601,8 +761,8 @@ mod tests {
         let (frame, texts) = frame_of(vec![text]);
         assert_eq!(texts.asked.len(), 1);
         assert!(texts.asked[0].ends_with("Hi"));
-        let [Batch::Text { first: 0, .. }] = frame.batches[..] else {
-            panic!("{:?}", frame.batches);
+        let [Batch::Text { first: 0, .. }] = frame.screen_batches() else {
+            panic!("{:?}", frame.passes);
         };
         // At scale 2 the 40 by 20 texture is 20 by 10 logical pixels,
         // centered with its padding of half a pixel left of the advance.
@@ -612,6 +772,73 @@ mod tests {
         };
         assert_eq!(local(0), (40.0, 20.0));
         assert_eq!(local(5), (60.0, 30.0));
+    }
+
+    /// The clip position x, y, w of a vertex.
+    fn clip(frame: &Frame, vertex: usize) -> [f32; 3] {
+        let v = &frame.vertices[vertex * VERTEX_FLOATS..];
+        [v[0], v[1], v[2]]
+    }
+
+    #[test]
+    fn positions_are_in_clip_space() {
+        // The 100 by 50 fill in a 200 by 100 drawing area.
+        let (frame, _) = frame_of(vec![fill(v1::BlendMode::Normal)]);
+        assert_eq!(clip(&frame, 0), [-1.0, 1.0, 1.0]);
+        assert_eq!(clip(&frame, 5), [0.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn a_subtree_effect_draws_an_offscreen_pass_first() {
+        let lens = v1::LayerProperties {
+            subtree_effect: Some(v1::SubtreeEffect {
+                kind: Some(v1::subtree_effect::Kind::Lens(v1::LensEffect {
+                    strength: 0.25,
+                    radius_x: Some(0.4),
+                    ..Default::default()
+                })),
+            }),
+            opacity: Some(0.5),
+            blend_mode: Some(v1::BlendMode::Add as i32),
+            ..fill(v1::BlendMode::Normal)
+        };
+        let (frame, _) = frame_of(vec![lens, fill(v1::BlendMode::Normal)]);
+        let [image, screen] = &frame.passes[..] else {
+            panic!("{:?}", frame.passes);
+        };
+        // 100 by 50 logical pixels at scale 2.
+        assert_eq!(image.image, Some((0, 200, 100)));
+        assert_eq!(
+            image.batches,
+            [Batch::Fills {
+                first: 0,
+                count: VERTICES_PER_QUAD,
+                blend: BlendMode::Normal,
+            }]
+        );
+        // The layer fills its whole image, at full opacity.
+        assert_eq!(clip(&frame, 0), [-1.0, 1.0, 1.0]);
+        assert_eq!(clip(&frame, 5), [1.0, -1.0, 1.0]);
+        assert_eq!(frame.vertices[19], 1.0);
+        // The screen draws the image with the layer's opacity and blend
+        // mode, then the next layer.
+        assert_eq!(screen.image, None);
+        assert_eq!(
+            screen.batches[0],
+            Batch::Image {
+                first: VERTICES_PER_QUAD,
+                image: 0,
+                blend: BlendMode::Add,
+            }
+        );
+        let vertex = &frame.vertices[VERTICES_PER_QUAD * VERTEX_FLOATS..];
+        // The lens's parameters, kind 5, and premultiplied opacity.
+        assert_eq!(&vertex[9..13], &[0.25, 0.4, 0.5, 0.0]);
+        assert_eq!(vertex[15], 5.0);
+        assert_eq!(&vertex[16..20], &[0.5; 4]);
+        // Texture coordinates span the frame.
+        assert_eq!(&vertex[3..5], &[0.0, 0.0]);
+        assert!(matches!(screen.batches[1], Batch::Fills { .. }));
     }
 
     #[test]

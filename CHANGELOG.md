@@ -13,6 +13,12 @@ a one-line summary.
 
 - The debug overlay shows the bytes downloaded from and uploaded to the
   app per second. WebSocket framing is not counted.
+- Subtree effects: a layer's `subtree_effect` draws it and its descendants
+  into an offscreen image on the viewer, flattened and clipped to its frame,
+  then draws the image through the effect with group opacity. The first
+  effect is a lens that magnifies like a glass dome. Both web renderers draw
+  images in passes of their own. Design in `docs/offscreen-subtrees.md` and
+  design decision 6.
 - `DrawCommand::flatten_offscreen` places what offscreen images hold on
   screen, for tests.
 
