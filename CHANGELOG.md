@@ -12,8 +12,7 @@ a one-line summary.
 ### Added
 
 - The debug overlay shows the bytes downloaded from and uploaded to the
-  app since the page loaded, and their rates. WebSocket framing is not
-  counted.
+  app per second. WebSocket framing is not counted.
 
 ## [0.1.5] - 2026-12-20
 

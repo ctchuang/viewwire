@@ -1,7 +1,7 @@
 //! The debug overlay: a translucent box in the page's corner, outside the
 //! scene, that says which renderer draws and why, whether HDR is shown and
 //! why not, the drawing area, how many frames are drawn each second, and
-//! how many bytes have gone between viewer and app.
+//! how many bytes go between viewer and app each second.
 
 use std::cell::Cell;
 
@@ -21,10 +21,10 @@ pub struct DebugInfo {
     pub device_pixel_ratio: f64,
     /// Frames drawn in the last second; 0 while nothing changes.
     pub frames_per_second: u32,
-    /// Bytes from the app, and the rate in bytes per second.
-    pub download: (u64, u64),
-    /// Bytes to the app, and the rate in bytes per second.
-    pub upload: (u64, u64),
+    /// Bytes per second from the app.
+    pub download: u64,
+    /// Bytes per second to the app.
+    pub upload: u64,
 }
 
 impl DebugInfo {
@@ -43,13 +43,8 @@ impl DebugInfo {
             self.device_pixel_ratio
         ));
         lines.push(format!("Drawn: {} frames/s", self.frames_per_second));
-        for (name, (total, rate)) in [("Download", self.download), ("Upload", self.upload)] {
-            lines.push(format!(
-                "{name}: {} ({}/s)",
-                format_bytes(total),
-                format_bytes(rate)
-            ));
-        }
+        lines.push(format!("Download: {}/s", format_bytes(self.download)));
+        lines.push(format!("Upload: {}/s", format_bytes(self.upload)));
         lines.join("\n")
     }
 }
@@ -63,14 +58,15 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
-/// Counts the bytes of the messages between viewer and app since the page
-/// loaded, over every connection. WebSocket framing is not counted.
+/// Counts the bytes of the messages between viewer and app, over every
+/// connection, to report them per second. WebSocket framing is not counted.
 #[derive(Default)]
 pub struct Traffic {
+    /// Bytes received and sent since the last report.
     received: Cell<u64>,
     sent: Cell<u64>,
-    /// The totals and the time, in milliseconds, of the last report.
-    last: Cell<Option<(u64, u64, f64)>>,
+    /// The time of the last report, in milliseconds.
+    last_report: Cell<Option<f64>>,
 }
 
 impl Traffic {
@@ -82,19 +78,24 @@ impl Traffic {
         self.sent.set(self.sent.get() + bytes as u64);
     }
 
-    /// At `now`, in milliseconds: the bytes received and sent, each with its
-    /// rate in bytes per second since the last report.
-    pub fn report(&self, now: f64) -> ((u64, u64), (u64, u64)) {
-        let (received, sent) = (self.received.get(), self.sent.get());
-        let (rate_received, rate_sent) = match self.last.get() {
-            Some((last_received, last_sent, then)) if now > then => {
-                let rate = |bytes: u64| (bytes as f64 * 1000.0 / (now - then)).round() as u64;
-                (rate(received - last_received), rate(sent - last_sent))
-            }
-            _ => (0, 0),
+    /// At `now`, in milliseconds: the bytes received and sent per second
+    /// since the last report, or over one update interval for the first
+    /// report, starting a new count.
+    pub fn report(&self, now: f64) -> (u64, u64) {
+        let elapsed = match self.last_report.get() {
+            Some(then) => now - then,
+            None => UPDATE_MS,
         };
-        self.last.set(Some((received, sent, now)));
-        ((received, rate_received), (sent, rate_sent))
+        self.last_report.set(Some(now));
+        let rate = |count: &Cell<u64>| {
+            let bytes = count.replace(0);
+            if elapsed > 0.0 {
+                (bytes as f64 * 1000.0 / elapsed).round() as u64
+            } else {
+                0
+            }
+        };
+        (rate(&self.received), rate(&self.sent))
     }
 }
 
@@ -138,8 +139,8 @@ mod tests {
             logical_size: (390.0, 844.0),
             device_pixel_ratio: 3.0,
             frames_per_second: 60,
-            download: (12_345, 1_500),
-            upload: (640, 0),
+            download: 1_500,
+            upload: 0,
         };
         assert_eq!(
             info.text(),
@@ -148,8 +149,8 @@ mod tests {
              HDR: off (WebGL cannot show HDR)\n\
              Viewport: 390x844 at 3x\n\
              Drawn: 60 frames/s\n\
-             Download: 12.3 KB (1.5 KB/s)\n\
-             Upload: 640 B (0 B/s)"
+             Download: 1.5 KB/s\n\
+             Upload: 0 B/s"
         );
     }
 
@@ -162,8 +163,8 @@ mod tests {
             logical_size: (1024.0, 700.0),
             device_pixel_ratio: 2.0,
             frames_per_second: 0,
-            download: (0, 0),
-            upload: (0, 0),
+            download: 0,
+            upload: 0,
         };
         assert!(!info.text().contains("Not WebGPU"));
         assert!(info.text().contains("HDR: on"));
@@ -177,16 +178,17 @@ mod tests {
     }
 
     #[test]
-    fn counts_traffic_and_its_rate() {
+    fn counts_traffic_per_second() {
         let traffic = Traffic::default();
         traffic.received(4_000);
         traffic.sent(100);
-        // The first report has no rate yet.
-        assert_eq!(traffic.report(0.0), ((4_000, 0), (100, 0)));
+        // The first report counts over one update interval.
+        assert_eq!(traffic.report(1_000.0), (4_000, 100));
         traffic.received(1_000);
         traffic.sent(50);
-        assert_eq!(traffic.report(500.0), ((5_000, 2_000), (150, 100)));
-        assert_eq!(traffic.report(1_500.0), ((5_000, 0), (150, 0)));
+        assert_eq!(traffic.report(1_500.0), (2_000, 100));
+        // A new count starts.
+        assert_eq!(traffic.report(2_500.0), (0, 0));
     }
 
     #[test]
