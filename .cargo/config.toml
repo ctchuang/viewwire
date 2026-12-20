@@ -1,4 +1,6 @@
 # web-sys exposes its WebGPU bindings only with this cfg, because they are
 # still marked unstable there. The web viewer's WebGPU renderer needs them.
+# A RUSTFLAGS environment variable replaces these flags instead of adding
+# to them, so if you set one, include --cfg=web_sys_unstable_apis in it.
 [build]
 rustflags = ["--cfg=web_sys_unstable_apis"]
