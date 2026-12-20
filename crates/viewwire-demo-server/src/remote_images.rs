@@ -20,7 +20,6 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use image::codecs::jpeg::JpegEncoder;
-use image::imageops::FilterType;
 use tokio::sync::Mutex;
 
 /// An image published on another server.
@@ -196,7 +195,10 @@ pub fn scale_down(bytes: &[u8], max_width: u32) -> Result<Vec<u8>, String> {
         let height = (u64::from(decoded.height()) * u64::from(max_width)
             / u64::from(decoded.width()))
         .max(1) as u32;
-        decoded.resize_exact(max_width, height, FilterType::CatmullRom)
+        // An area average in integers: resize_exact would first make a
+        // float image as wide as the original, some 600 MB for a 9363-pixel
+        // photo.
+        decoded.thumbnail_exact(max_width, height)
     } else {
         decoded
     };
