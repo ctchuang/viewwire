@@ -26,6 +26,9 @@ pub enum Error {
     /// An animation of a layer's gradient starts or ends without one, or
     /// changes its kind of shape or its number of stops.
     AnimatedGradientMismatch(u32),
+    /// An animation of a layer's subtree effect starts or ends without one,
+    /// or changes its kind.
+    AnimatedEffectMismatch(u32),
     /// A font family name is too long or contains a disallowed character.
     InvalidFontFamily,
 }
@@ -50,6 +53,13 @@ impl fmt::Display for Error {
                 write!(
                     f,
                     "animation of the light of layer {id} starts or ends without one"
+                )
+            }
+            Error::AnimatedEffectMismatch(id) => {
+                write!(
+                    f,
+                    "animation of the subtree effect of layer {id} starts or ends \
+                     without one, or changes its kind"
                 )
             }
             Error::AnimatedGradientMismatch(id) => {

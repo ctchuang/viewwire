@@ -327,6 +327,69 @@ impl Gradient {
     }
 }
 
+/// An effect on the image of a layer's subtree; see the `SubtreeEffect`
+/// message.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SubtreeEffect {
+    Lens(Lens),
+}
+
+impl SubtreeEffect {
+    /// Whether an animation can go between the two: the same kind.
+    pub(crate) fn matches(&self, other: &SubtreeEffect) -> bool {
+        match (self, other) {
+            (SubtreeEffect::Lens(_), SubtreeEffect::Lens(_)) => true,
+        }
+    }
+}
+
+/// A convex lens; see the `LensEffect` message.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lens {
+    /// From 0 to [`MAX_LENS_STRENGTH`].
+    pub strength: f32,
+    /// The ellipse's radii, in fractions of the frame, from 0 to 1.
+    pub radius: [f32; 2],
+}
+
+impl Lens {
+    pub const DEFAULT_RADIUS: f32 = 0.5;
+}
+
+/// The strongest lens: it magnifies ten times at its center.
+pub const MAX_LENS_STRENGTH: f32 = 0.9;
+
+/// Converts a `SubtreeEffect` message: `None` if it has no kind, which means
+/// no effect.
+pub(crate) fn effect_from_message(
+    effect: &v1::SubtreeEffect,
+) -> Result<Option<SubtreeEffect>, Error> {
+    use v1::subtree_effect::Kind;
+    let Some(kind) = &effect.kind else {
+        return Ok(None);
+    };
+    Ok(Some(match kind {
+        Kind::Lens(lens) => {
+            let strength = finite(lens.strength, "lens strength")?;
+            if !(0.0..=MAX_LENS_STRENGTH).contains(&strength) {
+                return Err(Error::OutOfRange("lens strength"));
+            }
+            let radius = |value: Option<f32>| -> Result<f32, Error> {
+                let value = finite(value.unwrap_or(Lens::DEFAULT_RADIUS), "lens radius")?;
+                if (0.0..=1.0).contains(&value) {
+                    Ok(value)
+                } else {
+                    Err(Error::OutOfRange("lens radius"))
+                }
+            };
+            SubtreeEffect::Lens(Lens {
+                strength,
+                radius: [radius(lens.radius_x)?, radius(lens.radius_y)?],
+            })
+        }
+    }))
+}
+
 /// Converts a `Gradient` message: `None` if it has no stops, which means no
 /// gradient.
 pub(crate) fn gradient_from_message(gradient: &v1::Gradient) -> Result<Option<Gradient>, Error> {
@@ -643,6 +706,17 @@ impl Lerp for Gradient {
     }
 }
 
+impl Lerp for SubtreeEffect {
+    fn lerp(self, to: Self, t: f32) -> Self {
+        match (self, to) {
+            (SubtreeEffect::Lens(from), SubtreeEffect::Lens(to)) => SubtreeEffect::Lens(Lens {
+                strength: from.strength.lerp(to.strength, t),
+                radius: from.radius.lerp(to.radius, t),
+            }),
+        }
+    }
+}
+
 impl Lerp for Color {
     fn lerp(self, to: Self, t: f32) -> Self {
         Color {
@@ -674,6 +748,8 @@ pub(crate) struct Properties {
     /// `Some(None)` removes the gradient.
     pub background_gradient: Option<Option<Gradient>>,
     pub blend_mode: Option<BlendMode>,
+    /// `Some(None)` removes the effect.
+    pub subtree_effect: Option<Option<SubtreeEffect>>,
 }
 
 impl Properties {
@@ -726,6 +802,11 @@ impl Properties {
                 .map(gradient_from_message)
                 .transpose()?,
             blend_mode: message.blend_mode.map(BlendMode::from_value),
+            subtree_effect: message
+                .subtree_effect
+                .as_ref()
+                .map(effect_from_message)
+                .transpose()?,
         })
     }
 
@@ -743,6 +824,7 @@ impl Properties {
             && self.corner_radius.is_none()
             && self.background_gradient.is_none()
             && self.blend_mode.is_none()
+            && self.subtree_effect.is_none()
     }
 }
 

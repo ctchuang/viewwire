@@ -13,6 +13,8 @@ a one-line summary.
 
 - The debug overlay shows the bytes downloaded from and uploaded to the
   app per second. WebSocket framing is not counted.
+- `DrawCommand::flatten_offscreen` places what offscreen images hold on
+  screen, for tests.
 
 ## [0.1.5] - 2026-12-20
 

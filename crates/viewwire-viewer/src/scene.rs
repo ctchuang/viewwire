@@ -5,7 +5,9 @@ use viewwire_protocol::v1::{self, operation::Kind};
 
 use crate::animation::{Animation, Repeat, displayed};
 use crate::matrix::Mat4;
-use crate::value::{BlendMode, Gradient, Light, Perspective, Properties, Shadow, Transform};
+use crate::value::{
+    BlendMode, Gradient, Light, Perspective, Properties, Shadow, SubtreeEffect, Transform,
+};
 use crate::{Color, CubicBezier, Error, Rect, Text};
 
 /// The default text color: opaque black.
@@ -33,6 +35,7 @@ struct Layer {
     /// `None` for no gradient.
     background_gradient: Option<Gradient>,
     blend_mode: BlendMode,
+    subtree_effect: Option<SubtreeEffect>,
     frame_animation: Option<Animation<Rect>>,
     opacity_animation: Option<Animation<f32>>,
     background_color_animation: Option<Animation<Color>>,
@@ -43,6 +46,7 @@ struct Layer {
     child_light_animation: Option<Animation<Light>>,
     corner_radius_animation: Option<Animation<f32>>,
     background_gradient_animation: Option<Animation<Gradient>>,
+    subtree_effect_animation: Option<Animation<SubtreeEffect>>,
     parent: Option<u32>,
     children: Vec<u32>,
 }
@@ -63,6 +67,7 @@ impl Default for Layer {
             corner_radius: 0.0,
             background_gradient: None,
             blend_mode: BlendMode::Normal,
+            subtree_effect: None,
             frame_animation: None,
             opacity_animation: None,
             background_color_animation: None,
@@ -73,6 +78,7 @@ impl Default for Layer {
             child_light_animation: None,
             corner_radius_animation: None,
             background_gradient_animation: None,
+            subtree_effect_animation: None,
             parent: None,
             children: Vec::new(),
         }
@@ -132,29 +138,62 @@ impl Layer {
         if let Some(mode) = properties.blend_mode {
             self.blend_mode = mode;
         }
+        if let Some(effect) = properties.subtree_effect {
+            self.subtree_effect = effect;
+            self.subtree_effect_animation = None;
+        }
     }
 
     fn is_animating(&self, now: f64) -> bool {
-        self.frame_animation.is_some_and(|a| a.is_running(now))
-            || self.opacity_animation.is_some_and(|a| a.is_running(now))
+        self.frame_animation
+            .as_ref()
+            .is_some_and(|a| a.is_running(now))
+            || self
+                .opacity_animation
+                .as_ref()
+                .is_some_and(|a| a.is_running(now))
             || self
                 .background_color_animation
+                .as_ref()
                 .is_some_and(|a| a.is_running(now))
-            || self.text_color_animation.is_some_and(|a| a.is_running(now))
-            || self.transform_animation.is_some_and(|a| a.is_running(now))
+            || self
+                .text_color_animation
+                .as_ref()
+                .is_some_and(|a| a.is_running(now))
+            || self
+                .transform_animation
+                .as_ref()
+                .is_some_and(|a| a.is_running(now))
             || self
                 .child_perspective_animation
+                .as_ref()
                 .is_some_and(|a| a.is_running(now))
-            || self.shadow_animation.is_some_and(|a| a.is_running(now))
+            || self
+                .shadow_animation
+                .as_ref()
+                .is_some_and(|a| a.is_running(now))
             || self
                 .child_light_animation
+                .as_ref()
                 .is_some_and(|a| a.is_running(now))
             || self
                 .corner_radius_animation
+                .as_ref()
                 .is_some_and(|a| a.is_running(now))
             || self
                 .background_gradient_animation
+                .as_ref()
                 .is_some_and(|a| a.is_running(now))
+            || self
+                .subtree_effect_animation
+                .as_ref()
+                .is_some_and(|a| a.is_running(now))
+    }
+
+    /// The subtree effect as displayed at `now`.
+    fn displayed_effect(&self, now: f64) -> Option<SubtreeEffect> {
+        let effect = self.subtree_effect?;
+        Some(displayed(effect, &self.subtree_effect_animation, now))
     }
 
     /// The light this layer gives its descendants, as displayed at `now`.
@@ -302,14 +341,79 @@ pub enum DrawCommand {
         highlight: Option<Highlight>,
         blend: BlendMode,
     },
+    /// Start drawing into an image, cleared to transparent, of `width` by
+    /// `height` units of a layer's coordinates, until the matching
+    /// [`DrawCommand::EndOffscreen`]. The commands in between are in those
+    /// coordinates, and may nest. One unit covers at most `scale` logical
+    /// pixels on screen, so an image with that many pixels per unit is as
+    /// sharp as drawing without it.
+    BeginOffscreen { width: f32, height: f32, scale: f32 },
+    /// Finish the image begun by the matching [`DrawCommand::BeginOffscreen`]
+    /// and draw it on `quad`, clipped to its rounded corners, through
+    /// `effect`, with its colors multiplied by `opacity`.
+    EndOffscreen {
+        quad: Quad,
+        opacity: f32,
+        effect: SubtreeEffect,
+        blend: BlendMode,
+    },
+}
+
+impl DrawCommand {
+    /// The quad this command draws on, if any.
+    fn quad_mut(&mut self) -> Option<&mut Quad> {
+        match self {
+            DrawCommand::Shadow { quad, .. }
+            | DrawCommand::Fill { quad, .. }
+            | DrawCommand::Gradient { quad, .. }
+            | DrawCommand::Text { quad, .. }
+            | DrawCommand::EndOffscreen { quad, .. } => Some(quad),
+            DrawCommand::BeginOffscreen { .. } => None,
+        }
+    }
+
+    /// `commands` without their offscreen images: what is drawn into each
+    /// image is placed where the image goes, ignoring its effect, clipping,
+    /// and opacity. For tests and tools that look for where things are on
+    /// screen.
+    pub fn flatten_offscreen(commands: &[DrawCommand]) -> Vec<DrawCommand> {
+        // The commands of the screen, then of each open image.
+        let mut stack: Vec<Vec<DrawCommand>> = vec![Vec::new()];
+        for command in commands {
+            match command {
+                DrawCommand::BeginOffscreen { .. } => stack.push(Vec::new()),
+                DrawCommand::EndOffscreen { quad, .. } if stack.len() > 1 => {
+                    let image = stack.pop().expect("an open image");
+                    let parent = stack.last_mut().expect("the screen");
+                    parent.extend(image.into_iter().map(|mut inner| {
+                        if let Some(inner_quad) = inner.quad_mut() {
+                            inner_quad.transform = quad.transform.mul(&inner_quad.transform);
+                        }
+                        inner
+                    }));
+                }
+                other => stack.last_mut().expect("the screen").push(other.clone()),
+            }
+        }
+        while stack.len() > 1 {
+            let image = stack.pop().expect("an open image");
+            stack.last_mut().expect("the screen").extend(image);
+        }
+        stack.pop().expect("the screen")
+    }
 }
 
 /// A displayed layer as found by [`Scene::walk`].
+#[derive(Clone, Copy)]
 struct Placed<'a> {
     id: u32,
     layer: &'a Layer,
+    /// Where the layer is on screen.
     quad: Quad,
-    /// Accumulated opacity, greater than 0.
+    /// Where the layer's own content is drawn in the image it is drawn into:
+    /// the screen, or an ancestor's subtree image, or its own.
+    drawn: Quad,
+    /// Accumulated opacity in the image it is drawn into, greater than 0.
     opacity: f32,
     /// Whether the layer's own background and text are shown, which they are
     /// not if the layer faces away and hides its back.
@@ -317,6 +421,58 @@ struct Placed<'a> {
     /// What the layer's background and text colors are multiplied by.
     light_factor: f32,
     highlight: Option<Highlight>,
+    /// For a layer with a subtree effect, how its image is drawn.
+    composite: Option<Composite>,
+}
+
+/// How the image of a layer's subtree is drawn into the enclosing image.
+#[derive(Clone, Copy)]
+struct Composite {
+    quad: Quad,
+    opacity: f32,
+    effect: SubtreeEffect,
+    /// The most logical pixels on screen that one unit of the layer covers.
+    scale: f32,
+}
+
+/// What [`Scene::walk`] reports.
+enum Visit<'a> {
+    /// A layer, before its descendants.
+    Layer(Placed<'a>),
+    /// A layer with a subtree effect, after its descendants.
+    EndEffect(Placed<'a>),
+}
+
+/// The most logical pixels on screen that one unit of a layer's coordinates
+/// covers, measured along the edges of its frame: how sharp an image of it
+/// must be. 1 if part of the frame is behind the eye.
+fn screen_scale(to_screen: &Mat4, width: f32, height: f32) -> f32 {
+    let mut corners = [[0.0; 2]; 4];
+    for (corner, (x, y)) in
+        corners
+            .iter_mut()
+            .zip([(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)])
+    {
+        let [px, py, _, pw] = to_screen.project(x, y);
+        if pw <= 0.0 {
+            return 1.0;
+        }
+        *corner = [px / pw, py / pw];
+    }
+    let length = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let scale = [
+        length(corners[0], corners[1]) / width,
+        length(corners[3], corners[2]) / width,
+        length(corners[0], corners[3]) / height,
+        length(corners[1], corners[2]) / height,
+    ]
+    .into_iter()
+    .fold(0.0, f32::max);
+    if scale.is_finite() {
+        scale.clamp(0.01, 16.0)
+    } else {
+        1.0
+    }
 }
 
 /// A light in the common 3D space of the scene: before perspective, with z
@@ -419,9 +575,14 @@ fn lit(color: Color, factor: f32) -> Color {
 struct Inherited {
     /// From the parent's coordinates to the screen, perspective included.
     to_screen: Mat4,
+    /// From the parent's coordinates to the image they are drawn into: the
+    /// screen, or the subtree image of the nearest ancestor with an effect
+    /// (which may be the parent).
+    to_target: Mat4,
     /// From the parent's coordinates to the scene's 3D space, without
     /// perspective, for lighting.
     to_space: Mat4,
+    /// Accumulated opacity in the image drawn into.
     opacity: f32,
     light: Option<SceneLight>,
     eye: Eye,
@@ -459,30 +620,45 @@ impl Scene {
     /// Visits the displayed tree at time `now` in drawing order: depth-first,
     /// parents before children, children in list order. `animating` is
     /// called for every layer reached, `visit` for every layer whose
-    /// accumulated opacity is above 0. A subtree whose accumulated opacity is
-    /// 0 is skipped.
+    /// accumulated opacity is above 0, and once more after the descendants of
+    /// a layer with a subtree effect. A subtree whose accumulated opacity is
+    /// 0 is skipped, and so is the subtree of a layer with an effect whose
+    /// image cannot be seen: it has no area, or faces away and hides its
+    /// back.
     fn walk<'a>(
         &'a self,
         now: f64,
         mut animating: impl FnMut(&Layer),
-        mut visit: impl FnMut(Placed<'a>),
+        mut visit: impl FnMut(Visit<'a>),
     ) {
+        enum Step<'a> {
+            Enter(u32, Inherited),
+            Exit(Placed<'a>),
+        }
         let Some(root) = self.root else {
             return;
         };
         // An explicit stack keeps a deep tree from overflowing the call
         // stack.
-        let mut stack = vec![(
+        let mut stack = vec![Step::Enter(
             root,
             Inherited {
                 to_screen: Mat4::IDENTITY,
+                to_target: Mat4::IDENTITY,
                 to_space: Mat4::IDENTITY,
                 opacity: 1.0,
                 light: None,
                 eye: Eye::Infinite,
             },
         )];
-        while let Some((id, inherited)) = stack.pop() {
+        while let Some(step) = stack.pop() {
+            let (id, inherited) = match step {
+                Step::Enter(id, inherited) => (id, inherited),
+                Step::Exit(placed) => {
+                    visit(Visit::EndEffect(placed));
+                    continue;
+                }
+            };
             let layer = &self.layers[&id];
             animating(layer);
 
@@ -501,9 +677,40 @@ impl Scene {
                 frame.height,
             ));
             let to_screen = inherited.to_screen.mul(&local);
+            let to_target = inherited.to_target.mul(&local);
             let to_space = inherited.to_space.mul(&local);
             let front = to_screen.shows_front(frame.width, frame.height);
             let shows_content = layer.backface_visible || front;
+            let effect = layer.displayed_effect(now);
+            if effect.is_some() && (!shows_content || frame.width <= 0.0 || frame.height <= 0.0) {
+                continue;
+            }
+            let corner_radius = displayed(layer.corner_radius, &layer.corner_radius_animation, now)
+                .min(frame.width / 2.0)
+                .min(frame.height / 2.0)
+                .max(0.0);
+            let quad = |transform| Quad {
+                transform,
+                width: frame.width,
+                height: frame.height,
+                corner_radius,
+            };
+            // A layer with an effect draws itself and its descendants into
+            // its own image, in its own coordinates, starting from full
+            // opacity.
+            let (drawn, content_opacity, composite) = match effect {
+                Some(effect) => (
+                    Mat4::IDENTITY,
+                    1.0,
+                    Some(Composite {
+                        quad: quad(to_target),
+                        opacity,
+                        effect,
+                        scale: screen_scale(&to_screen, frame.width, frame.height),
+                    }),
+                ),
+                None => (to_target, opacity, None),
+            };
             let (light_factor, highlight) = inherited.light.map_or((1.0, None), |light| {
                 light.shade(&to_space, front, inherited.eye)
             });
@@ -513,58 +720,49 @@ impl Scene {
                 &layer.child_perspective_animation,
                 now,
             );
-            let (children_to_screen, children_eye) = if perspective.0 > 0.0 {
+            let (projection, children_eye) = if perspective.0 > 0.0 {
                 // The eye is in front of the center of this layer's frame.
                 let (cx, cy) = (frame.width / 2.0, frame.height / 2.0);
                 let [ex, ey, ez, _] = to_space.apply(cx, cy, perspective.0);
                 (
-                    to_screen
-                        .mul(&Mat4::translation(cx, cy, 0.0))
+                    Mat4::translation(cx, cy, 0.0)
                         .mul(&Mat4::perspective(perspective.0))
                         .mul(&Mat4::translation(-cx, -cy, 0.0)),
                     Eye::Point([ex, ey, ez]),
                 )
             } else {
-                (to_screen, inherited.eye)
+                (Mat4::IDENTITY, inherited.eye)
             };
             let children_light = match layer.displayed_light(now) {
                 Some(light) => SceneLight::new(&light, &to_space),
                 None => inherited.light,
             };
-            for &child in layer.children.iter().rev() {
-                stack.push((
-                    child,
-                    Inherited {
-                        to_screen: children_to_screen,
-                        to_space,
-                        opacity,
-                        light: children_light,
-                        eye: children_eye,
-                    },
-                ));
-            }
-
-            visit(Placed {
+            let placed = Placed {
                 id,
                 layer,
-                quad: Quad {
-                    transform: to_screen,
-                    width: frame.width,
-                    height: frame.height,
-                    corner_radius: displayed(
-                        layer.corner_radius,
-                        &layer.corner_radius_animation,
-                        now,
-                    )
-                    .min(frame.width / 2.0)
-                    .min(frame.height / 2.0)
-                    .max(0.0),
-                },
-                opacity,
+                quad: quad(to_screen),
+                drawn: quad(drawn),
+                opacity: content_opacity,
                 shows_content,
                 light_factor,
                 highlight,
-            });
+                composite,
+            };
+            if composite.is_some() {
+                stack.push(Step::Exit(placed));
+            }
+            let children = Inherited {
+                to_screen: to_screen.mul(&projection),
+                to_target: drawn.mul(&projection),
+                to_space,
+                opacity: content_opacity,
+                light: children_light,
+                eye: children_eye,
+            };
+            for &child in layer.children.iter().rev() {
+                stack.push(Step::Enter(child, children));
+            }
+            visit(Visit::Layer(placed));
         }
     }
 
@@ -576,26 +774,45 @@ impl Scene {
         self.walk(
             now,
             |layer| animating |= layer.is_animating(now),
-            |placed| {
+            |visit| {
+                let placed = match visit {
+                    Visit::Layer(placed) => placed,
+                    Visit::EndEffect(placed) => {
+                        if let Some(composite) = placed.composite {
+                            out.push(DrawCommand::EndOffscreen {
+                                quad: composite.quad,
+                                opacity: composite.opacity,
+                                effect: composite.effect,
+                                blend: placed.layer.blend_mode,
+                            });
+                        }
+                        return;
+                    }
+                };
                 let Placed {
                     layer,
-                    quad,
+                    drawn: quad,
                     opacity,
                     shows_content,
                     light_factor,
                     highlight,
+                    composite,
                     ..
                 } = placed;
+                // A layer with an effect always has an area and shows.
                 if !shows_content || quad.width <= 0.0 || quad.height <= 0.0 {
                     return;
                 }
-                let blend = layer.blend_mode;
+                // The shadow goes outside the image of a layer with an
+                // effect, where the image itself goes.
+                let (shadow_quad, shadow_opacity) =
+                    composite.map_or((quad, opacity), |c| (c.quad, c.opacity));
                 let shadow = displayed(layer.shadow, &layer.shadow_animation, now);
-                if shadow.color.alpha * opacity > 0.0 {
+                if shadow.color.alpha * shadow_opacity > 0.0 {
                     let mut color = shadow.color;
-                    color.alpha *= opacity;
+                    color.alpha *= shadow_opacity;
                     out.push(DrawCommand::Shadow {
-                        quad,
+                        quad: shadow_quad,
                         rect: Rect {
                             x: shadow.offset[0],
                             y: shadow.offset[1],
@@ -604,9 +821,22 @@ impl Scene {
                         },
                         sigma: shadow.radius / 2.0,
                         color,
-                        blend,
+                        blend: layer.blend_mode,
                     });
                 }
+                // Inside its own image, a layer's content blends normally:
+                // its blend mode applies to the image.
+                let blend = match composite {
+                    Some(composite) => {
+                        out.push(DrawCommand::BeginOffscreen {
+                            width: quad.width,
+                            height: quad.height,
+                            scale: composite.scale,
+                        });
+                        BlendMode::Normal
+                    }
+                    None => layer.blend_mode,
+                };
                 let mut color = displayed(
                     layer.background_color,
                     &layer.background_color_animation,
@@ -673,7 +903,10 @@ impl Scene {
         self.walk(
             now,
             |_| {},
-            |placed| {
+            |visit| {
+                let Visit::Layer(placed) = visit else {
+                    return;
+                };
                 if !placed.shows_content {
                     return;
                 }
@@ -956,6 +1189,28 @@ impl Txn<'_> {
             }
             layer.background_gradient = Some(if ends_at_start { start_value } else { target });
             layer.background_gradient_animation = (!instant).then_some(Animation {
+                from: start_value,
+                to: target,
+                start,
+                duration,
+                easing,
+                repeat,
+            });
+        }
+        if let Some(target) = to.subtree_effect {
+            // Effects animate only between two of the same kind.
+            let start_value = match from.subtree_effect {
+                Some(explicit) => explicit,
+                None => layer.displayed_effect(now),
+            };
+            let (Some(start_value), Some(target)) = (start_value, target) else {
+                return Err(Error::AnimatedEffectMismatch(op.layer_id));
+            };
+            if !start_value.matches(&target) {
+                return Err(Error::AnimatedEffectMismatch(op.layer_id));
+            }
+            layer.subtree_effect = Some(if ends_at_start { start_value } else { target });
+            layer.subtree_effect_animation = (!instant).then_some(Animation {
                 from: start_value,
                 to: target,
                 start,
@@ -2133,5 +2388,287 @@ mod tests {
         assert_eq!(brightened.blue, 0.75);
         let dimmed = lit(color(0.9, 3.0), 0.5);
         assert_eq!((dimmed.red, dimmed.green), (0.45, 1.5));
+    }
+
+    fn lens(strength: f32) -> v1::SubtreeEffect {
+        v1::SubtreeEffect {
+            kind: Some(v1::subtree_effect::Kind::Lens(v1::LensEffect {
+                strength,
+                ..Default::default()
+            })),
+        }
+    }
+
+    fn with_lens(strength: f32) -> v1::LayerProperties {
+        v1::LayerProperties {
+            subtree_effect: Some(lens(strength)),
+            ..Default::default()
+        }
+    }
+
+    /// The draw commands as short descriptions: fills by their position in
+    /// the image they are drawn into and their alpha, and the offscreen
+    /// ranges.
+    fn outline(scene: &Scene, now: f64) -> Vec<String> {
+        let mut out = Vec::new();
+        scene.draw(now, &mut out);
+        out.into_iter()
+            .filter_map(|command| match command {
+                DrawCommand::Fill { quad, color, .. } => {
+                    let r = screen_rect(&quad);
+                    Some(format!("fill {},{} {}", r.x, r.y, color.alpha))
+                }
+                DrawCommand::BeginOffscreen {
+                    width,
+                    height,
+                    scale,
+                } => Some(format!("begin {width}x{height} at {scale}")),
+                DrawCommand::EndOffscreen {
+                    quad,
+                    opacity,
+                    effect: SubtreeEffect::Lens(lens),
+                    ..
+                } => {
+                    let r = screen_rect(&quad);
+                    Some(format!(
+                        "end {},{} {opacity} lens {}",
+                        r.x, r.y, lens.strength
+                    ))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_effect_draws_its_subtree_offscreen_in_its_own_coordinates() {
+        let mut scene = small_tree();
+        scene
+            .apply(
+                &tx(vec![set_props(
+                    1,
+                    v1::LayerProperties {
+                        opacity: Some(0.5),
+                        ..with_lens(0.25)
+                    },
+                )]),
+                0.0,
+            )
+            .unwrap();
+        assert_eq!(
+            outline(&scene, 0.0),
+            [
+                "begin 100x100 at 1",
+                // The layer itself and its children, at full opacity.
+                "fill 0,0 1",
+                "fill 1,1 1",
+                "fill 2,2 1",
+                // The image goes where the layer is, with its opacity.
+                "end 10,10 0.5 lens 0.25",
+            ]
+        );
+        // Presses still hit the layers where they are without the effect.
+        assert_eq!(scene.hit_test(11.5, 11.5, 0.0), Some(2));
+        assert_eq!(scene.hit_test(12.5, 12.5, 0.0), Some(3));
+    }
+
+    #[test]
+    fn flattening_places_what_an_image_holds_on_screen() {
+        let mut scene = small_tree();
+        scene
+            .apply(
+                &tx(vec![
+                    set_props(1, with_lens(0.25)),
+                    set_props(3, with_lens(0.5)),
+                ]),
+                0.0,
+            )
+            .unwrap();
+        let mut out = Vec::new();
+        scene.draw(0.0, &mut out);
+        let flat: Vec<Rect> = DrawCommand::flatten_offscreen(&out)
+            .iter()
+            .filter_map(|command| match command {
+                DrawCommand::Fill { quad, .. } => Some(screen_rect(quad)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            flat,
+            draw(&small_tree(), 0.0)
+                .into_iter()
+                .map(|(rect, _)| rect)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn effects_nest() {
+        let mut scene = small_tree();
+        scene
+            .apply(
+                &tx(vec![
+                    set_props(1, with_lens(0.25)),
+                    set_props(3, with_lens(0.5)),
+                ]),
+                0.0,
+            )
+            .unwrap();
+        assert_eq!(
+            outline(&scene, 0.0),
+            [
+                "begin 100x100 at 1",
+                "fill 0,0 1",
+                "fill 1,1 1",
+                "begin 5x5 at 1",
+                "fill 0,0 1",
+                "end 2,2 1 lens 0.5",
+                "end 10,10 1 lens 0.25",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_image_is_as_sharp_as_the_layer_on_screen() {
+        let mut scene = small_tree();
+        scene
+            .apply(
+                &tx(vec![set_props(
+                    3,
+                    v1::LayerProperties {
+                        transform: Some(v1::Transform {
+                            scale_x: Some(3.0),
+                            scale_y: Some(2.0),
+                            ..Default::default()
+                        }),
+                        ..with_lens(0.25)
+                    },
+                )]),
+                0.0,
+            )
+            .unwrap();
+        let mut out = Vec::new();
+        scene.draw(0.0, &mut out);
+        let scales: Vec<f32> = out
+            .iter()
+            .filter_map(|command| match command {
+                DrawCommand::BeginOffscreen { scale, .. } => Some(*scale),
+                _ => None,
+            })
+            .collect();
+        // The larger of the two scales.
+        assert_eq!(scales, [3.0]);
+    }
+
+    #[test]
+    fn an_effect_with_no_area_hides_its_subtree() {
+        let mut scene = small_tree();
+        scene
+            .apply(
+                &tx(vec![set_props(
+                    1,
+                    v1::LayerProperties {
+                        frame: Some(rect(10.0, 10.0, 0.0, 100.0)),
+                        ..with_lens(0.25)
+                    },
+                )]),
+                0.0,
+            )
+            .unwrap();
+        assert!(outline(&scene, 0.0).is_empty());
+    }
+
+    #[test]
+    fn effects_animate_only_between_effects_of_the_same_kind() {
+        let mut scene = small_tree();
+        // From no effect.
+        assert_eq!(
+            scene.apply(
+                &tx(vec![animate_props(
+                    1,
+                    with_lens(0.5),
+                    v1::Animate::default()
+                )]),
+                0.0
+            ),
+            Err(Error::AnimatedEffectMismatch(1))
+        );
+        scene
+            .apply(&tx(vec![set_props(1, with_lens(0.0))]), 0.0)
+            .unwrap();
+        scene
+            .apply(
+                &tx(vec![animate_props(
+                    1,
+                    with_lens(0.5),
+                    v1::Animate::default(),
+                )]),
+                0.0,
+            )
+            .unwrap();
+        let end = outline(&scene, 50.0).pop().unwrap();
+        assert!(end.starts_with("end 10,10 1 lens 0."), "{end}");
+        assert_ne!(end, "end 10,10 1 lens 0");
+        assert_eq!(
+            outline(&scene, 100.0).pop().unwrap(),
+            "end 10,10 1 lens 0.5"
+        );
+        // An effect with no kind removes it.
+        scene
+            .apply(
+                &tx(vec![set_props(
+                    1,
+                    v1::LayerProperties {
+                        subtree_effect: Some(v1::SubtreeEffect { kind: None }),
+                        ..Default::default()
+                    },
+                )]),
+                100.0,
+            )
+            .unwrap();
+        assert_eq!(outline(&scene, 100.0).len(), 3);
+    }
+
+    #[test]
+    fn rejects_lenses_out_of_range() {
+        let mut scene = small_tree();
+        let reject = |scene: &mut Scene, effect: v1::LensEffect, what| {
+            let properties = v1::LayerProperties {
+                subtree_effect: Some(v1::SubtreeEffect {
+                    kind: Some(v1::subtree_effect::Kind::Lens(effect)),
+                }),
+                ..Default::default()
+            };
+            assert_eq!(
+                scene.apply(&tx(vec![set_props(1, properties)]), 0.0),
+                Err(Error::OutOfRange(what))
+            );
+        };
+        reject(
+            &mut scene,
+            v1::LensEffect {
+                strength: 0.95,
+                ..Default::default()
+            },
+            "lens strength",
+        );
+        reject(
+            &mut scene,
+            v1::LensEffect {
+                strength: 0.5,
+                radius_y: Some(-0.1),
+                ..Default::default()
+            },
+            "lens radius",
+        );
+        reject(
+            &mut scene,
+            v1::LensEffect {
+                strength: 0.5,
+                radius_x: Some(1.5),
+                ..Default::default()
+            },
+            "lens radius",
+        );
     }
 }

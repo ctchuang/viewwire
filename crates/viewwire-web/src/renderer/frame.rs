@@ -144,7 +144,10 @@ impl Frame {
         self.vertices.clear();
         self.batches.clear();
         self.gradients.clear();
-        for command in commands {
+        // Subtree effects are not drawn yet: what each image holds is drawn
+        // where the image goes.
+        let commands = DrawCommand::flatten_offscreen(commands);
+        for command in &commands {
             match command {
                 DrawCommand::Fill {
                     quad,
@@ -202,6 +205,7 @@ impl Frame {
                     highlight,
                     blend,
                 } => self.push_text(quad, text, *color, highlight, *blend, scale, texts),
+                DrawCommand::BeginOffscreen { .. } | DrawCommand::EndOffscreen { .. } => {}
             }
         }
         if self.gradients.is_empty() {
