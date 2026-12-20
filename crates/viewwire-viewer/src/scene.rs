@@ -613,6 +613,16 @@ pub struct Scene {
     root: Option<u32>,
 }
 
+/// The most layers a scene holds, which bounds the memory an app can make
+/// the viewer use.
+pub const MAX_LAYERS: usize = 50_000;
+
+/// The most ancestors a layer can have when its children are set. It bounds
+/// the walk up the tree that checks a children list for cycles, which would
+/// otherwise make a transaction that builds a long chain take quadratic
+/// time.
+pub const MAX_DEPTH: usize = 256;
+
 impl Scene {
     pub fn new() -> Self {
         Scene::default()
@@ -1048,6 +1058,9 @@ impl Txn<'_> {
         if self.scene.layers.contains_key(&op.id) {
             self.layer_mut(op.id)?.set(&properties);
         } else {
+            if self.scene.layers.len() >= MAX_LAYERS {
+                return Err(Error::TooManyLayers);
+            }
             let mut layer = Layer::default();
             layer.set(&properties);
             self.insert(op.id, layer);
@@ -1069,10 +1082,15 @@ impl Txn<'_> {
 
         // A listed layer must not be the parent or one of its ancestors.
         let mut ancestor = Some(parent);
+        let mut ancestors = 0;
         while let Some(id) = ancestor {
             if listed.contains(&id) {
                 return Err(Error::Cycle(id));
             }
+            if ancestors > MAX_DEPTH {
+                return Err(Error::TooDeep(parent));
+            }
+            ancestors += 1;
             ancestor = self.layer(id)?.parent;
         }
 
@@ -1469,6 +1487,37 @@ mod tests {
         assert_eq!(result, Err(Error::UnknownLayer(99)));
         assert_eq!(draw(&scene, 0.0), before);
         assert_eq!(scene.layer_count(), 3);
+    }
+
+    #[test]
+    fn rejects_children_set_on_a_layer_with_too_many_ancestors() {
+        let empty = |id| set_layer(id, rect(0.0, 0.0, 1.0, 1.0), None);
+        let parent_of_next = |id: u32| set_layer(id, rect(0.0, 0.0, 1.0, 1.0), Some(vec![id + 1]));
+        // A chain from the top down: layer n has n - 1 ancestors when its
+        // children are set, and layer MAX_DEPTH + 1 has the most allowed.
+        let last = MAX_DEPTH as u32 + 1;
+        let mut ops: Vec<_> = (1..=last + 2).map(empty).collect();
+        ops.extend((1..=last).map(parent_of_next));
+        Scene::new().apply(&tx(ops.clone()), 0.0).unwrap();
+        ops.push(parent_of_next(last + 1));
+        assert_eq!(
+            Scene::new().apply(&tx(ops), 0.0),
+            Err(Error::TooDeep(last + 1))
+        );
+    }
+
+    #[test]
+    fn rejects_layers_beyond_the_most_a_scene_holds() {
+        let empty = |id| set_layer(id, rect(0.0, 0.0, 1.0, 1.0), None);
+        let mut scene = Scene::new();
+        let full: Vec<_> = (1..=MAX_LAYERS as u32).map(empty).collect();
+        scene.apply(&tx(full), 0.0).unwrap();
+        // Setting a layer that exists is still fine.
+        scene.apply(&tx(vec![empty(1)]), 0.0).unwrap();
+        assert_eq!(
+            scene.apply(&tx(vec![empty(MAX_LAYERS as u32 + 1)]), 0.0),
+            Err(Error::TooManyLayers)
+        );
     }
 
     #[test]

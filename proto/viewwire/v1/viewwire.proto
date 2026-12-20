@@ -68,7 +68,8 @@ message Operation {
 // children appear on top of earlier ones.
 //
 // Layers are identified by an ID chosen by the app. ID 0 is not a valid
-// layer ID.
+// layer ID. A viewer holds at most 50,000 layers: a SetLayer that would
+// create one more is invalid.
 
 // The visual properties of a layer. Every field is optional so that the same
 // message can express a full description, a partial update, or the target of
@@ -484,7 +485,8 @@ message SetLayer {
 // A layer has at most one parent. Listing a layer that is currently a child
 // of another layer moves it to the new parent. A list is invalid if it names
 // a layer that does not exist, names the same layer twice, or would make a
-// layer its own ancestor.
+// layer its own ancestor, or if it is set on a layer with more than 256
+// ancestors, which bounds the viewer's check for cycles.
 message LayerList {
   repeated uint32 ids = 1;
 }

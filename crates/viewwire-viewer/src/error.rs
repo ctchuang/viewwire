@@ -12,6 +12,10 @@ pub enum Error {
     DuplicateChild(u32),
     /// A children list would make a layer its own ancestor.
     Cycle(u32),
+    /// A layer would be created while the scene holds the most it can.
+    TooManyLayers,
+    /// A children list is set on a layer with too many ancestors.
+    TooDeep(u32),
     /// A floating-point value is NaN or infinite.
     NonFinite(&'static str),
     /// A value is outside its allowed range.
@@ -47,6 +51,8 @@ impl fmt::Display for Error {
             Error::UnknownLayer(id) => write!(f, "layer {id} does not exist"),
             Error::DuplicateChild(id) => write!(f, "layer {id} is listed twice"),
             Error::Cycle(id) => write!(f, "layer {id} would become its own ancestor"),
+            Error::TooManyLayers => write!(f, "too many layers"),
+            Error::TooDeep(id) => write!(f, "layer {id} has too many ancestors"),
             Error::NonFinite(what) => write!(f, "{what} is not finite"),
             Error::OutOfRange(what) => write!(f, "{what} is out of range"),
             Error::EmptyAnimation(id) => write!(f, "animation of layer {id} has no target values"),

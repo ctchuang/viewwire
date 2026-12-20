@@ -571,9 +571,11 @@ The following are invalid:
 - An opacity or alpha outside the range 0 to 1, or a red, green, or blue
   component outside the range 0 to 16
 - An easing curve with x1 or x2 outside the range 0 to 1
-- A `SetLayer` with ID 0
+- A `SetLayer` with ID 0, or one that would create a layer when the viewer
+  already holds 50,000
 - A children list that names a layer that does not exist, names the same
-  layer twice, or would make a layer its own ancestor
+  layer twice, or would make a layer its own ancestor, or that is set on a
+  layer with more than 256 ancestors
 - Removing a layer that does not exist
 - Selecting a root layer that does not exist
 - Animating a layer that does not exist, an `Animate` whose `to` contains no
