@@ -149,8 +149,11 @@ impl Engine {
     }
 
     fn negate(&mut self) {
-        if self.replace_on_digit && self.pending.is_some() && !self.has_operand {
-            // Starts entering a negative right operand.
+        let awaiting_operand = self.pending.is_some() && !self.has_operand;
+        if self.replace_on_digit && (awaiting_operand || self.display == "0") {
+            // Starts entering a negative number: a right operand, or a first
+            // number on a fresh or cleared display, which the next digit
+            // must not replace.
             self.display = "-0".to_owned();
             self.replace_on_digit = false;
         } else if let Some(positive) = self.display.strip_prefix('-') {
@@ -351,5 +354,15 @@ mod tests {
         assert_eq!(format_number(123456789.0).as_deref(), Some("123456789"));
         assert_eq!(format_number(999999999.7), None);
         assert_eq!(format_number(f64::NAN), None);
+    }
+
+    #[test]
+    fn negating_zero_starts_a_negative_number() {
+        assert_eq!(run("n5"), "-5");
+        assert_eq!(run("n.5"), "-0.5");
+        assert_eq!(run("12Cn7"), "-7");
+        assert_eq!(run("n5+3="), "-2");
+        // Twice cancels out.
+        assert_eq!(run("nn5"), "5");
     }
 }
