@@ -402,3 +402,103 @@ fn take_transaction_drains() {
     assert_eq!(ui.take_transaction().unwrap().operations.len(), 1);
     assert!(ui.take_transaction().is_none());
 }
+
+/// The last operation sent, which must be an animation.
+fn last_animation(ui: &mut Ui) -> v1::Animate {
+    let transaction = ui.take_transaction().expect("a transaction");
+    match transaction.operations.last().and_then(|op| op.kind.clone()) {
+        Some(Kind::Animate(animate)) => animate,
+        other => panic!("not an animation: {other:?}"),
+    }
+}
+
+#[test]
+fn transitions_count_plays_as_repeats() {
+    let mut ui = Ui::new();
+    let layer = ui.create_layer(Props::new());
+    let fade = Transition::new(100, crate::easing::LINEAR);
+    ui.animate(layer, Props::new().opacity(0.5), fade.plays(3));
+    let animate = last_animation(&mut ui);
+    assert_eq!((animate.repeat_count, animate.repeat_forever), (2, false));
+    ui.animate(layer, Props::new().opacity(0.5), fade.forever());
+    assert!(last_animation(&mut ui).repeat_forever);
+}
+
+#[test]
+#[should_panic(expected = "plays at least once")]
+fn a_transition_plays_at_least_once() {
+    let _ = Transition::new(100, crate::easing::LINEAR).plays(0);
+}
+
+#[test]
+fn keyframe_offsets_increase_strictly_between_0_and_1() {
+    let at = |offsets: &[f32]| {
+        std::panic::catch_unwind(|| {
+            offsets.iter().fold(Keyframes::new(), |keyframes, &offset| {
+                keyframes.at(offset, Props::new().opacity(0.5))
+            })
+        })
+        .is_ok()
+    };
+    assert!(at(&[0.25, 0.75]));
+    assert!(!at(&[0.0]));
+    assert!(!at(&[1.0]));
+    assert!(!at(&[f32::NAN]));
+    assert!(!at(&[0.5, 0.5]));
+    assert!(!at(&[0.5, 0.25]));
+}
+
+#[test]
+fn eased_segments_number_one_more_than_the_keyframes() {
+    let mut ui = Ui::new();
+    let layer = ui.create_layer(Props::new());
+    let linear = Transition::new(100, crate::easing::LINEAR);
+    let through = |keyframes: Keyframes| keyframes.ease_each(crate::easing::EASE_IN_OUT);
+    ui.animate_through(
+        layer,
+        Props::new(),
+        through(
+            Keyframes::new()
+                .at(0.3, Props::new().opacity(0.2))
+                .at(0.6, Props::new().opacity(0.8)),
+        ),
+        Props::new().opacity(1.0),
+        linear,
+    );
+    assert_eq!(last_animation(&mut ui).keyframe_easings.len(), 3);
+    // Without keyframes there are no segments to ease.
+    ui.animate_through(
+        layer,
+        Props::new(),
+        through(Keyframes::new()),
+        Props::new().opacity(1.0),
+        linear,
+    );
+    assert!(last_animation(&mut ui).keyframe_easings.is_empty());
+}
+
+#[test]
+fn a_child_moved_away_survives_its_old_parent() {
+    let mut ui = Ui::new();
+    let mut scene = Scene::new();
+    let (a, b, c) = (
+        ui.create_layer(Props::new()),
+        ui.create_layer(Props::new()),
+        ui.create_layer(Props::new()),
+    );
+    let root = ui.create_layer(Props::new());
+    ui.set_children(root, &[a, b]);
+    ui.set_root(root);
+    ui.set_children(a, &[c]);
+    ui.set_children(b, &[c]);
+    ui.remove(a);
+    apply(&mut ui, &mut scene);
+    assert!(ui.exists(c));
+    assert!(ui.is_within(c, b));
+    assert_eq!(scene.layer_count(), ui.layer_count());
+    // A child dropped from a list stays, without a parent.
+    ui.set_children(b, &[]);
+    apply(&mut ui, &mut scene);
+    assert!(ui.exists(c));
+    assert!(!ui.is_within(c, b));
+}
