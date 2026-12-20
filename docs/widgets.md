@@ -1,0 +1,364 @@
+# Widgets
+
+**Status:** Proposed\
+**Date:** 2026-12-21
+
+This document designs the widgets of `viewwire-app`: the objects an app
+builds its UI from. It sets out what a widget is, the basic widgets and how
+they fit together, how widgets are laid out and receive input, and what
+was left out of the toolkits this design learns from.
+
+## Goals
+
+- **Apps are written with widgets.** An app works with labels, buttons,
+  rows, and lists, not with layers. Making layers directly is for writing
+  a new widget, or for the rare effect that no widget offers: the aim is
+  that 99% of app code never names a layer.
+- **The viewer knows only layers.** Widgets live entirely on the app side,
+  like embedded apps
+  ([design decision 2](design-decisions.md#2-apps-run-inside-other-apps-on-the-app-side)).
+  The protocol gains nothing, a widget's layers reach the viewer as
+  ordinary layers, and a new widget never needs a new viewer.
+- **Nothing a layer can do is lost.** Everything the demos draw today, 3D
+  cards under perspective and light, glass icons, particles, can be built
+  from widgets, and animates on the viewer as before.
+- **Few concepts.** A small set that composes, rather than a large toolkit
+  ported from another platform.
+
+## What this design learns from
+
+Android Views, UIKit, Jetpack Compose, SwiftUI, and Flutter differ in
+style, but agree on most of what matters. This design keeps what they
+agree on, and leaves out what serves needs ViewWire does not have.
+
+### Kept
+
+| Idea | Where it comes from | Here |
+|---|---|---|
+| One base type for everything on screen | `View`, `UIView`, Flutter's `Widget` | `Widget`; every widget has a frame, a style, and children |
+| Building widgets from smaller ones, not subclassing | Compose, SwiftUI, Flutter | A button is a stack with a label and press behavior; Rust has no inheritance anyway |
+| One layout pass: constraints go down, sizes come up, the parent places | Compose, Flutter; Android's measure and layout | `measure` and `place` (see [Layout](#layout)) |
+| Layout owns the frame; transform and opacity do not affect layout | `UIView.transform`, Compose's `graphicsLayer` | The app animates a widget's transform freely without fighting its layout |
+| A pointer stays with the widget it pressed; an ancestor may take it over | UIKit touch delivery, Android's `onInterceptTouchEvent` | Capture and interception (see [Input](#input)) |
+| Behavior shared without inheritance | `UIControl`, Compose's `clickable` modifier | `Press`, used by every widget that can be tapped |
+| Lists that create rows only as they scroll into view | `RecyclerView`, `LazyColumn`, `UITableView` | Planned with scrolling, since layer count is a scaling dimension |
+
+### Left out
+
+| Idea | Why not here |
+|---|---|
+| Declarative recomposition: rebuild a description of the UI on every change and diff it (Compose, SwiftUI, Flutter) | Each session would rebuild and diff on the server, and every viewer is a session (principle 1), so the cost multiplies with users. It also needs machinery to track state (Compose's compiler plugin and snapshots), which conflicts with keeping the core plain and portable (principle 8). Retained widgets map one to one onto the retained scene graph, and each change becomes the few operations it needs. A declarative layer can be added on top later, as SwiftUI was over UIKit. |
+| Constraint solvers (Auto Layout, `ConstraintLayout`) | Powerful, but costly and hard to predict; rows, columns, grids, and stacks cover nearly every screen. |
+| Controllers and lifecycles (`Activity`, `Fragment`, `UIViewController`) | The app is the controller. Apps inside apps already exist as `Embedded`. |
+| Layout files and resource systems (XML, storyboards) | Layouts are code; resources such as images are served over HTTP. |
+| Data binding and observable state (`LiveData`, `@State`) | The app changes widgets itself when it handles a message; explicit and cheap. |
+| Callbacks for events (`setOnClickListener`, `onClick = {}`) | In Rust, a closure that changes the app's state fights the borrow checker. Widgets send messages instead (see [Messages](#messages)), as in Elm. |
+| Themes, for now | Styles are values passed in. Themes can come once there are enough widgets to share one. |
+
+## Concept
+
+### The widget tree
+
+An app's widgets form a tree, held by a `Widgets<M>`, where `M` is the
+app's message type. As `Ui` holds layers by `LayerId`, `Widgets` holds
+widgets by ID, and gives out typed handles, `WidgetRef<Label>` or
+`WidgetRef<Button<M>>`, so the app can reach a widget it made and get back
+its own type.
+
+Every widget owns exactly one **root layer**, and may make more layers
+under it for its own drawing. The root layers of a widget's children are
+children of its root layer. So the widget tree is a part of the scene
+graph, and:
+
+- A child's frame is relative to its parent, like a layer's.
+- The layer the viewer hit belongs to exactly one widget: the nearest one
+  whose root layer contains it.
+- Any widget, a row included, can be faded, moved, or turned in 3D as a
+  group.
+
+A layout widget therefore costs one layer with no content. The
+alternative, layout widgets without layers as in Compose, saves those
+layers but makes every position need translating and leaves no group to
+animate; `GridLayout` stays available as a plain function for code that
+places layers itself.
+
+### Style: what every widget has
+
+Every widget has a **style**: the properties of its root layer except
+those that others own. The frame belongs to layout, children to the tree,
+and text to `Label`. The style holds everything else: background color,
+gradient, or image; corner radius; shadow; opacity; transform; blend mode;
+whether the back face shows; the perspective and light for children; and
+a subtree effect.
+
+The app sets a style, or animates to it with a `Transition` or through
+`Keyframes`, exactly as layers animate now, and the viewer runs the
+animation:
+
+```rust
+cx.animate(card, Style::new().transform(turned), MOVE);
+```
+
+This is how cards turn in 3D and glass icons shine without the app naming
+a layer.
+
+### Sizing
+
+Each widget asks for a width and a height, each one of:
+
+- `Fit`: as large as its content (the default).
+- `Fill`: as large as its parent allows.
+- `Fixed(px)`: that many logical pixels.
+
+Containers add what only they understand, such as a child's share of
+leftover space in a row (`weight`) or its alignment.
+
+## The basic widgets
+
+The first set covers what the demos and typical screens need. The
+right-hand columns name the closest counterparts.
+
+| Widget | Does | Android | UIKit | Compose |
+|---|---|---|---|---|
+| `Stack` | Shows its children on top of each other, aligned within its padding | `FrameLayout` | `UIView` | `Box` |
+| `Row`, `Column` | Lines children up across or down, with a gap, weights, and alignment | `LinearLayout` | `UIStackView` | `Row`, `Column` |
+| `Grid` | Places children in cells of equal rows and columns, spanning cells | `GridLayout` | | `LazyVerticalGrid`, without laziness |
+| `Spacer` | Takes up space in a row or column | `Space` | | `Spacer` |
+| `Label` | Shows one line of text | `TextView` | `UILabel` | `Text` |
+| `Image` | Shows an image downloaded over HTTP | `ImageView` | `UIImageView` | `Image` |
+| `Button` | Shows content and sends a message when tapped | `Button` | `UIButton` | `Button` |
+| `AppView` | Runs another app inside it, the widget form of `Embedded` | | | |
+| `Particles` | The particle effect that exists today, as a widget | | | |
+| `Layers` | A widget whose layers the app makes itself: the escape hatch | `SurfaceView` | | `AndroidView` |
+
+A plain box needs no widget of its own: any widget has a style, so a
+`Stack` with a background and rounded corners is a panel.
+
+Planned, each after what it needs:
+
+| Widget | Needs |
+|---|---|
+| `ScrollView`, then lazy lists | Clipping and viewer-side momentum (TODO) |
+| `TextField` | Keyboard and text input (TODO) |
+| `Toggle`, `Slider` | Dragging, for the slider |
+
+Custom widgets implement the `Widget` trait; a custom layout, such as the
+cards' cover flow if it were not done with transforms, is a widget that
+measures and places its children its own way.
+
+### The demos in widgets
+
+- **Calculator.** A `Column` with a padded, rounded background holds a
+  `Stack` for the screen, with a right-aligned `Label`, and a `Grid` of
+  round `Button`s. Each button sends `Msg::Key(key)`. The app handles a
+  key, then sets the label's text and the operator buttons' styles. No
+  layer is named, and no button sees another button's events.
+- **3D cards.** A `Stack` with perspective and a light for its children
+  holds a `Card` widget per card: a `Stack` of two faces whose backs are
+  hidden. The cover flow is each card's transform, which layout ignores,
+  animated with `cx.animate`. Tapping a card sends `Msg::Tap(index)`.
+- **Launcher.** A `Stack` holds an `Image` for the photo, `Particles`, and
+  a `Column` with the bar and a `Grid` of `Icon` widgets, each a glass
+  `Stack` whose style has the lens effect. An `AppView` grows out of the
+  tapped icon with a transform animation.
+
+## Layout
+
+Layout follows Compose and Flutter:
+
+1. A parent gives each child **constraints**: a minimum and a maximum
+   width and height. A maximum may be unbounded, as along a scroll view.
+2. The child **measures** itself within them, measuring its own children
+   as it needs, and returns its size.
+3. The parent **places** each child, which sets the child's frame.
+
+A widget is measured at most once per pass, so a pass costs time in
+proportion to the number of widgets, however deep the tree.
+
+Changing a widget's text, sizing, or children marks it, and its
+ancestors, as needing layout. The pass runs once at the end of each event
+the app handles, so many changes cost one pass. A frame that did not
+change sends nothing. The root is constrained to exactly the viewport, so
+a viewport change lays out everything again.
+
+Frames change at once by default. The app can ask for one pass to animate
+its changes instead, `cx.animate_layout(transition)`, so widgets slide to
+their new places on the viewer; as with `UIView.animate` around a layout
+change.
+
+### Text has no measured size yet
+
+The viewer lays out text with its own fonts
+([`text.rs`](../crates/viewwire-app/src/text.rs)), and the app, which has
+no fonts (principle 1), cannot know how wide a string will be. A `Label`
+with `Fit` width needs that width. In the first version:
+
+- A label's height is known: one line of its font size.
+- A label's `Fit` width is an estimate from the font size and the number
+  of characters, which the viewer's alignment hides when the estimate is
+  close. Labels whose width matters, such as the calculator's display,
+  take `Fill` or `Fixed` width instead.
+
+This is the first of the [open questions](#open-questions) below.
+
+## Input
+
+### Pointer capture
+
+The viewer reports the deepest layer under a pointer. `Widgets` finds the
+widget that owns it and offers a **press** to that widget, then to each
+ancestor in turn, until one **captures** the pointer. From then on, that
+widget alone receives the pointer's movements and its release or
+cancellation, wherever they happen, until the pointer is up. Positions
+arrive in the widget's own coordinates.
+
+This replaces what apps do by hand today: the calculator passes every
+event to every button so that a release reaches the button that was
+pressed, and the launcher keeps its own map from pointers to targets.
+
+Positions are translated through frames only, not through transforms, as
+`Embedded` does now: a widget that is turned in 3D receives positions as
+if it were not.
+
+### Interception
+
+A widget that drags, such as a future scroll view, needs a pointer its
+child already captured: a press on a button inside a list may become a
+scroll. An ancestor can declare that it **intercepts**: it then sees the
+movements of pointers its descendants captured, first. When it takes a
+pointer over, the descendant receives a cancellation, so the button
+unpresses without sending a message. This is Android's
+`onInterceptTouchEvent` and UIKit's gesture recognizers cancelling
+touches, reduced to one rule.
+
+### Hover
+
+For pointers that are not down, `Widgets` keeps track of the widget under
+each one, and tells widgets when the pointer **enters** and **leaves**
+them, as CSS `:hover` and Compose's enter and exit events do. The
+launcher's icons light up and wobble this way.
+
+### Press behavior
+
+`Press` is the state machine of a tap: pressed by one pointer, released
+inside to complete, released outside or cancelled to abandon. `Button`
+uses it; so does any widget that can be tapped, such as a launcher icon
+or a card. Long presses, drags, and swipes come later as more such
+behaviors, built on capture and interception.
+
+### Messages
+
+A widget reports what the user did by sending one of the app's messages:
+`Button::new(...).on_tap(Msg::Key(key))`. The app handles each message in
+one place, with its whole state at hand:
+
+```rust
+fn update(&mut self, cx: &mut Cx<Msg>, msg: Msg) {
+    match msg {
+        Msg::Key(key) => {
+            self.engine.press(key);
+            cx.get(self.display).set_text(self.engine.display());
+        }
+    }
+}
+```
+
+Messages are plain values, so they need no closures, no shared ownership,
+and nothing specific to Rust (principle 8).
+
+### Keyboard and focus
+
+Keyboard input is not in the protocol yet. When it is, the tree gains one
+**focused** widget, which receives keys, and an order in which Tab moves
+the focus.
+
+## The app's side
+
+An app made of widgets implements `WidgetApp` instead of `App`:
+
+```rust
+pub trait WidgetApp {
+    type Message;
+    /// Builds the widgets and returns the root.
+    fn start(&mut self, cx: &mut Cx<Self::Message>) -> WidgetId;
+    /// Handles a message sent by a widget.
+    fn update(&mut self, cx: &mut Cx<Self::Message>, msg: Self::Message);
+    fn tick_interval(&self) -> Option<Duration> { None }
+    fn tick(&mut self, _cx: &mut Cx<Self::Message>) {}
+}
+```
+
+The framework turns it into an `App`. That adapter owns the `Widgets`,
+passes pointer events through capture and hover, calls `update` for each
+message, and runs layout before the transaction is sent. The app never
+handles raw pointer events, viewport changes, or layout passes, and cannot
+forget one. `Cx` gives access to the widgets and, for the escape hatch,
+to `Ui`.
+
+`App`, `Ui`, and `Props` remain: they are the layer API that widgets are
+written with. A `WidgetApp` and an `App` run in the same session and can
+embed each other, since both end up as an `App` sharing one `Ui`.
+
+## Widget trait
+
+A sketch; the names may change during implementation:
+
+```rust
+pub trait Widget<M>: Any {
+    /// Returns the widget's size within `constraints`, measuring its
+    /// children through `cx`.
+    fn measure(&mut self, cx: &mut LayoutCx<M>, constraints: Constraints) -> Size;
+    /// Places the children within `size`.
+    fn place(&mut self, cx: &mut LayoutCx<M>, size: Size);
+    /// Handles a pointer event offered to the widget, or one it captured.
+    fn pointer(&mut self, _cx: &mut EventCx<M>, _event: &WidgetPointer) -> Response {
+        Response::Ignored
+    }
+    /// Called when a pointer enters or leaves the widget.
+    fn hover(&mut self, _cx: &mut EventCx<M>, _inside: bool) {}
+    fn tick_interval(&self) -> Option<Duration> { None }
+    fn tick(&mut self, _cx: &mut EventCx<M>) {}
+}
+```
+
+`Response` is `Ignored`, `Handled`, or `Capture`. The contexts let a
+widget make and change its own layers, measure and place its children,
+send messages, and ask for layout. The tree creates each widget's root
+layer and keeps the root layer's children in step with the widget's
+children, so a widget cannot get its place in the scene graph wrong.
+
+## Steps
+
+Each step is a series of small commits with tests against a real viewer
+`Scene`, as now:
+
+1. `Widgets`, `WidgetRef`, `Style`, layout with `Stack` and `Label`.
+2. Capture, hover, `Press`, messages, and `Button`.
+3. `Row`, `Column`, `Grid`, `Spacer`, and `Image`.
+4. `WidgetApp` and its adapter; port the calculator.
+5. `Layers`; port the cards.
+6. `AppView` and `Particles`; port the launcher.
+7. A design decision recording this design; docs and changelog.
+
+## Open questions
+
+1. **Text measurement.** How should the app learn how large text is?
+   Options: (a) the app chooses fonts that it also serves to the viewer
+   over HTTP, and measures with a font shaper written in Rust; but the
+   protocol does not let apps send fonts, so that untrusted font data
+   never reaches the viewer's text engine; (b) the app asks the viewer,
+   which has the fonts, through a general query mechanism, either for the
+   size of each string or for a font's metrics once
+   ([open question 5](open-questions.md#5-how-does-the-app-ask-the-viewer-what-it-has));
+   (c) no sizes from text: labels fill the space they are given. This
+   design starts with (c) plus estimates, and leans toward (b).
+2. **Positions under transforms.** Should pointer positions be translated
+   through 3D transforms, so a turned card gets positions on its own
+   surface? The viewer hit-tests through transforms already; it could
+   report the position within the hit layer.
+3. **Accessibility.** Unlike layers, widgets know what they are: a button
+   is a button. That meaning could travel to the viewer, for screen
+   readers, as a few fields on layers. Widgets are the place to collect
+   it; the protocol part is a separate decision.
+4. **Themes.** When there are enough widgets, should they share a theme,
+   with colors and fonts in one place?
