@@ -59,6 +59,10 @@ pub struct Props {
     /// [`SubtreeEffect::None`] removes it. Animates only between effects of
     /// the same kind.
     pub subtree_effect: Option<SubtreeEffect>,
+    /// The path, on the server the session came from, of an image that the
+    /// viewer downloads and draws over the background color, covering the
+    /// frame; an empty path removes it. Cannot be animated.
+    pub background_image: Option<String>,
 }
 
 impl Props {
@@ -131,6 +135,14 @@ impl Props {
         self
     }
 
+    /// Sets the background image to the one at `path`, such as
+    /// `/images/background.jpg`, on the server the session came from. The
+    /// server must serve it over HTTP; an empty path removes it.
+    pub fn background_image(mut self, path: impl Into<String>) -> Self {
+        self.background_image = Some(path.into());
+        self
+    }
+
     pub fn subtree_effect(mut self, effect: SubtreeEffect) -> Self {
         self.subtree_effect = Some(effect);
         self
@@ -152,7 +164,7 @@ impl Props {
             background_gradient: self.background_gradient.as_ref().map(Gradient::to_message),
             blend_mode: self.blend_mode.map(|mode| mode as i32),
             subtree_effect: self.subtree_effect.map(SubtreeEffect::to_message),
-            background_image: None,
+            background_image: self.background_image.map(|url| v1::Image { url }),
         }
     }
 }
@@ -437,6 +449,10 @@ impl Ui {
                 "backface visibility cannot be animated"
             );
             assert!(props.blend_mode.is_none(), "blend mode cannot be animated");
+            assert!(
+                props.background_image.is_none(),
+                "background image cannot be animated"
+            );
         }
         let from = from.into_message();
         let from = (from != v1::LayerProperties::default()).then_some(from);
@@ -877,6 +893,37 @@ mod tests {
                 command,
                 viewwire_viewer::DrawCommand::BeginOffscreen { .. }
             ))
+        );
+    }
+
+    #[test]
+    fn viewer_draws_background_images() {
+        let mut ui = Ui::new();
+        let mut scene = Scene::new();
+        let root = ui.create_layer(
+            Props::new()
+                .frame(rect(0.0, 0.0, 400.0, 300.0))
+                .background_image("/images/background.jpg"),
+        );
+        ui.set_root(root);
+        apply(&mut ui, &mut scene);
+        let mut commands = Vec::new();
+        scene.draw(0.0, &mut commands);
+        assert!(commands.iter().any(|command| matches!(
+            command,
+            viewwire_viewer::DrawCommand::Image { url, .. } if &**url == "/images/background.jpg"
+        )));
+    }
+
+    #[test]
+    #[should_panic(expected = "background image cannot be animated")]
+    fn rejects_animated_background_images() {
+        let mut ui = Ui::new();
+        let layer = ui.create_layer(Props::new());
+        ui.animate(
+            layer,
+            Props::new().background_image("/a.png"),
+            Transition::new(100, crate::easing::LINEAR),
         );
     }
 
