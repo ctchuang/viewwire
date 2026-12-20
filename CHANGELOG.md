@@ -9,6 +9,11 @@ a one-line summary.
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-21
+
+Glass lenses through subtree effects, timelines, pointer movement, and
+background images downloaded over HTTP.
+
 ### Added
 
 - The debug overlay shows the bytes downloaded from and uploaded to the
@@ -238,7 +243,8 @@ First version: the protocol, a viewer core, and a WebGL web viewer.
   WebSocket, reconnecting when the connection drops.
 - `viewwire-demo-server`: serves the viewer and runs an animation demo.
 
-[Unreleased]: https://github.com/ctchuang/viewwire/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/ctchuang/viewwire/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/ctchuang/viewwire/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/ctchuang/viewwire/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/ctchuang/viewwire/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/ctchuang/viewwire/compare/v0.1.2...v0.1.3
