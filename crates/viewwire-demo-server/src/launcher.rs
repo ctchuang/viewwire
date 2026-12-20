@@ -17,9 +17,10 @@
 //! minute a band of light sweeps across it, from one icon to the next. The
 //! viewer runs all of it; the launcher sends nothing while it plays.
 //!
-//! An icon that the mouse enters swells by a tenth and wobbles back like
-//! jelly, a timeline of keyframes that the viewer plays. Only a mouse over
-//! an icon lights its glass: the light
+//! An icon that the pointer enters swells by a tenth and wobbles back like
+//! jelly, a timeline of keyframes that the viewer plays. Only a pointer over
+//! an icon lights its glass, a hovering mouse or a dragging finger, since
+//! the protocol reports both as movement: the light
 //! comes in from the pointer's side of the icon's center, at an angle that
 //! grows with the pointer's distance from it, and the dome's highlight moves
 //! to where a dome would reflect it. The viewer reports the pointer's
