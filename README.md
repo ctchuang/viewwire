@@ -1,9 +1,9 @@
 # ViewWire
 
-A experimental remote UI framework. The app runs headless on a server
+An experimental remote UI framework. The app runs headless on a server
 and sends its UI to the user's device as a tree of layers. The device
-draws the layers and sends input back. No video streaming /
-compression cross the network.
+draws the layers and sends input back. No video is streamed or
+compressed across the network.
 
 Think of it as X11 blended with modern elements, such as GPU
 acceleration, 120fps animation, HDR, anti-aliasing, etc.
@@ -28,7 +28,7 @@ flowchart LR
   stays crisp, and a change costs a few bytes instead of a video frame.
 - **Smooth on any network.** The app sends animation data once; the
   device plays it on its own clock.
-- **Secure.** Code, data, and credentials stay on the server.  The
+- **Secure.** Code, data, and credentials stay on the server. The
   device only renders the output on screen.
 
 More in [docs/philosophy.md](docs/philosophy.md).
