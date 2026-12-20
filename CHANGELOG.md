@@ -9,6 +9,12 @@ a one-line summary.
 
 ## [Unreleased]
 
+### Added
+
+- The web page is titled "ViewWire demo" and has a favicon: three stacked
+  layers. An `apple-touch-icon` PNG for iOS home screens is generated from it
+  by `scripts/make-touch-icon.py`.
+
 ## [0.1.3] - 2026-12-20
 
 A launcher that opens apps with a zoom transition, and rounded corners.

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Three stacked layers, back to front. -->
+  <rect width="64" height="64" rx="14" fill="#161a21"/>
+  <rect x="8" y="8" width="30" height="30" rx="7" fill="#3d5a80"/>
+  <rect x="17" y="17" width="30" height="30" rx="7" fill="#8fb3dd"/>
+  <rect x="26" y="26" width="30" height="30" rx="7" fill="#ff9f0a"/>
+</svg>
