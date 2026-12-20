@@ -509,10 +509,19 @@ impl Ui {
 
     /// Replaces the children of `parent`, back to front. A child that has
     /// another parent moves here.
+    ///
+    /// # Panics
+    ///
+    /// If a child is listed twice or is `parent` or one of its ancestors.
     pub fn set_children(&mut self, parent: LayerId, children: &[LayerId]) {
         self.node(parent);
-        for child in children {
+        for (index, child) in children.iter().enumerate() {
             self.node(*child);
+            assert!(
+                !children[..index].contains(child),
+                "set_children lists layer {} twice",
+                child.0
+            );
         }
         assert!(
             !children.iter().any(|&child| self.is_within(parent, child)),
@@ -674,6 +683,15 @@ mod tests {
         let mut ui = Ui::new();
         let root = ui.create_layer(Props::new());
         assert!(!ui.is_within(LayerId(999), root));
+    }
+
+    #[test]
+    #[should_panic(expected = "twice")]
+    fn rejects_a_child_listed_twice() {
+        let mut ui = Ui::new();
+        let parent = ui.create_layer(Props::new());
+        let child = ui.create_layer(Props::new());
+        ui.set_children(parent, &[child, child]);
     }
 
     #[test]
