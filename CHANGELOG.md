@@ -14,6 +14,9 @@ a one-line summary.
 - In debug builds, the app framework panics where an app sets a value the
   viewer would reject, naming it, instead of sending a transaction the
   viewer drops whole.
+- When the GPU is reset, the web viewer says in its status line that the
+  page must be reloaded; it used to stop drawing without a word.
+- `build-web.sh` checks the wasm-bindgen CLI's version before building.
 
 ### Changed
 
@@ -28,6 +31,12 @@ a one-line summary.
   from being hit; the docs now say so.
 - The demo server ends a session whose viewer stops reading for 30
   seconds, and prepares the launcher's photo with a third less memory.
+- The web viewer downloads a background image that failed again, after 5
+  seconds and then twice as long each time, up to 5 minutes. The demo
+  server tries a failed photo download again only after 30 seconds, and
+  answers at once in between.
+- `Session` calls `viewport_changed` only when the size changes, as
+  `Embedded` does.
 
 ### Fixed
 
@@ -42,6 +51,10 @@ a one-line summary.
   with a background image, animations with no target, and a child listed
   twice. `GridLayout` could compute negative sizes.
 - On the calculator, ± before the first digit lost its sign.
+- With another mouse button held, the web viewer did not report presses
+  of the primary button.
+- On the launcher, tapping an icon again while its app was still closing
+  did nothing.
 
 ## [0.1.6] - 2026-12-21
 
