@@ -302,3 +302,72 @@ fn rejects_numbers_beyond_the_largest_magnitude() {
         )
         .unwrap();
 }
+
+#[test]
+fn rejects_layer_id_zero() {
+    let mut scene = small_tree();
+    assert_eq!(
+        scene.apply(&tx(vec![set_layer(0, rect(0.0, 0.0, 1.0, 1.0), None)]), 0.0),
+        Err(Error::ZeroLayerId)
+    );
+    assert_eq!(scene.layer_count(), 3);
+}
+
+#[test]
+fn a_rejected_transaction_restores_the_root() {
+    let mut scene = small_tree();
+    // Selecting another root, then failing.
+    let selected = scene.apply(
+        &tx(vec![
+            set_layer(4, rect(0.0, 0.0, 1.0, 1.0), None),
+            set_root(4),
+            remove(99),
+        ]),
+        0.0,
+    );
+    assert_eq!(selected, Err(Error::UnknownLayer(99)));
+    assert_eq!(scene.root, Some(1));
+    // Removing the root, then failing.
+    let removed = scene.apply(&tx(vec![remove(1), remove(99)]), 0.0);
+    assert_eq!(removed, Err(Error::UnknownLayer(99)));
+    assert_eq!(scene.root, Some(1));
+    assert_eq!(scene.layer_count(), 3);
+    assert_eq!(draw(&scene, 0.0).len(), 3);
+}
+
+#[test]
+fn removing_a_child_leaves_its_parent_and_siblings() {
+    let mut scene = small_tree();
+    scene.apply(&tx(vec![remove(2)]), 0.0).unwrap();
+    assert_eq!(scene.layers[&1].children, [3]);
+    assert_eq!(scene.layer_count(), 2);
+    assert_eq!(scene.root, Some(1));
+    assert_eq!(draw(&scene, 0.0).len(), 2);
+}
+
+#[test]
+fn a_rejected_animation_leaves_nothing_animating() {
+    let mut scene = small_tree();
+    // The frame is valid and comes first; the light, which is none, makes
+    // the animation invalid.
+    let to = v1::LayerProperties {
+        frame: Some(rect(0.0, 0.0, 50.0, 50.0)),
+        child_light: Some(v1::Light::default()),
+        ..Default::default()
+    };
+    let animate = v1::Operation {
+        kind: Some(Kind::Animate(v1::Animate {
+            layer_id: 2,
+            to: Some(to),
+            duration_ms: 100,
+            ..Default::default()
+        })),
+    };
+    assert_eq!(
+        scene.apply(&tx(vec![animate]), 0.0),
+        Err(Error::AnimatedMissingLight(2))
+    );
+    let layer = &scene.layers[&2];
+    assert_eq!(layer.frame.width, 5.0);
+    assert!(layer.frame_animation.is_none());
+}
