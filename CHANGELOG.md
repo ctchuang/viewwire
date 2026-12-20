@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-20
+
 ### Added
 
 - 3D transforms in the protocol: a layer's `transform` translates, rotates,
@@ -21,7 +23,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/). Before
   clips text in the fragment shader, and mipmaps text textures.
 - `Transform` and the new properties in `viewwire-app`.
 - Cards example app at `/?app=cards`: a cover flow of cards that flip over.
-- README with the design in brief and an architecture diagram.
+- Shadows and light in the protocol: a layer's `shadow` draws a blurred
+  copy of its frame beneath it, in its own plane; `child_light` lights a
+  layer's descendants with a directional light, shading each layer flat by
+  its angle to the light. Both can be animated.
+- Web viewer draws shadows analytically in the fragment shader, without a
+  blur pass.
+- Specular highlights: a light's `specular` and `shininess` add a white
+  Blinn-Phong highlight, computed per pixel by the web viewer from the
+  perspective eye, so it slides across a layer as it turns.
+- A shadow is drawn only outside its layer's frame, so it does not show
+  through a translucent background.
+- `Shadow` and `Light` in `viewwire-app`. The cards example is lit, casts
+  shadows, flashes a highlight as a card turns toward the light, and has
+  glass cards that the cards behind show through.
 
 ## [0.1.1] - 2026-12-20
 
@@ -70,6 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/). Before
   WebSocket, reconnecting when the connection drops.
 - `viewwire-demo-server`: serves the viewer and runs an animation demo.
 
-[Unreleased]: https://github.com/ctchuang/viewwire/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/ctchuang/viewwire/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/ctchuang/viewwire/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/ctchuang/viewwire/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/ctchuang/viewwire/releases/tag/v0.1.0

@@ -4,7 +4,7 @@ use viewwire_protocol::v1::{
     self, LayerList, LayerProperties, Operation, RemoveLayer, SetLayer, SetRoot, operation::Kind,
 };
 
-use crate::{Color, CubicBezier, Rect, Text, Transform};
+use crate::{Color, CubicBezier, Light, Rect, Shadow, Text, Transform};
 
 /// Identifies a layer. Assigned by [`Ui::create_layer`]; never 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -39,6 +39,10 @@ pub struct Props {
     /// Whether the layer's own content shows when its back faces the viewer.
     /// Cannot be animated.
     pub backface_visible: Option<bool>,
+    pub shadow: Option<Shadow>,
+    /// Light for the descendants; [`Light::NONE`] removes it. Animates only
+    /// between two lights.
+    pub child_light: Option<Light>,
 }
 
 impl Props {
@@ -86,6 +90,16 @@ impl Props {
         self
     }
 
+    pub fn shadow(mut self, shadow: Shadow) -> Self {
+        self.shadow = Some(shadow);
+        self
+    }
+
+    pub fn child_light(mut self, light: Light) -> Self {
+        self.child_light = Some(light);
+        self
+    }
+
     fn into_message(self) -> LayerProperties {
         LayerProperties {
             frame: self.frame,
@@ -96,6 +110,8 @@ impl Props {
             transform: self.transform.map(Transform::to_message),
             child_perspective: self.child_perspective,
             backface_visible: self.backface_visible,
+            shadow: self.shadow.map(Shadow::to_message),
+            child_light: self.child_light.map(Light::to_message),
         }
     }
 }
@@ -434,6 +450,38 @@ mod tests {
         assert_eq!(scene.hit_test(200.0, 150.0, 0.0), Some(card.get()));
         // Facing away at the end, it hides its back and lets presses through.
         assert_eq!(scene.hit_test(200.0, 150.0, 100.0), Some(stage.get()));
+    }
+
+    #[test]
+    fn viewer_accepts_shadows_and_lights() {
+        let mut ui = Ui::new();
+        let mut scene = Scene::new();
+        let stage = ui.create_layer(
+            Props::new()
+                .frame(rect(0.0, 0.0, 400.0, 300.0))
+                .child_light(Light::new(-1.0, -1.0, 2.0).specular(0.5, 40.0)),
+        );
+        let card = ui.create_layer(
+            Props::new()
+                .frame(rect(100.0, 100.0, 100.0, 100.0))
+                .background_color(hex(0xffffff))
+                .shadow(Shadow::new(hex(0x000000), 0.0, 10.0, 20.0)),
+        );
+        ui.set_children(stage, &[card]);
+        ui.set_root(stage);
+        let soon = Transition::new(100, crate::easing::LINEAR);
+        ui.animate(
+            stage,
+            Props::new().child_light(Light::new(1.0, 0.0, 1.0)),
+            soon,
+        );
+        ui.animate(
+            card,
+            Props::new().shadow(Shadow::new(hex(0x000000), 0.0, 30.0, 60.0)),
+            soon,
+        );
+        ui.set(stage, Props::new().child_light(Light::NONE));
+        apply(&mut ui, &mut scene);
     }
 
     #[test]

@@ -21,6 +21,8 @@ pub enum Error {
     /// An animation of the layer includes a property that cannot be
     /// animated.
     NotAnimatable(u32, &'static str),
+    /// An animation of a layer's light starts or ends without a light.
+    AnimatedMissingLight(u32),
     /// A font family name is too long or contains a disallowed character.
     InvalidFontFamily,
 }
@@ -39,6 +41,12 @@ impl fmt::Display for Error {
                 write!(
                     f,
                     "animation of layer {id} includes {what}, which cannot be animated"
+                )
+            }
+            Error::AnimatedMissingLight(id) => {
+                write!(
+                    f,
+                    "animation of the light of layer {id} starts or ends without one"
                 )
             }
             Error::InvalidFontFamily => write!(f, "font family name is not valid"),

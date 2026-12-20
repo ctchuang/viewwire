@@ -125,12 +125,17 @@ impl Mat4 {
 
     /// Maps the point (`x`, `y`, 0) to homogeneous coordinates.
     pub fn project(&self, x: f32, y: f32) -> [f32; 4] {
+        self.apply(x, y, 0.0)
+    }
+
+    /// Maps the point (`x`, `y`, `z`) to homogeneous coordinates.
+    pub fn apply(&self, x: f32, y: f32, z: f32) -> [f32; 4] {
         let m = &self.0;
         [
-            m[0] * x + m[4] * y + m[12],
-            m[1] * x + m[5] * y + m[13],
-            m[2] * x + m[6] * y + m[14],
-            m[3] * x + m[7] * y + m[15],
+            m[0] * x + m[4] * y + m[8] * z + m[12],
+            m[1] * x + m[5] * y + m[9] * z + m[13],
+            m[2] * x + m[6] * y + m[10] * z + m[14],
+            m[3] * x + m[7] * y + m[11] * z + m[15],
         ]
     }
 
@@ -201,6 +206,17 @@ impl Mat4 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apply_maps_depth() {
+        let m = Mat4::translation(1.0, 2.0, 3.0).mul(&Mat4::rotation_y(90.0));
+        let [x, y, z, w] = m.apply(0.0, 0.0, 10.0);
+        // Rotating about y by 90 degrees turns +z into +x.
+        assert!((x - 11.0).abs() < 1e-4, "{x}");
+        assert!((y - 2.0).abs() < 1e-4, "{y}");
+        assert!((z - 3.0).abs() < 1e-4, "{z}");
+        assert_eq!(w, 1.0);
+    }
 
     fn screen(m: &Mat4, x: f32, y: f32) -> (f32, f32) {
         let [px, py, _, w] = m.project(x, y);

@@ -5,7 +5,7 @@ use viewwire_protocol::v1::{self, operation::Kind};
 
 use crate::animation::{Animation, displayed};
 use crate::matrix::Mat4;
-use crate::value::{Perspective, Properties, Transform};
+use crate::value::{Light, Perspective, Properties, Shadow, Transform};
 use crate::{Color, CubicBezier, Error, Rect, Text};
 
 /// The default text color: opaque black.
@@ -26,12 +26,17 @@ struct Layer {
     transform: Transform,
     child_perspective: Perspective,
     backface_visible: bool,
+    shadow: Shadow,
+    /// `None` passes on the ancestors' light.
+    child_light: Option<Light>,
     frame_animation: Option<Animation<Rect>>,
     opacity_animation: Option<Animation<f32>>,
     background_color_animation: Option<Animation<Color>>,
     text_color_animation: Option<Animation<Color>>,
     transform_animation: Option<Animation<Transform>>,
     child_perspective_animation: Option<Animation<Perspective>>,
+    shadow_animation: Option<Animation<Shadow>>,
+    child_light_animation: Option<Animation<Light>>,
     parent: Option<u32>,
     children: Vec<u32>,
 }
@@ -47,12 +52,16 @@ impl Default for Layer {
             transform: Transform::default(),
             child_perspective: Perspective::default(),
             backface_visible: true,
+            shadow: Shadow::default(),
+            child_light: None,
             frame_animation: None,
             opacity_animation: None,
             background_color_animation: None,
             text_color_animation: None,
             transform_animation: None,
             child_perspective_animation: None,
+            shadow_animation: None,
+            child_light_animation: None,
             parent: None,
             children: Vec::new(),
         }
@@ -93,6 +102,14 @@ impl Layer {
         if let Some(visible) = properties.backface_visible {
             self.backface_visible = visible;
         }
+        if let Some(shadow) = properties.shadow {
+            self.shadow = shadow;
+            self.shadow_animation = None;
+        }
+        if let Some(light) = properties.child_light {
+            self.child_light = light;
+            self.child_light_animation = None;
+        }
     }
 
     fn is_animating(&self, now: f64) -> bool {
@@ -106,6 +123,16 @@ impl Layer {
             || self
                 .child_perspective_animation
                 .is_some_and(|a| a.is_running(now))
+            || self.shadow_animation.is_some_and(|a| a.is_running(now))
+            || self
+                .child_light_animation
+                .is_some_and(|a| a.is_running(now))
+    }
+
+    /// The light this layer gives its descendants, as displayed at `now`.
+    fn displayed_light(&self, now: f64) -> Option<Light> {
+        let light = self.child_light?;
+        Some(displayed(light, &self.child_light_animation, now))
     }
 }
 
@@ -120,17 +147,86 @@ pub struct Quad {
     pub height: f32,
 }
 
+/// Where the eye is, in the scene's 3D space.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Eye {
+    /// At a point, set by an ancestor's perspective.
+    Point([f32; 3]),
+    /// Infinitely far away in the +z direction: no perspective.
+    Infinite,
+}
+
+/// A light's highlight on a layer, which the renderer computes at every
+/// point: [`Highlight::at`] is the reference for the formula.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Highlight {
+    /// From the layer's coordinates to the scene's 3D space.
+    pub to_space: Mat4,
+    /// Unit normal of the side of the layer that faces the viewer.
+    pub normal: [f32; 3],
+    /// Unit vector toward the light. Its dot product with `normal` is
+    /// positive: a layer the light does not reach gets no highlight.
+    pub light: [f32; 3],
+    pub eye: Eye,
+    /// Greater than 0.
+    pub strength: f32,
+    pub shininess: f32,
+}
+
+impl Highlight {
+    /// The vector from the point (`x`, `y`) of the layer toward the eye, not
+    /// normalized. It is affine in the point, so it can be interpolated
+    /// across the layer before normalizing.
+    pub fn toward_eye(&self, x: f32, y: f32) -> [f32; 3] {
+        match self.eye {
+            Eye::Point(eye) => {
+                let [px, py, pz, _] = self.to_space.project(x, y);
+                [eye[0] - px, eye[1] - py, eye[2] - pz]
+            }
+            Eye::Infinite => [0.0, 0.0, 1.0],
+        }
+    }
+
+    /// The highlight at the point (`x`, `y`) of the layer, to be added to the
+    /// red, green, and blue components.
+    pub fn at(&self, x: f32, y: f32) -> f32 {
+        let Some(toward_eye) = normalize(self.toward_eye(x, y)) else {
+            return 0.0;
+        };
+        let Some(half) = normalize(add(self.light, toward_eye)) else {
+            return 0.0;
+        };
+        self.strength * dot(self.normal, half).max(0.0).powf(self.shininess)
+    }
+}
+
 /// Something to draw. Colors are straight-alpha, with the accumulated opacity
-/// of the layer and its ancestors already multiplied into `alpha`.
+/// of the layer and its ancestors already multiplied into `alpha` and flat
+/// lighting already applied. A highlight is added by the renderer.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DrawCommand {
+    /// Fill `rect`, in the quad's coordinates, with a color whose coverage
+    /// falls off as a Gaussian with standard deviation `sigma` at the edges,
+    /// except inside the quad itself: the shadow is only seen outside the
+    /// layer's frame.
+    Shadow {
+        quad: Quad,
+        rect: Rect,
+        sigma: f32,
+        color: Color,
+    },
     /// Fill the quad with a color.
-    Fill { quad: Quad, color: Color },
+    Fill {
+        quad: Quad,
+        color: Color,
+        highlight: Option<Highlight>,
+    },
     /// Draw a line of text laid out in the quad and clipped to it.
     Text {
         quad: Quad,
         text: Rc<Text>,
         color: Color,
+        highlight: Option<Highlight>,
     },
 }
 
@@ -144,6 +240,111 @@ struct Placed<'a> {
     /// Whether the layer's own background and text are shown, which they are
     /// not if the layer faces away and hides its back.
     shows_content: bool,
+    /// What the layer's background and text colors are multiplied by.
+    light_factor: f32,
+    highlight: Option<Highlight>,
+}
+
+/// A light in the common 3D space of the scene: before perspective, with z
+/// toward the viewer.
+#[derive(Clone, Copy)]
+struct SceneLight {
+    /// Unit vector toward the light.
+    direction: [f32; 3],
+    diffuse: f32,
+    ambient: f32,
+    specular: f32,
+    shininess: f32,
+}
+
+impl SceneLight {
+    /// The light `light` held by a layer whose coordinates map to the scene
+    /// by `to_space`, or `None` if its direction collapses.
+    fn new(light: &Light, to_space: &Mat4) -> Option<SceneLight> {
+        let [x, y, z] = light.direction;
+        let direction = normalize([
+            to_space.get(0, 0) * x + to_space.get(0, 1) * y + to_space.get(0, 2) * z,
+            to_space.get(1, 0) * x + to_space.get(1, 1) * y + to_space.get(1, 2) * z,
+            to_space.get(2, 0) * x + to_space.get(2, 1) * y + to_space.get(2, 2) * z,
+        ])?;
+        Some(SceneLight {
+            direction,
+            diffuse: light.diffuse,
+            ambient: light.ambient,
+            specular: light.specular,
+            shininess: light.shininess,
+        })
+    }
+
+    /// The shading factor and highlight of a layer whose coordinates map to
+    /// the scene by `to_space`, seen from the front if `front` is true.
+    fn shade(&self, to_space: &Mat4, front: bool, eye: Eye) -> (f32, Option<Highlight>) {
+        let x_axis = [to_space.get(0, 0), to_space.get(1, 0), to_space.get(2, 0)];
+        let y_axis = [to_space.get(0, 1), to_space.get(1, 1), to_space.get(2, 1)];
+        let Some(mut normal) = normalize(cross(x_axis, y_axis)) else {
+            return (self.ambient, None);
+        };
+        if !front {
+            normal = normal.map(|c| -c);
+        }
+        let facing = dot(normal, self.direction);
+        let highlight = (self.specular > 0.0 && facing > 0.0).then_some(Highlight {
+            to_space: *to_space,
+            normal,
+            light: self.direction,
+            eye,
+            strength: self.specular,
+            shininess: self.shininess,
+        });
+        (self.ambient + self.diffuse * facing.max(0.0), highlight)
+    }
+}
+
+fn add(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn normalize(v: [f32; 3]) -> Option<[f32; 3]> {
+    let length = dot(v, v).sqrt();
+    (length > 1e-6).then(|| v.map(|c| c / length))
+}
+
+/// Multiplies the red, green, and blue components by `factor`, clamped to 1.
+fn lit(color: Color, factor: f32) -> Color {
+    if factor == 1.0 {
+        return color;
+    }
+    Color {
+        red: (color.red * factor).min(1.0),
+        green: (color.green * factor).min(1.0),
+        blue: (color.blue * factor).min(1.0),
+        alpha: color.alpha,
+    }
+}
+
+/// What a layer passes on to its children while walking the tree.
+#[derive(Clone, Copy)]
+struct Inherited {
+    /// From the parent's coordinates to the screen, perspective included.
+    to_screen: Mat4,
+    /// From the parent's coordinates to the scene's 3D space, without
+    /// perspective, for lighting.
+    to_space: Mat4,
+    opacity: f32,
+    light: Option<SceneLight>,
+    eye: Eye,
 }
 
 /// The layer tree as the viewer currently knows it.
@@ -189,16 +390,24 @@ impl Scene {
         let Some(root) = self.root else {
             return;
         };
-        // Each entry carries the matrix from the parent's coordinates to the
-        // screen, perspective included. An explicit stack keeps a deep tree
-        // from overflowing the call stack.
-        let mut stack = vec![(root, Mat4::IDENTITY, 1.0_f32)];
-        while let Some((id, parent_to_screen, inherited_opacity)) = stack.pop() {
+        // An explicit stack keeps a deep tree from overflowing the call
+        // stack.
+        let mut stack = vec![(
+            root,
+            Inherited {
+                to_screen: Mat4::IDENTITY,
+                to_space: Mat4::IDENTITY,
+                opacity: 1.0,
+                light: None,
+                eye: Eye::Infinite,
+            },
+        )];
+        while let Some((id, inherited)) = stack.pop() {
             let layer = &self.layers[&id];
             animating(layer);
 
             let opacity =
-                inherited_opacity * displayed(layer.opacity, &layer.opacity_animation, now);
+                inherited.opacity * displayed(layer.opacity, &layer.opacity_animation, now);
             if opacity <= 0.0 {
                 // Nothing in this subtree can be visible.
                 continue;
@@ -206,29 +415,53 @@ impl Scene {
 
             let frame = displayed(layer.frame, &layer.frame_animation, now);
             let transform = displayed(layer.transform, &layer.transform_animation, now);
-            let to_screen = parent_to_screen
-                .mul(&Mat4::translation(frame.x, frame.y, 0.0))
-                .mul(&Mat4::from_transform(&transform, frame.width, frame.height));
-            let shows_content =
-                layer.backface_visible || to_screen.shows_front(frame.width, frame.height);
+            let local = Mat4::translation(frame.x, frame.y, 0.0).mul(&Mat4::from_transform(
+                &transform,
+                frame.width,
+                frame.height,
+            ));
+            let to_screen = inherited.to_screen.mul(&local);
+            let to_space = inherited.to_space.mul(&local);
+            let front = to_screen.shows_front(frame.width, frame.height);
+            let shows_content = layer.backface_visible || front;
+            let (light_factor, highlight) = inherited.light.map_or((1.0, None), |light| {
+                light.shade(&to_space, front, inherited.eye)
+            });
 
             let perspective = displayed(
                 layer.child_perspective,
                 &layer.child_perspective_animation,
                 now,
             );
-            let children_to_screen = if perspective.0 > 0.0 {
+            let (children_to_screen, children_eye) = if perspective.0 > 0.0 {
                 // The eye is in front of the center of this layer's frame.
                 let (cx, cy) = (frame.width / 2.0, frame.height / 2.0);
-                to_screen
-                    .mul(&Mat4::translation(cx, cy, 0.0))
-                    .mul(&Mat4::perspective(perspective.0))
-                    .mul(&Mat4::translation(-cx, -cy, 0.0))
+                let [ex, ey, ez, _] = to_space.apply(cx, cy, perspective.0);
+                (
+                    to_screen
+                        .mul(&Mat4::translation(cx, cy, 0.0))
+                        .mul(&Mat4::perspective(perspective.0))
+                        .mul(&Mat4::translation(-cx, -cy, 0.0)),
+                    Eye::Point([ex, ey, ez]),
+                )
             } else {
-                to_screen
+                (to_screen, inherited.eye)
+            };
+            let children_light = match layer.displayed_light(now) {
+                Some(light) => SceneLight::new(&light, &to_space),
+                None => inherited.light,
             };
             for &child in layer.children.iter().rev() {
-                stack.push((child, children_to_screen, opacity));
+                stack.push((
+                    child,
+                    Inherited {
+                        to_screen: children_to_screen,
+                        to_space,
+                        opacity,
+                        light: children_light,
+                        eye: children_eye,
+                    },
+                ));
             }
 
             visit(Placed {
@@ -241,6 +474,8 @@ impl Scene {
                 },
                 opacity,
                 shows_content,
+                light_factor,
+                highlight,
             });
         }
     }
@@ -259,10 +494,28 @@ impl Scene {
                     quad,
                     opacity,
                     shows_content,
+                    light_factor,
+                    highlight,
                     ..
                 } = placed;
                 if !shows_content || quad.width <= 0.0 || quad.height <= 0.0 {
                     return;
+                }
+                let shadow = displayed(layer.shadow, &layer.shadow_animation, now);
+                if shadow.color.alpha * opacity > 0.0 {
+                    let mut color = shadow.color;
+                    color.alpha *= opacity;
+                    out.push(DrawCommand::Shadow {
+                        quad,
+                        rect: Rect {
+                            x: shadow.offset[0],
+                            y: shadow.offset[1],
+                            width: quad.width,
+                            height: quad.height,
+                        },
+                        sigma: shadow.radius / 2.0,
+                        color,
+                    });
                 }
                 let mut color = displayed(
                     layer.background_color,
@@ -271,16 +524,24 @@ impl Scene {
                 );
                 color.alpha *= opacity;
                 if color.alpha > 0.0 {
-                    out.push(DrawCommand::Fill { quad, color });
+                    out.push(DrawCommand::Fill {
+                        quad,
+                        color: lit(color, light_factor),
+                        highlight,
+                    });
                 }
                 if let Some(text) = &layer.text {
-                    let mut color = displayed(layer.text_color, &layer.text_color_animation, now);
+                    let mut color = lit(
+                        displayed(layer.text_color, &layer.text_color_animation, now),
+                        light_factor,
+                    );
                     color.alpha *= opacity;
                     if color.alpha > 0.0 {
                         out.push(DrawCommand::Text {
                             quad,
                             text: text.clone(),
                             color,
+                            highlight,
                         });
                     }
                 }
@@ -545,6 +806,25 @@ impl Txn<'_> {
         animate_property!(text_color, text_color_animation);
         animate_property!(transform, transform_animation);
         animate_property!(child_perspective, child_perspective_animation);
+        animate_property!(shadow, shadow_animation);
+        if let Some(target) = to.child_light {
+            // Lights animate only between two lights.
+            let start_value = match from.child_light {
+                Some(explicit) => explicit,
+                None => layer.displayed_light(now),
+            };
+            let (Some(start_value), Some(target)) = (start_value, target) else {
+                return Err(Error::AnimatedMissingLight(op.layer_id));
+            };
+            layer.child_light = Some(target);
+            layer.child_light_animation = (!instant).then_some(Animation {
+                from: start_value,
+                to: target,
+                start,
+                duration,
+                easing,
+            });
+        }
         Ok(())
     }
 }
@@ -637,8 +917,8 @@ mod tests {
         scene.draw(now, &mut out);
         out.into_iter()
             .filter_map(|command| match command {
-                DrawCommand::Fill { quad, color } => Some((screen_rect(&quad), color)),
-                DrawCommand::Text { .. } => None,
+                DrawCommand::Fill { quad, color, .. } => Some((screen_rect(&quad), color)),
+                DrawCommand::Text { .. } | DrawCommand::Shadow { .. } => None,
             })
             .collect()
     }
@@ -906,10 +1186,10 @@ mod tests {
         scene.draw(now, &mut out);
         out.into_iter()
             .filter_map(|command| match command {
-                DrawCommand::Text { quad, text, color } => {
-                    Some((screen_rect(&quad), text.content.clone(), color))
-                }
-                DrawCommand::Fill { .. } => None,
+                DrawCommand::Text {
+                    quad, text, color, ..
+                } => Some((screen_rect(&quad), text.content.clone(), color)),
+                DrawCommand::Fill { .. } | DrawCommand::Shadow { .. } => None,
             })
             .collect()
     }
@@ -1164,5 +1444,266 @@ mod tests {
             scene.apply(&tx(vec![op]), 0.0),
             Err(Error::NotAnimatable(1, "backface_visible"))
         );
+    }
+
+    fn light(x: f32, y: f32, z: f32) -> v1::Light {
+        v1::Light {
+            direction_x: x,
+            direction_y: y,
+            direction_z: z,
+            ..Default::default()
+        }
+    }
+
+    /// The red component of each fill drawn at `now`; layers are red.
+    fn reds(scene: &Scene, now: f64) -> Vec<f32> {
+        let mut out = Vec::new();
+        scene.draw(now, &mut out);
+        out.iter()
+            .filter_map(|command| match command {
+                DrawCommand::Fill { color, .. } => Some(color.red),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn shadow_is_drawn_beneath_the_background() {
+        let mut scene = small_tree();
+        let shadow = v1::LayerProperties {
+            shadow: Some(v1::Shadow {
+                color: Some(red()),
+                offset_x: 3.0,
+                offset_y: 4.0,
+                radius: 10.0,
+            }),
+            ..Default::default()
+        };
+        scene.apply(&tx(vec![set_props(2, shadow)]), 0.0).unwrap();
+        let mut out = Vec::new();
+        scene.draw(0.0, &mut out);
+        assert!(matches!(out[1], DrawCommand::Shadow { .. }));
+        assert!(matches!(out[2], DrawCommand::Fill { .. }));
+        let DrawCommand::Shadow { rect, sigma, .. } = out[1].clone() else {
+            unreachable!();
+        };
+        assert_eq!((rect.x, rect.y, rect.width, sigma), (3.0, 4.0, 5.0, 5.0));
+    }
+
+    #[test]
+    fn light_shades_layers_by_their_angle() {
+        let mut scene = small_tree();
+        // Straight at the layers: their colors stay the same.
+        let lit = v1::LayerProperties {
+            child_light: Some(light(0.0, 0.0, 1.0)),
+            ..Default::default()
+        };
+        scene.apply(&tx(vec![set_props(1, lit)]), 0.0).unwrap();
+        // The root holds the light but is not lit by it.
+        assert_eq!(reds(&scene, 0.0), vec![1.0, 1.0, 1.0]);
+
+        // Turned 60 degrees away from the light, a layer gets half the
+        // diffuse light: 0.5 + 0.5 * cos 60.
+        let turned = v1::LayerProperties {
+            transform: Some(rotate_y(60.0)),
+            ..Default::default()
+        };
+        scene.apply(&tx(vec![set_props(3, turned)]), 0.0).unwrap();
+        let red = reds(&scene, 0.0)[2];
+        assert!((red - 0.75).abs() < 1e-4, "{red}");
+
+        // Seen from behind, the visible side is lit the same way.
+        let flipped = v1::LayerProperties {
+            transform: Some(rotate_y(180.0)),
+            ..Default::default()
+        };
+        scene.apply(&tx(vec![set_props(3, flipped)]), 0.0).unwrap();
+        assert!((reds(&scene, 0.0)[2] - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn light_reaches_descendants_until_replaced() {
+        let mut scene = small_tree();
+        scene
+            .apply(
+                &tx(vec![
+                    set_layer(4, rect(0.0, 0.0, 2.0, 2.0), None),
+                    set_layer(2, rect(1.0, 1.0, 5.0, 5.0), Some(vec![4])),
+                    // From the side: layers facing the viewer get only the
+                    // ambient half.
+                    set_props(
+                        1,
+                        v1::LayerProperties {
+                            child_light: Some(light(1.0, 0.0, 0.0)),
+                            ..Default::default()
+                        },
+                    ),
+                ]),
+                0.0,
+            )
+            .unwrap();
+        // Fills: 1, 2, 4 (grandchild), 3.
+        assert_eq!(reds(&scene, 0.0), vec![1.0, 0.5, 0.5, 0.5]);
+
+        let own_light = v1::LayerProperties {
+            child_light: Some(light(0.0, 0.0, 1.0)),
+            ..Default::default()
+        };
+        scene
+            .apply(&tx(vec![set_props(2, own_light)]), 0.0)
+            .unwrap();
+        assert_eq!(reds(&scene, 0.0), vec![1.0, 0.5, 1.0, 0.5]);
+    }
+
+    #[test]
+    fn light_turns_with_the_layer_that_holds_it() {
+        // The root is turned 30 degrees and its light shines straight at it
+        // in its own coordinates. Its children lie in its plane, so they face
+        // the light exactly and keep their colors. A light fixed to the
+        // screen instead would give them 0.5 + 0.5 * cos 30.
+        let mut scene = small_tree();
+        let props = v1::LayerProperties {
+            child_light: Some(light(0.0, 0.0, 1.0)),
+            transform: Some(rotate_y(30.0)),
+            ..Default::default()
+        };
+        scene.apply(&tx(vec![set_props(1, props)]), 0.0).unwrap();
+        let reds = reds(&scene, 0.0);
+        assert!((reds[1] - 1.0).abs() < 1e-4, "{reds:?}");
+        assert!((reds[2] - 1.0).abs() < 1e-4, "{reds:?}");
+    }
+
+    #[test]
+    fn light_animates_only_between_lights() {
+        let mut scene = small_tree();
+        let animate = |to: v1::Light| v1::Operation {
+            kind: Some(Kind::Animate(v1::Animate {
+                layer_id: 1,
+                to: Some(v1::LayerProperties {
+                    child_light: Some(to),
+                    ..Default::default()
+                }),
+                duration_ms: 100,
+                ..Default::default()
+            })),
+        };
+        assert_eq!(
+            scene.apply(&tx(vec![animate(light(0.0, 0.0, 1.0))]), 0.0),
+            Err(Error::AnimatedMissingLight(1))
+        );
+        let set = set_props(
+            1,
+            v1::LayerProperties {
+                child_light: Some(light(1.0, 0.0, 0.0)),
+                ..Default::default()
+            },
+        );
+        scene
+            .apply(&tx(vec![set, animate(light(0.0, 0.0, 1.0))]), 0.0)
+            .unwrap();
+        let mut out = Vec::new();
+        assert!(scene.draw(50.0, &mut out));
+        let red = reds(&scene, 50.0)[1];
+        assert!(red > 0.5 && red < 1.0, "{red}");
+    }
+
+    /// The highlight of each fill drawn at `now`.
+    fn highlights(scene: &Scene, now: f64) -> Vec<Option<Highlight>> {
+        let mut out = Vec::new();
+        scene.draw(now, &mut out);
+        out.iter()
+            .filter_map(|command| match command {
+                DrawCommand::Fill { highlight, .. } => Some(*highlight),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn glossy(x: f32, y: f32, z: f32) -> v1::Light {
+        v1::Light {
+            specular: Some(0.8),
+            shininess: Some(20.0),
+            ..light(x, y, z)
+        }
+    }
+
+    #[test]
+    fn highlight_needs_specular() {
+        let mut scene = small_tree();
+        let props = v1::LayerProperties {
+            child_light: Some(light(0.0, 0.0, 1.0)),
+            ..Default::default()
+        };
+        scene.apply(&tx(vec![set_props(1, props)]), 0.0).unwrap();
+        assert_eq!(highlights(&scene, 0.0), vec![None, None, None]);
+    }
+
+    #[test]
+    fn highlight_without_perspective_is_even() {
+        let mut scene = small_tree();
+        let props = v1::LayerProperties {
+            child_light: Some(glossy(0.0, 0.0, 1.0)),
+            ..Default::default()
+        };
+        scene.apply(&tx(vec![set_props(1, props)]), 0.0).unwrap();
+        let highlight = highlights(&scene, 0.0)[1].expect("lit");
+        assert_eq!(highlight.eye, Eye::Infinite);
+        // The light, the normal, and the direction to the eye all coincide.
+        assert!((highlight.at(0.0, 0.0) - 0.8).abs() < 1e-5);
+        assert!((highlight.at(5.0, 5.0) - 0.8).abs() < 1e-5);
+    }
+
+    #[test]
+    fn highlight_peaks_under_the_eye() {
+        let mut scene = small_tree();
+        let props = v1::LayerProperties {
+            child_perspective: Some(100.0),
+            child_light: Some(glossy(0.0, 0.0, 1.0)),
+            ..Default::default()
+        };
+        scene
+            .apply(
+                &tx(vec![
+                    set_props(1, props),
+                    set_layer(2, rect(0.0, 0.0, 100.0, 100.0), None),
+                ]),
+                0.0,
+            )
+            .unwrap();
+        let highlight = highlights(&scene, 0.0)[1].expect("lit");
+        // The eye is 100 in front of the center of the root, which is at
+        // (10, 10) on the screen.
+        assert_eq!(highlight.eye, Eye::Point([60.0, 60.0, 100.0]));
+        let center = highlight.at(50.0, 50.0);
+        let corner = highlight.at(0.0, 0.0);
+        assert!((center - 0.8).abs() < 1e-5, "{center}");
+        assert!(corner < 0.5 * center, "{corner} {center}");
+    }
+
+    #[test]
+    fn highlight_needs_the_layer_to_face_the_light() {
+        let mut scene = small_tree();
+        let props = v1::LayerProperties {
+            child_light: Some(glossy(0.0, 0.0, 1.0)),
+            ..Default::default()
+        };
+        let turned = v1::LayerProperties {
+            transform: Some(rotate_y(120.0)),
+            backface_visible: Some(true),
+            ..Default::default()
+        };
+        let away = v1::LayerProperties {
+            child_light: Some(glossy(1.0, 0.0, 0.0)),
+            ..Default::default()
+        };
+        // Seen from behind, the back faces the light that shines from the
+        // front: it is lit.
+        scene
+            .apply(&tx(vec![set_props(1, props), set_props(2, turned)]), 0.0)
+            .unwrap();
+        assert!(highlights(&scene, 0.0)[1].is_some());
+        // A light along the layer's plane does not reach its face.
+        scene.apply(&tx(vec![set_props(1, away)]), 0.0).unwrap();
+        assert_eq!(highlights(&scene, 0.0)[2], None);
     }
 }

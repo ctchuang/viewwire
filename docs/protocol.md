@@ -8,7 +8,7 @@ file disagree, the `.proto` file is right and this document needs fixing.
 
 The protocol is at an early stage. It currently covers what a viewer needs to
 draw a tree of colored rectangles with single lines of text, place them in
-3D with perspective, and animate them.
+3D with perspective, light and shadow them, and animate them.
 
 ## Messages and transport
 
@@ -38,7 +38,7 @@ There are four operations:
 A layer is a rectangle in a tree. It is identified by a 32-bit ID chosen by
 the app; ID 0 is not a valid layer.
 
-A layer has eight visual properties, grouped in `LayerProperties`:
+A layer has ten visual properties, grouped in `LayerProperties`:
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
@@ -50,6 +50,8 @@ A layer has eight visual properties, grouped in `LayerProperties`:
 | `transform` | `Transform` | Identity | 3D transform of the layer and its subtree |
 | `child_perspective` | float, 0 or more | 0 (none) | Perspective given to the children |
 | `backface_visible` | bool | true | Whether the layer's own content shows from behind |
+| `shadow` | `Shadow` | None | A blurred copy of the frame drawn beneath the layer |
+| `child_light` | `Light` | None | A directional light for the layer's descendants |
 
 Every property is optional in the message. `SetLayer` uses this to send only
 what changed: a property that is absent takes its default when the layer is
@@ -160,6 +162,69 @@ to back, one turned half a turn, make a card with two faces.
   arranged together. It is interpolated on the reciprocal of the distance,
   so animating it to or from 0 (no perspective) is smooth.
 
+### Shadows and light
+
+`shadow` draws a blurred copy of the layer's frame beneath its background,
+with a color, an offset, and a blur radius (the Gaussian's standard deviation
+is half the radius). The shadow lies in the layer's own plane, so it turns
+with the layer, and it is hidden with the layer's content when the layer
+hides its back. It is drawn only outside the frame, as CSS's `box-shadow`
+is, so a translucent background does not show its own shadow through it. It
+is drawn even when the background is transparent.
+
+`child_light` lights the layer's descendants with a directional light, until
+a descendant sets a light of its own. A `Light` has a direction toward the
+light, in the coordinates of the layer that holds it, and two strengths:
+
+```
+factor = ambient + diffuse * max(0, dot(normal, direction))
+```
+
+`normal` is the unit normal of the side of a layer that faces the viewer.
+Each lit layer is shaded flat: the red, green, and blue components of its
+background and text colors are multiplied by the factor and clamped to 1.
+With the default strengths of 0.5 each, a layer that faces the light keeps
+its colors, and one turned edge-on to it is drawn at half brightness. A light
+whose direction is all zeros means none.
+
+A light can also add a white highlight, `specular` strong (default 0, none),
+computed at every point of a layer rather than flat (Blinn-Phong):
+
+```
+highlight = specular * max(0, dot(normal, half)) ^ shininess
+half      = normalize(direction + toward_eye)
+```
+
+`toward_eye` is the unit vector from the point toward the eye: the eye of the
+nearest ancestor with `child_perspective`, at its distance in front of the
+center of that ancestor's frame, or, without one, infinitely far away in the
++z direction of the screen. `shininess` (1 to 1000, default 32) makes the
+highlight smaller and sharper. A layer the light does not reach
+(`dot(normal, direction) <= 0`) gets none. The highlight is added to the red,
+green, and blue components after the factor, before clamping.
+
+#### Design notes
+
+- **Both are computed, not rendered in passes.** A Gaussian-blurred rectangle
+  has a closed form, so a viewer can draw a shadow in one pass without
+  blurring an offscreen image, and flat shading is one factor per layer.
+- **Shadows are drop shadows, not cast shadows.** The app sets each shadow's
+  offset; it does not follow the light. Shadows cast by one layer onto
+  another would need the viewer to render depth from the light's point of
+  view, which conflicts with drawing in tree order.
+- **The light lives in a layer's coordinates.** Turning the layer that holds
+  the light turns the light with it, so a lit group can be moved as a whole.
+  Lights are inherited down the tree like perspective.
+- **The highlight uses the perspective eye.** With an eye at a finite
+  distance, the direction toward it differs across a layer, so a highlight
+  forms a spot and slides over a layer as it turns, which is what makes a
+  surface look glossy. The direction toward the eye is affine in the layer's
+  coordinates, so a GPU can interpolate it exactly and compute the highlight
+  per pixel. The highlight is white: lights have no color yet.
+- **Lights animate only between lights.** "None" has no direction to
+  interpolate from, so an animation that starts or ends without a light is
+  invalid; the app sets a light first and then animates it.
+
 ## The layer tree
 
 The structure of the tree is defined only by each layer's list of children.
@@ -213,8 +278,9 @@ The rules:
 
 Interpolation is linear and per component: x, y, width, and height for a
 frame; red, green, blue, and alpha for a color; each component of a
-transform. `text` and `backface_visible` cannot be animated; `text_color` and
-`child_perspective` can.
+transform, shadow, or light. `text` and `backface_visible` cannot be animated;
+`text_color`, `child_perspective`, `shadow`, and `child_light` can, though a
+light only between two lights.
 
 ### Design notes
 
@@ -252,6 +318,9 @@ The following are invalid:
   properties, or an `Animate` whose `to` or `from` contains text or
   `backface_visible`
 - A negative `child_perspective`
+- A shadow radius outside 0 to 1000, a light strength (diffuse, ambient, or
+  specular) outside 0 to 10, or a light shininess outside 1 to 1000
+- An `Animate` of `child_light` whose start or target is no light
 - Text content longer than 4096 bytes
 - A font family name longer than 64 bytes or containing anything other than
   ASCII letters, digits, spaces, and hyphens
@@ -308,7 +377,8 @@ and `layer_id` can name a layer that was just removed or never existed.
 
 The following are deliberately left out of this first version:
 
-- Corner radius, borders, shadows, lighting, and clipping
+- Corner radius, borders, clipping, cast shadows, point lights, and colored
+  lights
 - Images, custom drawing (see [open-questions.md](open-questions.md)), and
   multi-line or rich text
 - Text measurement reported to the app, and font files sent by the app

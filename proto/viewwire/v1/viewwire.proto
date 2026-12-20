@@ -118,6 +118,87 @@ message LayerProperties {
   // invalid.
   // Default: true.
   optional bool backface_visible = 8;
+
+  // A blurred copy of the frame's rectangle drawn beneath the layer's
+  // background, in the layer's own plane, so it turns with the layer. It is
+  // drawn even if the background is transparent, and hidden with the rest of
+  // the layer's content by backface_visible. It does not affect hit testing.
+  // Can be animated, per component.
+  // Default: none (a fully transparent color).
+  Shadow shadow = 9;
+
+  // Lights the descendants of this layer, replacing any light set on an
+  // ancestor for this subtree. See Light. Can be animated, per component,
+  // but only between two lights: an Animate whose start or target value of
+  // child_light is "none" is invalid.
+  // Default: none, so that the layer passes on its ancestors' light.
+  Light child_light = 10;
+}
+
+// A drop shadow. It is drawn only outside the layer's frame, so it does not
+// show through a translucent background.
+message Shadow {
+  Color color = 1;
+
+  // Offset of the shadow from the frame, in the layer's coordinates.
+  float offset_x = 2;
+  float offset_y = 3;
+
+  // Blur radius in logical pixels: the edges are blurred by a Gaussian with
+  // a standard deviation of half the radius. 0 gives sharp edges. Must be
+  // from 0 to 1000.
+  float radius = 4;
+}
+
+// A directional light. Each lit layer is shaded flat, by the angle between
+// its plane and the light:
+//
+//   factor = ambient + diffuse * max(0, dot(normal, direction))
+//
+// where `normal` is the unit normal of the side of the layer that faces the
+// viewer and `direction` is the unit vector toward the light. Perspective
+// does not affect the normal. The red, green, and blue components of the
+// layer's background and text colors are multiplied by the factor and
+// clamped to 1; alpha and shadows are not affected. With the default
+// ambient and diffuse, a layer facing a light that shines straight at it,
+// such as direction (0, 0, 1), keeps its colors.
+//
+// A light can also add a white highlight (Blinn-Phong), computed at every
+// point of the layer rather than flat:
+//
+//   highlight = specular * max(0, dot(normal, half)) ^ shininess
+//   half = normalize(direction + toward_eye)
+//
+// where `toward_eye` is the unit vector from the point toward the eye. The
+// eye is the one of the nearest ancestor with `child_perspective`, at its
+// distance in front of the center of that ancestor's frame; without one,
+// the eye is infinitely far away and `toward_eye` is (0, 0, 1) in the
+// coordinates of the root's parent. So with perspective the highlight moves
+// across a layer as it turns. The highlight is 0 where dot(normal,
+// direction) <= 0. It is added to the red, green, and blue components after
+// they are multiplied by the factor, before clamping to 1.
+message Light {
+  // The direction toward the light, in the coordinates of the layer that
+  // holds the light, with z toward the viewer. It need not be a unit vector.
+  // All zeros means "none": no light is set.
+  float direction_x = 1;
+  float direction_y = 2;
+  float direction_z = 3;
+
+  // Strength of the light that depends on the angle. From 0 to 10.
+  // Default: 0.5.
+  optional float diffuse = 4;
+
+  // Light that reaches every side equally. From 0 to 10.
+  // Default: 0.5.
+  optional float ambient = 5;
+
+  // Strength of the highlight. From 0 to 10. Default: 0, no highlight.
+  optional float specular = 6;
+
+  // How tight the highlight is: higher values give a smaller, sharper spot.
+  // From 1 to 1000. Default: 32.
+  optional float shininess = 7;
 }
 
 // A 3D transform made of components, so that it can be animated without the
@@ -286,7 +367,8 @@ message SetRoot {
 //
 // Interpolation is linear and per component: x, y, width, and height for a
 // frame; red, green, blue, and alpha for a color; each component of a
-// transform. Text and backface_visible cannot be animated.
+// transform, shadow, or light. Text and backface_visible cannot be
+// animated.
 //
 // Time is measured on the viewer's clock, starting when the transaction is
 // applied.

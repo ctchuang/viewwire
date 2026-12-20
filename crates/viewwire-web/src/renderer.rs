@@ -7,13 +7,18 @@
 //! canvas as a white coverage mask, uploaded as a mipmapped texture, and
 //! drawn as a quad tinted with the text color, so that animating the color
 //! never rasterizes again. Text is clipped to its layer in the fragment
-//! shader, which works under any transform. Textures are cached by content,
-//! font, and pixel density, and freed when a frame no longer uses them.
+//! shader, which works under any transform. Shadows are computed in the
+//! fragment shader too: a Gaussian-blurred rectangle has a closed form, so no
+//! blur pass or offscreen buffer is needed. A light's highlight is computed
+//! per fragment from the direction toward the eye, which is affine in the
+//! layer's coordinates and so is interpolated exactly. Textures are cached by
+//! content, font, and pixel density, and freed when a frame no longer uses
+//! them.
 
 use std::collections::HashMap;
 
 use viewwire_viewer::{
-    Color, DrawCommand, Font, HorizontalAlignment, Quad, Text, VerticalAlignment,
+    Color, DrawCommand, Font, Highlight, HorizontalAlignment, Quad, Rect, Text, VerticalAlignment,
 };
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
@@ -25,14 +30,38 @@ const VERTEX_SHADER: &str = r#"#version 300 es
 // Homogeneous x, y, and w, in logical pixels before the divide by w.
 in vec3 a_position;
 in vec2 a_uv;
-// Position in the layer's frame: (0, 0) top left, (1, 1) bottom right.
+// Position in the layer's coordinates, in logical pixels.
 in vec2 a_local;
+// Size of the layer's frame, which text is clipped to and a shadow is
+// hidden under.
+in vec2 a_box;
+// The rectangle that a shadow blurs: x, y, width, height.
+in vec4 a_rect;
+// Standard deviation of a shadow's blur.
+in float a_sigma;
+// 0: fill, 1: text, 2: shadow.
+in float a_kind;
 in vec4 a_color;
+// The highlight: the vector toward the eye (not normalized), the unit normal,
+// the unit vector toward the light, the strength (0 for none), and the
+// shininess.
+in vec3 a_toward_eye;
+in vec3 a_normal;
+in vec3 a_light;
+in vec2 a_specular;
 // Size of the drawing area in logical pixels.
 uniform vec2 u_viewport;
 out vec2 v_uv;
 out vec2 v_local;
+flat out vec2 v_box;
+flat out vec4 v_rect;
+flat out float v_sigma;
+flat out int v_kind;
 out vec4 v_color;
+out vec3 v_toward_eye;
+flat out vec3 v_normal;
+flat out vec3 v_light;
+flat out vec2 v_specular;
 
 void main() {
     float w = a_position.z;
@@ -43,35 +72,109 @@ void main() {
     gl_Position = vec4(clip.x, -clip.y, 0.0, w);
     v_uv = a_uv;
     v_local = a_local;
+    v_box = a_box;
+    v_rect = a_rect;
+    v_sigma = a_sigma;
+    v_kind = int(a_kind + 0.5);
     v_color = a_color;
+    v_toward_eye = a_toward_eye;
+    v_normal = a_normal;
+    v_light = a_light;
+    v_specular = a_specular;
 }
 "#;
 
 const FRAGMENT_SHADER: &str = r#"#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 v_uv;
 in vec2 v_local;
+flat in vec2 v_box;
+flat in vec4 v_rect;
+flat in float v_sigma;
+flat in int v_kind;
 in vec4 v_color;
-// Whether to multiply by the coverage in u_texture, clipped to the frame.
-uniform bool u_textured;
+in vec3 v_toward_eye;
+flat in vec3 v_normal;
+flat in vec3 v_light;
+flat in vec2 v_specular;
 uniform sampler2D u_texture;
 out vec4 o_color;
 
+// The error function, to within about 5e-4 (Abramowitz and Stegun 7.1.27).
+vec2 erf(vec2 x) {
+    vec2 s = sign(x);
+    vec2 a = abs(x);
+    vec2 t = 1.0 + (0.278393 + (0.230389 + 0.078108 * a * a) * a) * a;
+    t *= t;
+    return s - s / (t * t);
+}
+
+// Coverage at v_local of v_rect blurred by a Gaussian. A Gaussian blur of a
+// rectangle factors into one integral per axis, each a difference of erf.
+float blurred_rect() {
+    vec2 p = v_local - v_rect.xy;
+    if (v_sigma < 0.01) {
+        return all(greaterThanEqual(p, vec2(0.0))) && all(lessThan(p, v_rect.zw)) ? 1.0 : 0.0;
+    }
+    float k = 0.70710678 / v_sigma;
+    vec2 integral = 0.5 * (erf(p * k) - erf((p - v_rect.zw) * k));
+    return integral.x * integral.y;
+}
+
+// How much of the fragment's pixel lies inside the frame, so that the edge
+// where a shadow is cut off is antialiased like the edge of the background.
+float frame_coverage() {
+    vec2 pixel = max(fwidth(v_local), vec2(1e-4));
+    vec2 inside = clamp(min(v_local, v_box - v_local) / pixel + 0.5, 0.0, 1.0);
+    return inside.x * inside.y;
+}
+
 void main() {
     float coverage = 1.0;
-    if (u_textured) {
-        if (any(lessThan(v_local, vec2(0.0))) || any(greaterThan(v_local, vec2(1.0)))) {
+    if (v_kind == 1) {
+        if (any(lessThan(v_local, vec2(0.0))) || any(greaterThan(v_local, v_box))) {
             discard;
         }
         coverage = texture(u_texture, v_uv).a;
+    } else if (v_kind == 2) {
+        // A shadow is only drawn outside the frame, so it does not show
+        // through a translucent background.
+        coverage = blurred_rect() * (1.0 - frame_coverage());
     }
-    o_color = v_color * coverage;
+    vec4 color = v_color;
+    if (v_specular.x > 0.0) {
+        // Blinn-Phong, as Highlight::at in the viewer core.
+        vec3 half_vector = normalize(v_light + normalize(v_toward_eye));
+        float highlight =
+            v_specular.x * pow(max(dot(v_normal, half_vector), 0.0), v_specular.y);
+        color.rgb = min(color.rgb + highlight * color.a, vec3(color.a));
+    }
+    o_color = color * coverage;
 }
 "#;
 
-/// Floats per vertex: homogeneous x, y, w; texture u, v; local x, y in the
-/// frame; then premultiplied red, green, blue, alpha.
-const VERTEX_FLOATS: usize = 11;
+/// Floats per vertex: homogeneous x, y, w; texture u, v; local x, y; frame
+/// width, height; shadow rectangle x, y, width, height; sigma; kind; premultiplied red, green, blue, alpha; then
+/// the highlight: toward the eye x, y, z; normal x, y, z; light x, y, z;
+/// strength; shininess.
+const VERTEX_FLOATS: usize = 30;
+/// How far a shadow's blur reaches past its rectangle, in standard
+/// deviations; the rest of the Gaussian is invisible.
+const SHADOW_REACH: f32 = 3.0;
+
+/// What the fragment shader does with a quad, beyond its color.
+#[derive(Clone, Copy)]
+enum Kind {
+    Fill,
+    /// Text clipped to the frame.
+    Text,
+    /// A blurred rectangle, hidden under the frame.
+    Shadow {
+        rect: Rect,
+        sigma: f32,
+    },
+}
+
 const VERTICES_PER_QUAD: usize = 6;
 /// Upper bound on the size of a text texture in device pixels; text beyond
 /// it is cut off.
@@ -105,7 +208,6 @@ pub struct Renderer {
     _vertex_array: WebGlVertexArrayObject,
     buffer: WebGlBuffer,
     viewport_uniform: WebGlUniformLocation,
-    textured_uniform: WebGlUniformLocation,
     vertices: Vec<f32>,
     batches: Vec<Batch>,
     /// Size of the drawing area in logical (CSS) pixels.
@@ -140,7 +242,15 @@ impl Renderer {
             ("a_position", 3, 0),
             ("a_uv", 2, 3),
             ("a_local", 2, 5),
-            ("a_color", 4, 7),
+            ("a_box", 2, 7),
+            ("a_rect", 4, 9),
+            ("a_sigma", 1, 13),
+            ("a_kind", 1, 14),
+            ("a_color", 4, 15),
+            ("a_toward_eye", 3, 19),
+            ("a_normal", 3, 22),
+            ("a_light", 3, 25),
+            ("a_specular", 2, 28),
         ] {
             let location = attribute(&gl, &program, name)?;
             gl.enable_vertex_attrib_array(location);
@@ -155,7 +265,6 @@ impl Renderer {
         }
 
         let viewport_uniform = uniform(&gl, &program, "u_viewport")?;
-        let textured_uniform = uniform(&gl, &program, "u_textured")?;
         // The sampler reads texture unit 0, its default.
 
         // Colors are premultiplied, matching the canvas's default
@@ -182,7 +291,6 @@ impl Renderer {
             _vertex_array: vertex_array,
             buffer,
             viewport_uniform,
-            textured_uniform,
             vertices: Vec::new(),
             batches: Vec::new(),
             logical_size: (0.0, 0.0),
@@ -241,24 +349,79 @@ impl Renderer {
         self.batches.clear();
         for command in commands {
             match command {
-                DrawCommand::Fill { quad, color } => {
-                    let first = self.vertices.len() / VERTEX_FLOATS;
+                DrawCommand::Fill {
+                    quad,
+                    color,
+                    highlight,
+                } => {
                     let whole = [0.0, 0.0, quad.width, quad.height];
-                    push_quad(&mut self.vertices, quad, whole, [0.0; 4], *color);
-                    match self.batches.last_mut() {
-                        Some(Batch::Fills { count, .. }) => *count += VERTICES_PER_QUAD,
-                        _ => self.batches.push(Batch::Fills {
-                            first,
-                            count: VERTICES_PER_QUAD,
-                        }),
-                    }
+                    self.push_untextured(quad, whole, Kind::Fill, *color, highlight.as_ref());
                 }
-                DrawCommand::Text { quad, text, color } => self.build_text(quad, text, *color),
+                DrawCommand::Shadow {
+                    quad,
+                    rect,
+                    sigma,
+                    color,
+                } => {
+                    let reach = SHADOW_REACH * sigma;
+                    let area = [
+                        rect.x - reach,
+                        rect.y - reach,
+                        rect.x + rect.width + reach,
+                        rect.y + rect.height + reach,
+                    ];
+                    let kind = Kind::Shadow {
+                        rect: *rect,
+                        sigma: *sigma,
+                    };
+                    self.push_untextured(quad, area, kind, *color, None);
+                }
+                DrawCommand::Text {
+                    quad,
+                    text,
+                    color,
+                    highlight,
+                } => self.build_text(quad, text, *color, highlight.as_ref()),
             }
         }
     }
 
-    fn build_text(&mut self, quad: &Quad, text: &Text, color: Color) {
+    /// Adds a quad without a texture, extending the current batch if it is
+    /// untextured too.
+    fn push_untextured(
+        &mut self,
+        quad: &Quad,
+        area: [f32; 4],
+        kind: Kind,
+        color: Color,
+        highlight: Option<&Highlight>,
+    ) {
+        let first = self.vertices.len() / VERTEX_FLOATS;
+        push_quad(
+            &mut self.vertices,
+            quad,
+            area,
+            [0.0; 4],
+            kind,
+            color,
+            highlight,
+        );
+        match self.batches.last_mut() {
+            Some(Batch::Fills { count, .. }) => *count += VERTICES_PER_QUAD,
+            _ => self.batches.push(Batch::Fills {
+                first,
+                count: VERTICES_PER_QUAD,
+            }),
+        }
+    }
+
+    fn build_text(
+        &mut self,
+        quad: &Quad,
+        text: &Text,
+        color: Color,
+        highlight: Option<&Highlight>,
+    ) {
         let scale = self.device_pixel_ratio;
         let css_font = css_font(&text.font, scale);
         let key = format!("{scale}\u{0}{css_font}\u{0}{}", text.content);
@@ -302,7 +465,9 @@ impl Renderer {
             quad,
             [x, y, x + width, y + height],
             [0.0, 0.0, 1.0, 1.0],
+            Kind::Text,
             color,
+            highlight,
         );
         self.batches.push(Batch::Text { first, key });
     }
@@ -401,14 +566,12 @@ impl Renderer {
         for batch in &self.batches {
             match batch {
                 Batch::Fills { first, count } => {
-                    gl.uniform1i(Some(&self.textured_uniform), 0);
                     gl.draw_arrays(Gl::TRIANGLES, *first as i32, *count as i32);
                 }
                 Batch::Text { first, key } => {
                     let Some(texture) = self.text_textures.get(key) else {
                         continue;
                     };
-                    gl.uniform1i(Some(&self.textured_uniform), 1);
                     gl.bind_texture(Gl::TEXTURE_2D, Some(&texture.texture));
                     gl.draw_arrays(Gl::TRIANGLES, *first as i32, VERTICES_PER_QUAD as i32);
                 }
@@ -432,7 +595,22 @@ impl Renderer {
 /// Appends two triangles covering `area` (left, top, right, bottom in the
 /// layer's coordinates) of `quad`, with texture coordinates `uv` (left, top,
 /// right, bottom).
-fn push_quad(vertices: &mut Vec<f32>, quad: &Quad, area: [f32; 4], uv: [f32; 4], color: Color) {
+fn push_quad(
+    vertices: &mut Vec<f32>,
+    quad: &Quad,
+    area: [f32; 4],
+    uv: [f32; 4],
+    kind: Kind,
+    color: Color,
+    highlight: Option<&Highlight>,
+) {
+    // The box origin, the box size, sigma, and the kind as the shader sees
+    // them.
+    let (rect, sigma, kind) = match kind {
+        Kind::Fill => ([0.0; 4], 0.0, 0.0),
+        Kind::Text => ([0.0; 4], 0.0, 1.0),
+        Kind::Shadow { rect, sigma } => ([rect.x, rect.y, rect.width, rect.height], sigma, 2.0),
+    };
     let a = color.alpha;
     let rgba = [color.red * a, color.green * a, color.blue * a, a];
     let [left, top, right, bottom] = area;
@@ -446,8 +624,19 @@ fn push_quad(vertices: &mut Vec<f32>, quad: &Quad, area: [f32; 4], uv: [f32; 4],
         (right, bottom, u1, v1),
     ] {
         let [px, py, _, pw] = quad.transform.project(x, y);
-        vertices.extend_from_slice(&[px, py, pw, u, v, x / quad.width, y / quad.height]);
+        vertices.extend_from_slice(&[px, py, pw, u, v, x, y, quad.width, quad.height]);
+        vertices.extend_from_slice(&rect);
+        vertices.extend_from_slice(&[sigma, kind]);
         vertices.extend_from_slice(&rgba);
+        match highlight {
+            Some(highlight) => {
+                vertices.extend_from_slice(&highlight.toward_eye(x, y));
+                vertices.extend_from_slice(&highlight.normal);
+                vertices.extend_from_slice(&highlight.light);
+                vertices.extend_from_slice(&[highlight.strength, highlight.shininess]);
+            }
+            None => vertices.extend_from_slice(&[0.0; 11]),
+        }
     }
 }
 

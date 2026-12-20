@@ -9,6 +9,7 @@
 //! The [`widgets`] module builds common controls out of layers.
 
 pub mod easing;
+mod effects;
 mod session;
 mod text;
 mod transform;
@@ -17,6 +18,7 @@ pub mod widgets;
 
 use std::time::Duration;
 
+pub use effects::{Light, Shadow};
 pub use session::{InputError, Session};
 pub use text::{Font, HorizontalAlignment, Text, VerticalAlignment};
 pub use transform::Transform;

@@ -142,6 +142,108 @@ impl Perspective {
     }
 }
 
+/// Largest allowed shadow blur radius, in logical pixels.
+pub const MAX_SHADOW_RADIUS: f32 = 1000.0;
+/// Largest allowed diffuse or ambient strength of a light.
+pub const MAX_LIGHT_STRENGTH: f32 = 10.0;
+
+/// A drop shadow; see the `Shadow` message. The default is fully transparent,
+/// which draws nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Shadow {
+    pub color: Color,
+    pub offset: [f32; 2],
+    /// Blur radius; the Gaussian's standard deviation is half of it.
+    pub radius: f32,
+}
+
+impl TryFrom<&v1::Shadow> for Shadow {
+    type Error = Error;
+
+    fn try_from(shadow: &v1::Shadow) -> Result<Self, Error> {
+        let radius = finite(shadow.radius, "shadow radius")?;
+        if !(0.0..=MAX_SHADOW_RADIUS).contains(&radius) {
+            return Err(Error::OutOfRange("shadow radius"));
+        }
+        Ok(Shadow {
+            color: shadow
+                .color
+                .as_ref()
+                .map(Color::try_from)
+                .transpose()?
+                .unwrap_or_default(),
+            offset: [
+                finite(shadow.offset_x, "shadow offset_x")?,
+                finite(shadow.offset_y, "shadow offset_y")?,
+            ],
+            radius,
+        })
+    }
+}
+
+/// A directional light; see the `Light` message.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Light {
+    /// Toward the light, in the coordinates of the layer holding it; never
+    /// all zeros.
+    pub direction: [f32; 3],
+    pub diffuse: f32,
+    pub ambient: f32,
+    /// Strength of the highlight; 0 for none.
+    pub specular: f32,
+    /// Exponent of the highlight.
+    pub shininess: f32,
+}
+
+impl Light {
+    /// The defaults when the message leaves them out.
+    pub const DEFAULT_DIFFUSE: f32 = 0.5;
+    pub const DEFAULT_AMBIENT: f32 = 0.5;
+    pub const DEFAULT_SPECULAR: f32 = 0.0;
+    pub const DEFAULT_SHININESS: f32 = 32.0;
+}
+
+/// Largest allowed highlight exponent.
+pub const MAX_SHININESS: f32 = 1000.0;
+
+/// Converts a `Light` message: `None` if its direction is all zeros, which
+/// means no light.
+pub(crate) fn light_from_message(light: &v1::Light) -> Result<Option<Light>, Error> {
+    let direction = [
+        finite(light.direction_x, "light direction_x")?,
+        finite(light.direction_y, "light direction_y")?,
+        finite(light.direction_z, "light direction_z")?,
+    ];
+    let strength = |value: Option<f32>, default: f32, what| -> Result<f32, Error> {
+        let value = finite(value.unwrap_or(default), what)?;
+        if (0.0..=MAX_LIGHT_STRENGTH).contains(&value) {
+            Ok(value)
+        } else {
+            Err(Error::OutOfRange(what))
+        }
+    };
+    let diffuse = strength(light.diffuse, Light::DEFAULT_DIFFUSE, "light diffuse")?;
+    let ambient = strength(light.ambient, Light::DEFAULT_AMBIENT, "light ambient")?;
+    let specular = strength(light.specular, Light::DEFAULT_SPECULAR, "light specular")?;
+    let shininess = finite(
+        light.shininess.unwrap_or(Light::DEFAULT_SHININESS),
+        "light shininess",
+    )?;
+    if !(1.0..=MAX_SHININESS).contains(&shininess) {
+        return Err(Error::OutOfRange("light shininess"));
+    }
+    if direction == [0.0; 3] {
+        return Ok(None);
+    }
+    Ok(Some(Light {
+        direction,
+        diffuse,
+        ambient,
+        specular,
+        shininess,
+    }))
+}
+
 /// Longest allowed text content, in UTF-8 bytes.
 pub const MAX_TEXT_BYTES: usize = 4096;
 /// Longest allowed font family name, in bytes.
@@ -302,6 +404,28 @@ impl Lerp for Transform {
     }
 }
 
+impl Lerp for Shadow {
+    fn lerp(self, to: Self, t: f32) -> Self {
+        Shadow {
+            color: self.color.lerp(to.color, t),
+            offset: self.offset.lerp(to.offset, t),
+            radius: self.radius.lerp(to.radius, t),
+        }
+    }
+}
+
+impl Lerp for Light {
+    fn lerp(self, to: Self, t: f32) -> Self {
+        Light {
+            direction: self.direction.lerp(to.direction, t),
+            diffuse: self.diffuse.lerp(to.diffuse, t),
+            ambient: self.ambient.lerp(to.ambient, t),
+            specular: self.specular.lerp(to.specular, t),
+            shininess: self.shininess.lerp(to.shininess, t),
+        }
+    }
+}
+
 impl Lerp for Perspective {
     fn lerp(self, to: Self, t: f32) -> Self {
         let reciprocal = self.reciprocal().lerp(to.reciprocal(), t);
@@ -337,6 +461,9 @@ pub(crate) struct Properties {
     pub transform: Option<Transform>,
     pub child_perspective: Option<Perspective>,
     pub backface_visible: Option<bool>,
+    pub shadow: Option<Shadow>,
+    /// `Some(None)` removes the light.
+    pub child_light: Option<Option<Light>>,
 }
 
 impl Properties {
@@ -368,6 +495,12 @@ impl Properties {
                 .map(Perspective::from_value)
                 .transpose()?,
             backface_visible: message.backface_visible,
+            shadow: message.shadow.as_ref().map(Shadow::try_from).transpose()?,
+            child_light: message
+                .child_light
+                .as_ref()
+                .map(light_from_message)
+                .transpose()?,
         })
     }
 
@@ -380,6 +513,8 @@ impl Properties {
             && self.transform.is_none()
             && self.child_perspective.is_none()
             && self.backface_visible.is_none()
+            && self.shadow.is_none()
+            && self.child_light.is_none()
     }
 }
 
@@ -437,6 +572,66 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(Transform::try_from(&nan), Err(Error::NonFinite("rotate_y")));
+    }
+
+    #[test]
+    fn validates_shadows() {
+        let shadow = |radius| v1::Shadow {
+            radius,
+            ..Default::default()
+        };
+        assert_eq!(Shadow::try_from(&shadow(0.0)), Ok(Shadow::default()));
+        assert_eq!(
+            Shadow::try_from(&shadow(-1.0)),
+            Err(Error::OutOfRange("shadow radius"))
+        );
+        assert_eq!(
+            Shadow::try_from(&shadow(f32::INFINITY)),
+            Err(Error::NonFinite("shadow radius"))
+        );
+    }
+
+    #[test]
+    fn zero_direction_means_no_light() {
+        assert_eq!(light_from_message(&v1::Light::default()), Ok(None));
+        let light = v1::Light {
+            direction_z: 1.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            light_from_message(&light),
+            Ok(Some(Light {
+                direction: [0.0, 0.0, 1.0],
+                diffuse: 0.5,
+                ambient: 0.5,
+                specular: 0.0,
+                shininess: 32.0,
+            }))
+        );
+        let too_bright = v1::Light {
+            diffuse: Some(11.0),
+            ..light
+        };
+        assert_eq!(
+            light_from_message(&too_bright),
+            Err(Error::OutOfRange("light diffuse"))
+        );
+        let too_glossy = v1::Light {
+            specular: Some(-0.1),
+            ..light
+        };
+        assert_eq!(
+            light_from_message(&too_glossy),
+            Err(Error::OutOfRange("light specular"))
+        );
+        let too_dull = v1::Light {
+            shininess: Some(0.5),
+            ..light
+        };
+        assert_eq!(
+            light_from_message(&too_dull),
+            Err(Error::OutOfRange("light shininess"))
+        );
     }
 
     #[test]

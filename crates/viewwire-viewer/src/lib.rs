@@ -19,5 +19,7 @@ mod value;
 pub use easing::CubicBezier;
 pub use error::Error;
 pub use matrix::Mat4;
-pub use scene::{DrawCommand, Quad, Scene};
-pub use value::{Color, Font, HorizontalAlignment, Rect, Text, Transform, VerticalAlignment};
+pub use scene::{DrawCommand, Eye, Highlight, Quad, Scene};
+pub use value::{
+    Color, Font, HorizontalAlignment, Light, Rect, Shadow, Text, Transform, VerticalAlignment,
+};

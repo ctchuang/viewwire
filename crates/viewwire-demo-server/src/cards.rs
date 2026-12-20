@@ -1,10 +1,12 @@
-//! A 3D cards demo: a cover flow of cards under perspective. Tapping a side
-//! card brings it to the front; tapping the front card flips it over. Each
-//! card has two faces that hide their backs, so a flip shows the other face.
+//! A 3D cards demo: a cover flow of cards under perspective, lit from the
+//! upper left and casting soft shadows. Tapping a side card brings it to the
+//! front; tapping the front card flips it over. Each card has two faces that
+//! hide their backs, so a flip shows the other face. Every other card is
+//! glass: its faces are translucent, so the cards behind show through.
 
 use viewwire_app::{
-    App, Color, Font, HorizontalAlignment, LayerId, PointerEvent, PointerPhase, Props, Text,
-    Transform, Transition, Ui, easing, hex, rect,
+    App, Color, Font, HorizontalAlignment, LayerId, Light, PointerEvent, PointerPhase, Props,
+    Shadow, Text, Transform, Transition, Ui, easing, hex, rect,
 };
 
 const CARD_COUNT: usize = 7;
@@ -29,7 +31,52 @@ const FRONT_COLORS: [u32; CARD_COUNT] = [
     0xe4572e, 0xf3a712, 0x29335c, 0x669bbc, 0x2a9d8f, 0x8e5572, 0x3d5a80,
 ];
 const BACK_COLOR: u32 = 0xf1f3f5;
+/// Opacity of the background of a glass card's faces; its text stays opaque.
+const GLASS_ALPHA: f32 = 0.45;
+
+/// Whether card `index` is glass. The front card at the start is one.
+fn is_glass(index: usize) -> bool {
+    index % 2 == 1
+}
+
+/// `color` with the alpha of a glass card if card `index` is glass.
+fn card_color(index: usize, color: u32) -> Color {
+    let mut color = hex(color);
+    if is_glass(index) {
+        color.alpha = GLASS_ALPHA;
+    }
+    color
+}
 const BACK_TEXT_COLOR: u32 = 0x343a40;
+const BACKGROUND_COLOR: u32 = 0x2b3140;
+
+/// Strong light from the left, in front of the stage, with little ambient
+/// light: cards turned toward it are almost fully lit, cards turned away fall
+/// into shade. The strengths keep every factor at or below 1, so no color
+/// channel is clipped. The tight highlight flashes across a card as it turns
+/// through the angle that reflects the light toward the eye: when a card
+/// comes forward from the right, or the back of a flipped card settles.
+fn light() -> Light {
+    Light::new(-1.0, -0.2, 1.4)
+        .diffuse(0.8)
+        .ambient(0.25)
+        .specular(0.6, 40.0)
+}
+
+/// A soft shadow below each face, in the face's own plane.
+fn shadow() -> Shadow {
+    Shadow::new(
+        Color {
+            red: 0.0,
+            green: 0.0,
+            blue: 0.0,
+            alpha: 0.6,
+        },
+        0.0,
+        24.0,
+        48.0,
+    )
+}
 
 struct Card {
     /// Moves and turns; holds the two faces.
@@ -71,6 +118,7 @@ impl Cards {
                         .align(HorizontalAlignment::Center),
                 )
                 .text_color(text_color)
+                .shadow(shadow())
                 .backface_visible(false),
         )
     }
@@ -155,8 +203,12 @@ impl Cards {
 
 impl App for Cards {
     fn start(&mut self, ui: &mut Ui) {
-        let background = ui.create_layer(Props::new().background_color(hex(0x101418)));
-        let stage = ui.create_layer(Props::new().child_perspective(PERSPECTIVE));
+        let background = ui.create_layer(Props::new().background_color(hex(BACKGROUND_COLOR)));
+        let stage = ui.create_layer(
+            Props::new()
+                .child_perspective(PERSPECTIVE)
+                .child_light(light()),
+        );
         let hint = ui.create_layer(
             Props::new()
                 .text(
@@ -169,14 +221,14 @@ impl App for Cards {
         for (index, &color) in FRONT_COLORS.iter().enumerate() {
             let front = Self::face(
                 ui,
-                hex(color),
+                card_color(index, color),
                 &(index + 1).to_string(),
                 hex(0xffffff),
                 96.0,
             );
             let back = Self::face(
                 ui,
-                hex(BACK_COLOR),
+                card_color(index, BACK_COLOR),
                 &format!("Card {}", index + 1),
                 hex(BACK_TEXT_COLOR),
                 32.0,
@@ -328,9 +380,110 @@ mod tests {
         assert!(!harness.app.cards[3].flipped);
     }
 
+    /// The fill of the front face of card `index`, found by its hue among
+    /// the drawn fills: flat lighting scales all three channels alike.
+    fn face(
+        out: &[viewwire_viewer::DrawCommand],
+        index: usize,
+    ) -> (
+        viewwire_viewer::Quad,
+        viewwire_viewer::Color,
+        Option<viewwire_viewer::Highlight>,
+    ) {
+        let base = hex(FRONT_COLORS[index]);
+        out.iter()
+            .find_map(|command| match command {
+                viewwire_viewer::DrawCommand::Fill {
+                    quad,
+                    color,
+                    highlight,
+                } if (color.green / color.red - base.green / base.red).abs() < 1e-3
+                    && (color.blue / color.red - base.blue / base.red).abs() < 1e-3 =>
+                {
+                    Some((*quad, *color, *highlight))
+                }
+                _ => None,
+            })
+            .expect("card is drawn")
+    }
+
+    /// How much the light scaled the front face of card `index`.
+    fn light_factor(out: &[viewwire_viewer::DrawCommand], index: usize) -> f32 {
+        face(out, index).1.red / hex(FRONT_COLORS[index]).red
+    }
+
+    /// The highlight at the center of the front face of card `index`.
+    fn highlight_at_center(out: &[viewwire_viewer::DrawCommand], index: usize) -> f32 {
+        let (quad, _, highlight) = face(out, index);
+        highlight.map_or(0.0, |highlight| {
+            highlight.at(quad.width / 2.0, quad.height / 2.0)
+        })
+    }
+
+    #[test]
+    fn cards_are_lit_and_cast_shadows() {
+        let harness = Harness::new();
+        let mut out = Vec::new();
+        harness.scene.draw(harness.now, &mut out);
+        // The light comes from the left: the cards on the right turn toward
+        // it, the cards on the left turn away into the shade.
+        let left = light_factor(&out, 2);
+        let right = light_factor(&out, 4);
+        let front = light_factor(&out, 3);
+        assert!(left < front && front < right, "{left} {right} {front}");
+        assert!(left < 0.4 && right > 0.9, "{left} {right}");
+        assert!(
+            out.iter()
+                .any(|command| matches!(command, viewwire_viewer::DrawCommand::Shadow { .. }))
+        );
+    }
+
     #[test]
     fn app_and_viewer_agree_on_layers() {
         let harness = Harness::new();
         assert_eq!(harness.scene.layer_count(), harness.ui.layer_count());
+    }
+
+    #[test]
+    fn highlight_flashes_as_a_card_comes_forward() {
+        let mut harness = Harness::new();
+        let mut out = Vec::new();
+        harness.scene.draw(harness.now, &mut out);
+        let resting = highlight_at_center(&out, 3);
+        assert!(resting < 0.1, "{resting}");
+
+        // The card on the right turns from facing left toward the viewer,
+        // through the angle that reflects the light into the eye.
+        let start = harness.now;
+        let point = harness.find(4);
+        harness.tap_at(point);
+        let peak = (0..=MOVE.duration_ms)
+            .step_by(10)
+            .map(|t| {
+                out.clear();
+                harness.scene.draw(start + f64::from(t), &mut out);
+                highlight_at_center(&out, 4)
+            })
+            .fold(0.0, f32::max);
+        assert!(peak > 0.4, "{peak}");
+    }
+
+    #[test]
+    fn glass_cards_are_translucent() {
+        let harness = Harness::new();
+        let mut out = Vec::new();
+        harness.scene.draw(harness.now, &mut out);
+        assert_eq!(face(&out, 3).1.alpha, GLASS_ALPHA);
+        assert_eq!(face(&out, 2).1.alpha, 1.0);
+        // The text on a glass card stays opaque.
+        let text_alphas: Vec<f32> = out
+            .iter()
+            .filter_map(|command| match command {
+                viewwire_viewer::DrawCommand::Text { color, .. } => Some(color.alpha),
+                _ => None,
+            })
+            .collect();
+        assert!(!text_alphas.is_empty());
+        assert!(text_alphas.iter().all(|&alpha| alpha == 1.0));
     }
 }
