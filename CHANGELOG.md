@@ -9,6 +9,11 @@ a one-line summary.
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-21
+
+Hardening from a review of the whole codebase: the viewer bounds and
+clamps what an app sends, and many small fixes and tests.
+
 ### Added
 
 - In debug builds, the app framework panics where an app sets a value the
@@ -290,7 +295,8 @@ First version: the protocol, a viewer core, and a WebGL web viewer.
   WebSocket, reconnecting when the connection drops.
 - `viewwire-demo-server`: serves the viewer and runs an animation demo.
 
-[Unreleased]: https://github.com/ctchuang/viewwire/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/ctchuang/viewwire/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/ctchuang/viewwire/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/ctchuang/viewwire/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/ctchuang/viewwire/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/ctchuang/viewwire/compare/v0.1.3...v0.1.4
