@@ -47,8 +47,8 @@ impl Session {
         }
     }
 
-    /// Lets the app build its initial UI. Call it once, ideally after the
-    /// viewer's first message, which reports its viewport.
+    /// Lets the app build its initial UI, ideally after the viewer's first
+    /// message, which reports its viewport. Later calls do nothing.
     pub fn start(&mut self) {
         if !self.started {
             self.started = true;
@@ -68,8 +68,12 @@ impl Session {
                 if !valid(viewport.width) || !valid(viewport.height) {
                     return Err(InputError::InvalidValue("viewport size"));
                 }
-                self.ui.set_viewport(viewport.width, viewport.height);
-                if self.started {
+                let size = (viewport.width, viewport.height);
+                let changed = self.ui.viewport() != size;
+                self.ui.set_viewport(size.0, size.1);
+                // A viewer may report the same size again, for example
+                // after it reconnects.
+                if self.started && changed {
                     self.app.viewport_changed(&mut self.ui);
                 }
             }
@@ -190,6 +194,19 @@ mod tests {
         let bytes = session.take_message().expect("initial transaction");
         assert!(AppToViewer::decode(bytes.as_slice()).is_ok());
         assert!(session.take_message().is_none());
+    }
+
+    #[test]
+    fn the_same_viewport_again_is_not_a_change() {
+        let (mut session, log) = session();
+        session.handle_message(&viewport(320.0, 480.0)).unwrap();
+        session.start();
+        session.handle_message(&viewport(320.0, 480.0)).unwrap();
+        session.handle_message(&viewport(640.0, 480.0)).unwrap();
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec!["start 320x480", "viewport 640x480"]
+        );
     }
 
     #[test]
