@@ -23,6 +23,9 @@ pub enum Error {
     NotAnimatable(u32, &'static str),
     /// An animation of a layer's light starts or ends without a light.
     AnimatedMissingLight(u32),
+    /// An animation of a layer's gradient starts or ends without one, or
+    /// changes its kind of shape or its number of stops.
+    AnimatedGradientMismatch(u32),
     /// A font family name is too long or contains a disallowed character.
     InvalidFontFamily,
 }
@@ -47,6 +50,13 @@ impl fmt::Display for Error {
                 write!(
                     f,
                     "animation of the light of layer {id} starts or ends without one"
+                )
+            }
+            Error::AnimatedGradientMismatch(id) => {
+                write!(
+                    f,
+                    "animation of the gradient of layer {id} starts or ends without one, \
+                     or changes its shape or number of stops"
                 )
             }
             Error::InvalidFontFamily => write!(f, "font family name is not valid"),

@@ -5,6 +5,8 @@
 
 mod button;
 mod grid;
+mod particles;
 
 pub use button::{Button, ButtonStyle};
 pub use grid::{Cell, GridLayout};
+pub use particles::Particles;

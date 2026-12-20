@@ -20,13 +20,13 @@ pub mod widgets;
 
 use std::time::Duration;
 
-pub use effects::{Light, Shadow};
+pub use effects::{Gradient, GradientShape, Light, Shadow};
 pub use embed::Embedded;
 pub use session::{InputError, Session};
 pub use text::{Font, HorizontalAlignment, Text, VerticalAlignment};
 pub use transform::Transform;
 pub use ui::{LayerId, Props, Transition, Ui};
-pub use viewwire_protocol::v1::{Color, CubicBezier, Rect};
+pub use viewwire_protocol::v1::{BlendMode, Color, CubicBezier, Rect};
 
 /// An application driven by one viewer.
 ///
@@ -82,6 +82,16 @@ pub const fn hex(rgb: u32) -> Color {
         green: ((rgb >> 8) & 0xff) as f32 / 255.0,
         blue: (rgb & 0xff) as f32 / 255.0,
         alpha: 1.0,
+    }
+}
+
+/// Builds a color from straight-alpha components, each from 0 to 1.
+pub const fn rgba(red: f32, green: f32, blue: f32, alpha: f32) -> Color {
+    Color {
+        red,
+        green,
+        blue,
+        alpha,
     }
 }
 

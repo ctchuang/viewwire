@@ -20,10 +20,17 @@ Priorities: `(P1)` next, `(P2)` later.
 - [ ] Images, video, and other large content downloaded by the viewer with
   HTTP GET, which is the intended final design: decide open question 2
   first (allowed URLs, authentication, limits, formats). (P2)
-- [ ] Custom drawing (paths, gradients, icons): decide open question 1
+- [x] Linear and radial gradient fills, additive blending, and repeating
+  animations. (P1)
+- [ ] Custom drawing (paths, strokes, icons): decide open question 1
   first. (P2)
 - [ ] Multi-line text, and text measurement reported to the app. (P2)
 - [ ] Borders. (P2)
+- [ ] WebGPU renderer for HDR output on browsers that support it
+  (Chromium-based), keeping WebGL elsewhere; depends on open question 3.
+  (P2)
+- [ ] Wide-gamut color (Display P3) in the web viewer; depends on open
+  question 3. (P2)
 
 ## Widgets and apps
 

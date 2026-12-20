@@ -9,11 +9,35 @@ a one-line summary.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-20
+
+Gradients, additive blending, repeating animations, and glowing particles
+on the launcher.
+
 ### Added
 
 - The web page is titled "ViewWire demo" and has a favicon: three stacked
   layers. An `apple-touch-icon` PNG for iOS home screens is generated from it
   by `scripts/make-touch-icon.py`.
+- Repeating animations in the protocol: `Animate` can repeat a number of
+  times or forever, and autoreverse, ending at its start value. In
+  `viewwire-app`, `Transition::plays`, `forever`, and `autoreverse`.
+- Gradients in the protocol: `background_gradient`, linear or radial with up
+  to 8 stops, drawn over the background color and interpolated in
+  premultiplied alpha; it animates between gradients of the same form. The
+  web viewer computes it per pixel, with the stops in a float texture.
+  `Gradient` in `viewwire-app`.
+- Additive blending in the protocol: `blend_mode` `add` adds a layer's own
+  content to what is beneath it. `BlendMode` in `viewwire-app`.
+- `Particles` widget in `viewwire-app`: glowing particles that drift and
+  breathe, entirely with animations that repeat on the viewer.
+- The launcher's home screen has particles behind the icons.
+- `rgba` in `viewwire-app` builds a color with alpha.
+
+### Changed
+
+- `Transition`'s builders are `const fn`, so constant transitions can use
+  them.
 
 ## [0.1.3] - 2026-12-20
 
@@ -129,7 +153,8 @@ First version: the protocol, a viewer core, and a WebGL web viewer.
   WebSocket, reconnecting when the connection drops.
 - `viewwire-demo-server`: serves the viewer and runs an animation demo.
 
-[Unreleased]: https://github.com/ctchuang/viewwire/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/ctchuang/viewwire/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/ctchuang/viewwire/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/ctchuang/viewwire/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/ctchuang/viewwire/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/ctchuang/viewwire/compare/v0.1.0...v0.1.1

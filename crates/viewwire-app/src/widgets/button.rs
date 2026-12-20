@@ -13,23 +13,11 @@ pub struct ButtonStyle {
 }
 
 /// Darkens quickly on press so the response feels immediate.
-const PRESS: Transition = Transition {
-    duration_ms: 50,
-    delay_ms: 0,
-    easing: Some(easing::EASE_OUT),
-};
+const PRESS: Transition = Transition::new(50, easing::EASE_OUT);
 /// Fades back more slowly on release.
-const RELEASE: Transition = Transition {
-    duration_ms: 250,
-    delay_ms: 0,
-    easing: Some(easing::EASE_OUT),
-};
+const RELEASE: Transition = Transition::new(250, easing::EASE_OUT);
 /// Changing style, for example to show a selected state.
-const RESTYLE: Transition = Transition {
-    duration_ms: 150,
-    delay_ms: 0,
-    easing: Some(easing::EASE_IN_OUT),
-};
+const RESTYLE: Transition = Transition::new(150, easing::EASE_IN_OUT);
 
 /// A rectangular button with centered text, drawn by a single layer.
 ///

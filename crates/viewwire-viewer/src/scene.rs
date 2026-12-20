@@ -3,9 +3,9 @@ use std::rc::Rc;
 
 use viewwire_protocol::v1::{self, operation::Kind};
 
-use crate::animation::{Animation, displayed};
+use crate::animation::{Animation, Repeat, displayed};
 use crate::matrix::Mat4;
-use crate::value::{Light, Perspective, Properties, Shadow, Transform};
+use crate::value::{BlendMode, Gradient, Light, Perspective, Properties, Shadow, Transform};
 use crate::{Color, CubicBezier, Error, Rect, Text};
 
 /// The default text color: opaque black.
@@ -30,6 +30,9 @@ struct Layer {
     /// `None` passes on the ancestors' light.
     child_light: Option<Light>,
     corner_radius: f32,
+    /// `None` for no gradient.
+    background_gradient: Option<Gradient>,
+    blend_mode: BlendMode,
     frame_animation: Option<Animation<Rect>>,
     opacity_animation: Option<Animation<f32>>,
     background_color_animation: Option<Animation<Color>>,
@@ -39,6 +42,7 @@ struct Layer {
     shadow_animation: Option<Animation<Shadow>>,
     child_light_animation: Option<Animation<Light>>,
     corner_radius_animation: Option<Animation<f32>>,
+    background_gradient_animation: Option<Animation<Gradient>>,
     parent: Option<u32>,
     children: Vec<u32>,
 }
@@ -57,6 +61,8 @@ impl Default for Layer {
             shadow: Shadow::default(),
             child_light: None,
             corner_radius: 0.0,
+            background_gradient: None,
+            blend_mode: BlendMode::Normal,
             frame_animation: None,
             opacity_animation: None,
             background_color_animation: None,
@@ -66,6 +72,7 @@ impl Default for Layer {
             shadow_animation: None,
             child_light_animation: None,
             corner_radius_animation: None,
+            background_gradient_animation: None,
             parent: None,
             children: Vec::new(),
         }
@@ -118,6 +125,13 @@ impl Layer {
             self.corner_radius = radius;
             self.corner_radius_animation = None;
         }
+        if let Some(gradient) = properties.background_gradient {
+            self.background_gradient = gradient;
+            self.background_gradient_animation = None;
+        }
+        if let Some(mode) = properties.blend_mode {
+            self.blend_mode = mode;
+        }
     }
 
     fn is_animating(&self, now: f64) -> bool {
@@ -138,12 +152,25 @@ impl Layer {
             || self
                 .corner_radius_animation
                 .is_some_and(|a| a.is_running(now))
+            || self
+                .background_gradient_animation
+                .is_some_and(|a| a.is_running(now))
     }
 
     /// The light this layer gives its descendants, as displayed at `now`.
     fn displayed_light(&self, now: f64) -> Option<Light> {
         let light = self.child_light?;
         Some(displayed(light, &self.child_light_animation, now))
+    }
+
+    /// The background gradient as displayed at `now`.
+    fn displayed_gradient(&self, now: f64) -> Option<Gradient> {
+        let gradient = self.background_gradient?;
+        Some(displayed(
+            gradient,
+            &self.background_gradient_animation,
+            now,
+        ))
     }
 }
 
@@ -232,7 +259,8 @@ impl Highlight {
 
 /// Something to draw. Colors are straight-alpha, with the accumulated opacity
 /// of the layer and its ancestors already multiplied into `alpha` and flat
-/// lighting already applied. A highlight is added by the renderer.
+/// lighting already applied. A highlight is added by the renderer. `blend`
+/// says how the result is combined with what is drawn before it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DrawCommand {
     /// Fill `rect`, in the quad's coordinates, with a color whose coverage
@@ -244,12 +272,22 @@ pub enum DrawCommand {
         rect: Rect,
         sigma: f32,
         color: Color,
+        blend: BlendMode,
     },
     /// Fill the quad with a color.
     Fill {
         quad: Quad,
         color: Color,
         highlight: Option<Highlight>,
+        blend: BlendMode,
+    },
+    /// Fill the quad with a gradient, whose stops' colors are lit and carry
+    /// the opacity like any other color.
+    Gradient {
+        quad: Quad,
+        gradient: Gradient,
+        highlight: Option<Highlight>,
+        blend: BlendMode,
     },
     /// Draw a line of text laid out in the quad and clipped to it.
     Text {
@@ -257,6 +295,7 @@ pub enum DrawCommand {
         text: Rc<Text>,
         color: Color,
         highlight: Option<Highlight>,
+        blend: BlendMode,
     },
 }
 
@@ -539,6 +578,7 @@ impl Scene {
                 if !shows_content || quad.width <= 0.0 || quad.height <= 0.0 {
                     return;
                 }
+                let blend = layer.blend_mode;
                 let shadow = displayed(layer.shadow, &layer.shadow_animation, now);
                 if shadow.color.alpha * opacity > 0.0 {
                     let mut color = shadow.color;
@@ -553,6 +593,7 @@ impl Scene {
                         },
                         sigma: shadow.radius / 2.0,
                         color,
+                        blend,
                     });
                 }
                 let mut color = displayed(
@@ -566,7 +607,23 @@ impl Scene {
                         quad,
                         color: lit(color, light_factor),
                         highlight,
+                        blend,
                     });
+                }
+                if let Some(gradient) = layer.displayed_gradient(now) {
+                    let gradient = gradient.map_colors(|color| {
+                        let mut color = lit(color, light_factor);
+                        color.alpha *= opacity;
+                        color
+                    });
+                    if gradient.stops().iter().any(|stop| stop.color.alpha > 0.0) {
+                        out.push(DrawCommand::Gradient {
+                            quad,
+                            gradient,
+                            highlight,
+                            blend,
+                        });
+                    }
                 }
                 if let Some(text) = &layer.text {
                     let mut color = lit(
@@ -580,6 +637,7 @@ impl Scene {
                             text: text.clone(),
                             color,
                             highlight,
+                            blend,
                         });
                     }
                 }
@@ -804,29 +862,44 @@ impl Txn<'_> {
         if to.backface_visible.is_some() || from.backface_visible.is_some() {
             return Err(Error::NotAnimatable(op.layer_id, "backface_visible"));
         }
+        if to.blend_mode.is_some() || from.blend_mode.is_some() {
+            return Err(Error::NotAnimatable(op.layer_id, "blend_mode"));
+        }
         let easing = op.easing.as_ref().map(CubicBezier::try_from).transpose()?;
         let start = now + f64::from(op.delay_ms);
         let duration = f64::from(op.duration_ms);
         let instant = op.delay_ms == 0 && op.duration_ms == 0;
+        let repeat = Repeat {
+            plays: if op.repeat_forever {
+                None
+            } else {
+                Some(op.repeat_count.saturating_add(1))
+            },
+            autoreverse: op.autoreverse,
+        };
+        // With autoreverse the animation ends where it started, so that is
+        // the value it leaves.
+        let ends_at_start = op.autoreverse && op.duration_ms > 0;
 
         let layer = self.layer_mut(op.layer_id)?;
 
         // Builds the animation of one property: it starts from the explicit
         // start value if given, otherwise from what is displayed now, and
-        // the layer's own value becomes the target immediately.
+        // the layer's own value becomes the value it ends at immediately.
         macro_rules! animate_property {
             ($value:ident, $animation:ident) => {
                 if let Some(target) = to.$value {
                     let start_value = from
                         .$value
                         .unwrap_or_else(|| displayed(layer.$value, &layer.$animation, now));
-                    layer.$value = target;
+                    layer.$value = if ends_at_start { start_value } else { target };
                     layer.$animation = (!instant).then_some(Animation {
                         from: start_value,
                         to: target,
                         start,
                         duration,
                         easing,
+                        repeat,
                     });
                 }
             };
@@ -848,13 +921,36 @@ impl Txn<'_> {
             let (Some(start_value), Some(target)) = (start_value, target) else {
                 return Err(Error::AnimatedMissingLight(op.layer_id));
             };
-            layer.child_light = Some(target);
+            layer.child_light = Some(if ends_at_start { start_value } else { target });
             layer.child_light_animation = (!instant).then_some(Animation {
                 from: start_value,
                 to: target,
                 start,
                 duration,
                 easing,
+                repeat,
+            });
+        }
+        if let Some(target) = to.background_gradient {
+            // Gradients animate only between two of the same kind.
+            let start_value = match from.background_gradient {
+                Some(explicit) => explicit,
+                None => layer.displayed_gradient(now),
+            };
+            let (Some(start_value), Some(target)) = (start_value, target) else {
+                return Err(Error::AnimatedGradientMismatch(op.layer_id));
+            };
+            if !start_value.matches(&target) {
+                return Err(Error::AnimatedGradientMismatch(op.layer_id));
+            }
+            layer.background_gradient = Some(if ends_at_start { start_value } else { target });
+            layer.background_gradient_animation = (!instant).then_some(Animation {
+                from: start_value,
+                to: target,
+                start,
+                duration,
+                easing,
+                repeat,
             });
         }
         Ok(())
@@ -924,6 +1020,7 @@ mod tests {
                 duration_ms,
                 delay_ms: 0,
                 easing: None,
+                ..Default::default()
             })),
         }
     }
@@ -950,7 +1047,7 @@ mod tests {
         out.into_iter()
             .filter_map(|command| match command {
                 DrawCommand::Fill { quad, color, .. } => Some((screen_rect(&quad), color)),
-                DrawCommand::Text { .. } | DrawCommand::Shadow { .. } => None,
+                _ => None,
             })
             .collect()
     }
@@ -1183,6 +1280,7 @@ mod tests {
                 duration_ms: 100,
                 delay_ms: 0,
                 easing: None,
+                ..Default::default()
             })),
         };
         scene.apply(&tx(vec![move_right]), 0.0).unwrap();
@@ -1221,7 +1319,7 @@ mod tests {
                 DrawCommand::Text {
                     quad, text, color, ..
                 } => Some((screen_rect(&quad), text.content.clone(), color)),
-                DrawCommand::Fill { .. } | DrawCommand::Shadow { .. } => None,
+                _ => None,
             })
             .collect()
     }
@@ -1806,5 +1904,208 @@ mod tests {
             panic!("{out:?}");
         };
         assert!(quad.corner_radius > 0.0 && quad.corner_radius < 40.0);
+    }
+
+    fn radial(stops: &[(f32, f32)]) -> v1::LayerProperties {
+        v1::LayerProperties {
+            background_gradient: Some(v1::Gradient {
+                shape: Some(v1::gradient::Shape::Radial(v1::RadialGradient {
+                    center_x: 0.5,
+                    center_y: 0.5,
+                    radius_x: 0.5,
+                    radius_y: 0.5,
+                })),
+                stops: stops
+                    .iter()
+                    .map(|&(position, alpha)| v1::GradientStop {
+                        position,
+                        color: Some(v1::Color {
+                            red: 1.0,
+                            green: 0.5,
+                            blue: 0.0,
+                            alpha,
+                        }),
+                    })
+                    .collect(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn gradients(scene: &Scene, now: f64) -> Vec<(Gradient, BlendMode)> {
+        let mut out = Vec::new();
+        scene.draw(now, &mut out);
+        out.into_iter()
+            .filter_map(|command| match command {
+                DrawCommand::Gradient {
+                    gradient, blend, ..
+                } => Some((gradient, blend)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn gradient_is_drawn_over_the_background_with_opacity() {
+        let mut scene = small_tree();
+        let mut props = radial(&[(0.0, 1.0), (1.0, 0.0)]);
+        props.opacity = Some(0.5);
+        props.blend_mode = Some(v1::BlendMode::Add as i32);
+        scene.apply(&tx(vec![set_props(2, props)]), 0.0).unwrap();
+        let mut out = Vec::new();
+        scene.draw(0.0, &mut out);
+        let kinds: Vec<_> = out
+            .iter()
+            .map(|command| match command {
+                DrawCommand::Fill { .. } => "fill",
+                DrawCommand::Gradient { .. } => "gradient",
+                _ => "other",
+            })
+            .collect();
+        // Layer 2's background, then its gradient, then layer 3.
+        assert_eq!(kinds, ["fill", "fill", "gradient", "fill"]);
+        let [(gradient, blend)] = gradients(&scene, 0.0)[..] else {
+            panic!();
+        };
+        assert_eq!(blend, BlendMode::Add);
+        assert_eq!(gradient.stops()[0].color.alpha, 0.5);
+        assert_eq!(gradient.stops().len(), 2);
+
+        // A gradient without stops removes it.
+        scene
+            .apply(&tx(vec![set_props(2, radial(&[]))]), 0.0)
+            .unwrap();
+        assert!(gradients(&scene, 0.0).is_empty());
+    }
+
+    #[test]
+    fn invalid_gradients_are_rejected() {
+        let mut scene = small_tree();
+        let mut reject = |props, error| {
+            assert_eq!(scene.apply(&tx(vec![set_props(2, props)]), 0.0), Err(error));
+        };
+        reject(
+            radial(&[(0.0, 1.0); 9]),
+            Error::OutOfRange("gradient stops"),
+        );
+        reject(
+            radial(&[(0.6, 1.0), (0.4, 1.0)]),
+            Error::OutOfRange("gradient stop position"),
+        );
+        reject(
+            radial(&[(1.5, 1.0)]),
+            Error::OutOfRange("gradient stop position"),
+        );
+        let mut no_shape = radial(&[(0.0, 1.0)]);
+        no_shape.background_gradient.as_mut().unwrap().shape = None;
+        reject(no_shape, Error::OutOfRange("gradient shape"));
+    }
+
+    fn animate_props(id: u32, to: v1::LayerProperties, animate: v1::Animate) -> v1::Operation {
+        v1::Operation {
+            kind: Some(Kind::Animate(v1::Animate {
+                layer_id: id,
+                to: Some(to),
+                duration_ms: 100,
+                ..animate
+            })),
+        }
+    }
+
+    #[test]
+    fn gradients_animate_only_between_matching_gradients() {
+        let mut scene = small_tree();
+        scene
+            .apply(
+                &tx(vec![set_props(2, radial(&[(0.0, 1.0), (1.0, 0.0)]))]),
+                0.0,
+            )
+            .unwrap();
+        let fade = animate_props(2, radial(&[(0.0, 0.0), (1.0, 0.0)]), Default::default());
+        scene.apply(&tx(vec![fade]), 0.0).unwrap();
+        let [(gradient, _)] = gradients(&scene, 50.0)[..] else {
+            panic!();
+        };
+        assert_eq!(gradient.stops()[0].color.alpha, 0.5);
+
+        let more_stops = animate_props(2, radial(&[(0.0, 1.0); 3]), Default::default());
+        assert_eq!(
+            scene.apply(&tx(vec![more_stops]), 0.0),
+            Err(Error::AnimatedGradientMismatch(2))
+        );
+        let from_none = animate_props(3, radial(&[(0.0, 1.0)]), Default::default());
+        assert_eq!(
+            scene.apply(&tx(vec![from_none]), 0.0),
+            Err(Error::AnimatedGradientMismatch(3))
+        );
+    }
+
+    #[test]
+    fn blend_mode_cannot_be_animated() {
+        let mut scene = small_tree();
+        let animate = animate_props(
+            2,
+            v1::LayerProperties {
+                blend_mode: Some(v1::BlendMode::Add as i32),
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        assert_eq!(
+            scene.apply(&tx(vec![animate]), 0.0),
+            Err(Error::NotAnimatable(2, "blend_mode"))
+        );
+    }
+
+    fn opacity(value: f32) -> v1::LayerProperties {
+        v1::LayerProperties {
+            opacity: Some(value),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn autoreverse_ends_at_the_start_value() {
+        let mut scene = small_tree();
+        let breathe = animate_props(
+            2,
+            opacity(0.0),
+            v1::Animate {
+                repeat_count: 1,
+                autoreverse: true,
+                ..Default::default()
+            },
+        );
+        scene.apply(&tx(vec![breathe]), 0.0).unwrap();
+        // Two plays, there and back, take 400 ms.
+        let alpha = |scene: &Scene, now| draw(scene, now)[1].1.alpha;
+        assert_eq!(alpha(&scene, 50.0), 0.5);
+        assert_eq!(alpha(&scene, 150.0), 0.5);
+        assert_eq!(alpha(&scene, 250.0), 0.5);
+        assert!(scene.draw(399.0, &mut Vec::new()));
+        assert!(!scene.draw(400.0, &mut Vec::new()));
+        assert_eq!(alpha(&scene, 400.0), 1.0, "back where it started");
+    }
+
+    #[test]
+    fn an_animation_repeating_forever_keeps_the_scene_animating() {
+        let mut scene = small_tree();
+        let pulse = animate_props(
+            2,
+            opacity(0.0),
+            v1::Animate {
+                repeat_forever: true,
+                ..Default::default()
+            },
+        );
+        scene.apply(&tx(vec![pulse]), 0.0).unwrap();
+        let mut out = Vec::new();
+        assert!(scene.draw(1e9 + 50.0, &mut out));
+        assert_eq!(draw(&scene, 1e9 + 50.0)[1].1.alpha, 0.5);
+        // Setting the property stops it.
+        scene
+            .apply(&tx(vec![set_props(2, opacity(1.0))]), 0.0)
+            .unwrap();
+        assert!(!scene.draw(1e9, &mut out));
     }
 }

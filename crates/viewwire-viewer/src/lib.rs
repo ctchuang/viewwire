@@ -21,5 +21,6 @@ pub use error::Error;
 pub use matrix::Mat4;
 pub use scene::{DrawCommand, Eye, Highlight, Quad, Scene};
 pub use value::{
-    Color, Font, HorizontalAlignment, Light, Rect, Shadow, Text, Transform, VerticalAlignment,
+    BlendMode, Color, Font, Gradient, GradientShape, GradientStop, HorizontalAlignment, Light,
+    MAX_GRADIENT_STOPS, Rect, Shadow, Text, Transform, VerticalAlignment,
 };

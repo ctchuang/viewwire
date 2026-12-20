@@ -13,9 +13,11 @@ Each question is numbered and dated with the day it was raised.
 
 ### Question
 
-The protocol can fill a layer with a solid color and draw a line of text in
-it. Real UIs need arbitrary vector content: paths, strokes, gradients,
-icons. How should an app describe what is drawn inside a layer?
+The protocol can fill a layer with a solid color or a gradient
+([design decision 3](design-decisions.md#3-gradients-and-additive-blending-are-layer-properties))
+and draw a line of text in it. Real UIs need arbitrary vector content:
+paths, strokes, icons, and gradients along them. How should an app describe
+what is drawn inside a layer?
 
 One idea is a small functional drawing language in the spirit of PostScript,
 sent to the viewer and evaluated there. It must be much less powerful than
@@ -137,3 +139,51 @@ a layer refer to such content, and what may a viewer download?
 - Should drawing content (open question 1) be downloadable and shared by
   many layers the same way?
 - Should the viewer tell the app when content has loaded or failed to load?
+
+## 3. How does the protocol express HDR and wide-gamut color?
+
+**Raised:** 2026-12-20
+
+### Question
+
+Colors in the protocol are sRGB with components from 0 to 1, so nothing can
+be brighter than the display's standard (SDR) white, and nothing more
+saturated than sRGB. Many displays can show more: high dynamic range (HDR)
+for highlights brighter than white, and wide gamuts such as Display P3 for
+more saturated colors. How should colors carry that, and what should a
+viewer on a standard display do with it?
+
+### Why now
+
+Values outside 0 to 1 are invalid today. Once the protocol is public,
+allowing them, or adding a color space, must stay backward compatible, and
+an older viewer must still show something reasonable.
+
+### Considerations
+
+- **Two separate things.** HDR is about brightness above SDR white; wide
+  gamut is about saturation. A viewer may support one and not the other.
+- **Extended range.** One option lets components exceed 1, meaning brighter
+  than SDR white (extended-range sRGB, as macOS and the web's extended tone
+  mapping use). Additive glows and specular highlights then add up past
+  white naturally.
+- **SDR displays.** A viewer that cannot show HDR must map such colors down,
+  by clipping or by tone mapping. The protocol should say which, or leave
+  it to the viewer.
+- **Interpolation and blending.** Animations and gradients interpolate
+  color components, and additive blending adds them, so the color space
+  they work in affects how everything looks, not only the extreme values.
+- **Viewer support is uneven.** On the web, HDR output currently needs
+  WebGPU and works in Chromium-based browsers; WebGL can use Display P3 but
+  not HDR output. Native viewers, such as a Mac viewer with Metal, support
+  both well.
+
+### Options
+
+1. **Extended-range sRGB.** Keep sRGB primaries and allow components above
+   1 (and perhaps below 0 for colors outside the sRGB gamut). One color
+   type, no color space field.
+2. **A color space per color.** Each color names its space (sRGB, Display
+   P3, and so on), with an optional brightness above SDR white.
+3. **A color space per session.** The app declares once which space all its
+   colors use, and the viewer converts.

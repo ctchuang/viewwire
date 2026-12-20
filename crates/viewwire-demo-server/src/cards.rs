@@ -22,11 +22,7 @@ const SIDE_ANGLE: f32 = 55.0;
 const SIDE_DEPTH: f32 = -220.0;
 const FRONT_DEPTH: f32 = 40.0;
 
-const MOVE: Transition = Transition {
-    duration_ms: 600,
-    delay_ms: 0,
-    easing: Some(easing::EASE_OUT),
-};
+const MOVE: Transition = Transition::new(600, easing::EASE_OUT);
 
 const FRONT_COLORS: [u32; CARD_COUNT] = [
     0xe4572e, 0xf3a712, 0x29335c, 0x669bbc, 0x2a9d8f, 0x8e5572, 0x3d5a80,
@@ -399,6 +395,7 @@ mod tests {
                     quad,
                     color,
                     highlight,
+                    ..
                 } if (color.green / color.red - base.green / base.red).abs() < 1e-3
                     && (color.blue / color.red - base.blue / base.red).abs() < 1e-3 =>
                 {

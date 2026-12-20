@@ -6,18 +6,26 @@
 //! it closes. A copy of the icon, the zoom layer, grows and shrinks with the
 //! app beneath it, so the icon's color fills the space while the app fades
 //! in or out.
+//!
+//! Behind the icons, glowing particles drift and breathe. They are part of
+//! the home screen, so they zoom and fade with it, and while an app runs
+//! they are hidden and cost nothing.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use viewwire_app::widgets::Particles;
 use viewwire_app::{
-    App, CubicBezier, Embedded, Font, HorizontalAlignment, LayerId, PointerEvent, PointerPhase,
-    Props, Rect, Text, Transform, Transition, Ui, easing, hex, rect,
+    App, Color, CubicBezier, Embedded, Font, HorizontalAlignment, LayerId, PointerEvent,
+    PointerPhase, Props, Rect, Text, Transform, Transition, Ui, easing, hex, rect,
 };
 
 use crate::{calculator, cards};
 
 const BACKGROUND_COLOR: u32 = 0x161a21;
+const PARTICLE_COUNT: usize = 40;
+/// Blue, violet, teal, and amber halos.
+const PARTICLE_COLORS: [Color; 4] = [hex(0x7fb2ff), hex(0x9d7bff), hex(0x5ee0d0), hex(0xffc56b)];
 const BAR_HEIGHT: f32 = 48.0;
 const BAR_COLOR: u32 = 0x0d1015;
 const BAR_TEXT_COLOR: u32 = 0xe6e9ef;
@@ -110,6 +118,8 @@ struct Closing {
 pub struct Launcher {
     background: Option<LayerId>,
     home: Option<LayerId>,
+    /// Behind the icons.
+    particles: Option<Particles>,
     slot: Option<LayerId>,
     /// A copy of the opening or closing app's icon.
     zoom: Option<LayerId>,
@@ -175,6 +185,9 @@ impl Launcher {
         let whole = rect(0.0, 0.0, width, height);
         ui.set(self.background.unwrap(), Props::new().frame(whole));
         ui.set(self.home.unwrap(), Props::new().frame(whole));
+        if let Some(particles) = &self.particles {
+            particles.layout(ui, width, height);
+        }
         ui.set(self.slot.unwrap(), Props::new().frame(Self::slot_frame(ui)));
         ui.set(
             self.bar.unwrap(),
@@ -417,8 +430,12 @@ impl App for Launcher {
             ui.set_children(layer, &[tile, label]);
             self.icons.push(Icon { layer, tile });
         }
-        let icon_layers: Vec<LayerId> = self.icons.iter().map(|icon| icon.layer).collect();
-        ui.set_children(home, &icon_layers);
+        let particles = Particles::new(ui, PARTICLE_COUNT, &PARTICLE_COLORS, 1);
+        let home_layers: Vec<LayerId> = std::iter::once(particles.layer())
+            .chain(self.icons.iter().map(|icon| icon.layer))
+            .collect();
+        ui.set_children(home, &home_layers);
+        self.particles = Some(particles);
 
         let zoom = ui.create_layer(Props::new().text_color(hex(0xffffff)).opacity(0.0));
         let slot = ui.create_layer(Props::new().opacity(0.0));
@@ -795,6 +812,30 @@ mod tests {
         assert!(hit(to.x + to.width - 1.0, to.y + to.height - 1.0));
         assert!(!hit(to.x - 1.0, to.y + 1.0));
         assert!(!hit(to.x + to.width + 1.0, to.y + to.height - 1.0));
+    }
+
+    #[test]
+    fn particles_move_on_the_home_screen_and_rest_while_an_app_runs() {
+        let mut harness = Harness::new();
+        let mut out = Vec::new();
+        assert!(harness.scene.draw(harness.now, &mut out), "particles move");
+        let glows = out
+            .iter()
+            .filter(|command| matches!(command, DrawCommand::Gradient { .. }))
+            .count();
+        assert_eq!(glows, PARTICLE_COUNT);
+        // The icons are drawn over them.
+        let first_glow = out
+            .iter()
+            .position(|command| matches!(command, DrawCommand::Gradient { .. }));
+        let first_icon = out.iter().position(
+            |command| matches!(command, DrawCommand::Text { text, .. } if text.content == "="),
+        );
+        assert!(first_glow < first_icon);
+
+        harness.tap_text("=");
+        // Once the app is open, nothing animates, so the viewer can rest.
+        assert!(!harness.scene.draw(harness.now, &mut Vec::new()));
     }
 
     #[test]

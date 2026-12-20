@@ -132,3 +132,51 @@ coordinates, and removes every layer the app created when it stops it.
 - The viewer does not report finished animations, so a host that animates
   an app away removes the app after the animation's duration on its own
   clock.
+
+## 3. Gradients and additive blending are layer properties
+
+**Status:** Accepted\
+**Date:** 2026-12-20
+
+### Context
+
+A launcher background of glowing, breathing particles needs a soft radial
+falloff, light that adds up where particles overlap, and animations that
+keep running. Gradients were listed under custom drawing in
+[open question 1](open-questions.md), which is not decided.
+
+### Decision
+
+- `background_gradient` is a property next to `background_color`: a linear
+  or radial gradient with up to 8 stops, in fractions of the frame,
+  interpolated in premultiplied alpha.
+- `blend_mode` is a property with the values `normal` and `add`, applied to
+  the layer's own content only.
+- `Animate` can repeat a number of times or forever, and autoreverse.
+
+### Rationale
+
+- A gradient fill has a fixed size and is evaluated per pixel in one pass,
+  so it is as safe and bounded as a color. It does not need the drawing
+  language that open question 1 is about, and does not decide it.
+- Blending each layer's own content, not a subtree, needs no offscreen
+  buffer, in keeping with how opacity works.
+- Repeating on the viewer is principle 5 applied: an endless animation must
+  not need endless messages.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Wait for custom drawing (open question 1) | Blocks common shading on a hard, undecided question |
+| Glow from a circle and its blurred shadow | Works today, but has no bright core, and cannot add light |
+| Restart animations from the app on a timer | Costs messages forever, and stutters with the network |
+
+### Consequences
+
+- Open question 1 no longer needs to cover gradient fills, only drawing
+  inside a layer.
+- A viewer needs per-pixel gradients and a second blend function, both
+  cheap on a GPU.
+- A scene with an animation that repeats forever never stops redrawing
+  while it is shown; apps should hide what is off screen.

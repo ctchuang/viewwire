@@ -11,14 +11,18 @@
 //! fragment shader too: a Gaussian-blurred rectangle has a closed form, so no
 //! blur pass or offscreen buffer is needed. A light's highlight is computed
 //! per fragment from the direction toward the eye, which is affine in the
-//! layer's coordinates and so is interpolated exactly. Textures are cached by
-//! content, font, and pixel density, and freed when a frame no longer uses
-//! them.
+//! layer's coordinates and so is interpolated exactly. Gradients are
+//! computed per fragment as well; their stops, too many for vertex
+//! attributes, are uploaded each frame as rows of a float texture. Textures
+//! are cached by content, font, and pixel density, and freed when a frame no
+//! longer uses them. Additive blending is a change of the blend function
+//! between draw calls.
 
 use std::collections::HashMap;
 
 use viewwire_viewer::{
-    Color, DrawCommand, Font, Highlight, HorizontalAlignment, Quad, Rect, Text, VerticalAlignment,
+    BlendMode, Color, DrawCommand, Font, Gradient, GradientShape, Highlight, HorizontalAlignment,
+    MAX_GRADIENT_STOPS, Quad, Rect, Text, VerticalAlignment,
 };
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
@@ -35,13 +39,16 @@ in vec2 a_local;
 // Size of the layer's frame, which text is clipped to and a shadow is
 // hidden under.
 in vec2 a_box;
-// The rectangle that a shadow blurs: x, y, width, height.
+// The rectangle that a shadow blurs: x, y, width, height. For a gradient,
+// its geometry in fractions of the frame: start and end, or center and
+// radii.
 in vec4 a_rect;
-// Standard deviation of a shadow's blur.
+// Standard deviation of a shadow's blur. For a gradient, its row in the
+// gradient texture.
 in float a_sigma;
 // Radius of the corners of the frame and of the shadow's rectangle.
 in float a_corner_radius;
-// 0: fill, 1: text, 2: shadow.
+// 0: fill, 1: text, 2: shadow, 3: linear gradient, 4: radial gradient.
 in float a_kind;
 in vec4 a_color;
 // The highlight: the vector toward the eye (not normalized), the unit normal,
@@ -103,7 +110,49 @@ flat in vec3 v_normal;
 flat in vec3 v_light;
 flat in vec2 v_specular;
 uniform sampler2D u_texture;
+// One row per gradient: two texels of stop positions, then the stops'
+// premultiplied colors. Unused stops repeat the last one.
+uniform highp sampler2D u_gradients;
 out vec4 o_color;
+
+const int MAX_STOPS = 8;
+
+// The gradient's premultiplied color at parameter t: interpolated between
+// the stops around t, and the first or last stop's color beyond them.
+vec4 gradient_color(float t) {
+    int row = int(v_sigma + 0.5);
+    vec4 low = texelFetch(u_gradients, ivec2(0, row), 0);
+    vec4 high = texelFetch(u_gradients, ivec2(1, row), 0);
+    float positions[MAX_STOPS] =
+        float[MAX_STOPS](low.x, low.y, low.z, low.w, high.x, high.y, high.z, high.w);
+    vec4 color = texelFetch(u_gradients, ivec2(2, row), 0);
+    for (int i = 1; i < MAX_STOPS; i++) {
+        vec4 next = texelFetch(u_gradients, ivec2(2 + i, row), 0);
+        float span = positions[i] - positions[i - 1];
+        float f = span > 0.0
+            ? clamp((t - positions[i - 1]) / span, 0.0, 1.0)
+            : step(positions[i], t);
+        color = mix(color, next, f);
+    }
+    return color;
+}
+
+// The gradient parameter at v_local, in the frame's logical pixels: along
+// the line from start to end, or the distance from the center in units of
+// the ellipse's radii. Degenerate geometry gives 1.
+float gradient_parameter() {
+    if (v_kind == 3) {
+        vec2 start = v_rect.xy * v_box;
+        vec2 along = v_rect.zw * v_box - start;
+        float length_squared = dot(along, along);
+        return length_squared > 0.0 ? dot(v_local - start, along) / length_squared : 1.0;
+    }
+    vec2 radius = v_rect.zw * v_box;
+    if (radius.x <= 0.0 || radius.y <= 0.0) {
+        return 1.0;
+    }
+    return length((v_local - v_rect.xy * v_box) / radius);
+}
 
 // The error function, to within about 5e-4 (Abramowitz and Stegun 7.1.27).
 vec2 erf(vec2 x) {
@@ -189,9 +238,13 @@ float blurred_rect() {
 
 void main() {
     float coverage = 1.0;
-    if (v_kind == 0) {
+    vec4 color = v_color;
+    if (v_kind == 0 || v_kind >= 3) {
         if (v_corner_radius > 0.0) {
             coverage = frame_coverage();
+        }
+        if (v_kind >= 3) {
+            color = gradient_color(gradient_parameter());
         }
     } else if (v_kind == 1) {
         coverage = texture(u_texture, v_uv).a;
@@ -205,7 +258,6 @@ void main() {
         // through a translucent background.
         coverage = blurred_rect() * (1.0 - frame_coverage());
     }
-    vec4 color = v_color;
     if (v_specular.x > 0.0) {
         // Blinn-Phong, as Highlight::at in the viewer core.
         vec3 half_vector = normalize(v_light + normalize(v_toward_eye));
@@ -241,7 +293,19 @@ enum Kind {
         rect: Rect,
         sigma: f32,
     },
+    /// A gradient whose stops are in `row` of the gradient texture.
+    Gradient {
+        shape: GradientShape,
+        row: usize,
+    },
 }
+
+/// Texels per row of the gradient texture: two of stop positions, then one
+/// color per stop.
+const GRADIENT_TEXELS: usize = 2 + MAX_GRADIENT_STOPS;
+/// Most gradients drawn in one frame: the smallest maximum texture height
+/// WebGL 2 allows. Gradients beyond it are not drawn.
+const MAX_GRADIENTS: usize = 2048;
 
 const VERTICES_PER_QUAD: usize = 6;
 /// Upper bound on the size of a text texture in device pixels; text beyond
@@ -265,8 +329,16 @@ struct TextTexture {
 
 /// A range of the vertex buffer drawn with one draw call.
 enum Batch {
-    Fills { first: usize, count: usize },
-    Text { first: usize, key: String },
+    Fills {
+        first: usize,
+        count: usize,
+        blend: BlendMode,
+    },
+    Text {
+        first: usize,
+        key: String,
+        blend: BlendMode,
+    },
 }
 
 pub struct Renderer {
@@ -278,6 +350,9 @@ pub struct Renderer {
     viewport_uniform: WebGlUniformLocation,
     vertices: Vec<f32>,
     batches: Vec<Batch>,
+    gradient_texture: WebGlTexture,
+    /// The rows of the gradient texture for this frame.
+    gradient_data: Vec<f32>,
     /// Size of the drawing area in logical (CSS) pixels.
     logical_size: (f32, f32),
     device_pixel_ratio: f32,
@@ -334,12 +409,23 @@ impl Renderer {
         }
 
         let viewport_uniform = uniform(&gl, &program, "u_viewport")?;
-        // The sampler reads texture unit 0, its default.
+        // Text is on texture unit 0, the default; gradients on unit 1.
+        gl.uniform1i(Some(&uniform(&gl, &program, "u_gradients")?), 1);
+        let gradient_texture = gl.create_texture().ok_or("cannot create texture")?;
+        gl.active_texture(Gl::TEXTURE1);
+        gl.bind_texture(Gl::TEXTURE_2D, Some(&gradient_texture));
+        for (parameter, value) in [
+            (Gl::TEXTURE_MIN_FILTER, Gl::NEAREST),
+            (Gl::TEXTURE_MAG_FILTER, Gl::NEAREST),
+            (Gl::TEXTURE_WRAP_S, Gl::CLAMP_TO_EDGE),
+            (Gl::TEXTURE_WRAP_T, Gl::CLAMP_TO_EDGE),
+        ] {
+            gl.tex_parameteri(Gl::TEXTURE_2D, parameter, value as i32);
+        }
+        gl.active_texture(Gl::TEXTURE0);
 
-        // Colors are premultiplied, matching the canvas's default
-        // premultiplied-alpha compositing with the page.
         gl.enable(Gl::BLEND);
-        gl.blend_func(Gl::ONE, Gl::ONE_MINUS_SRC_ALPHA);
+        set_blend(&gl, BlendMode::Normal);
         // Text textures are uploaded premultiplied, so that their alpha is
         // the coverage of each pixel.
         gl.pixel_storei(Gl::UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
@@ -362,6 +448,8 @@ impl Renderer {
             viewport_uniform,
             vertices: Vec::new(),
             batches: Vec::new(),
+            gradient_texture,
+            gradient_data: Vec::new(),
             logical_size: (0.0, 0.0),
             device_pixel_ratio: 1.0,
             text_canvas,
@@ -416,26 +504,46 @@ impl Renderer {
     fn build(&mut self, commands: &[DrawCommand]) {
         self.vertices.clear();
         self.batches.clear();
+        self.gradient_data.clear();
         for command in commands {
             match command {
                 DrawCommand::Fill {
                     quad,
                     color,
                     highlight,
+                    blend,
                 } => {
-                    let m = if quad.corner_radius > 0.0 {
-                        ROUNDED_FILL_MARGIN
-                    } else {
-                        0.0
+                    let whole = fill_area(quad);
+                    let highlight = highlight.as_ref();
+                    self.push_untextured(quad, whole, Kind::Fill, *color, highlight, *blend);
+                }
+                DrawCommand::Gradient {
+                    quad,
+                    gradient,
+                    highlight,
+                    blend,
+                } => {
+                    let row = self.gradient_data.len() / (4 * GRADIENT_TEXELS);
+                    if row >= MAX_GRADIENTS {
+                        continue;
+                    }
+                    push_gradient(&mut self.gradient_data, gradient);
+                    let kind = Kind::Gradient {
+                        shape: gradient.shape,
+                        row,
                     };
-                    let whole = [-m, -m, quad.width + m, quad.height + m];
-                    self.push_untextured(quad, whole, Kind::Fill, *color, highlight.as_ref());
+                    let whole = fill_area(quad);
+                    let highlight = highlight.as_ref();
+                    // The color comes from the gradient texture.
+                    let color = Color::default();
+                    self.push_untextured(quad, whole, kind, color, highlight, *blend);
                 }
                 DrawCommand::Shadow {
                     quad,
                     rect,
                     sigma,
                     color,
+                    blend,
                 } => {
                     let reach = SHADOW_REACH * sigma;
                     let area = [
@@ -448,20 +556,26 @@ impl Renderer {
                         rect: *rect,
                         sigma: *sigma,
                     };
-                    self.push_untextured(quad, area, kind, *color, None);
+                    self.push_untextured(quad, area, kind, *color, None, *blend);
                 }
                 DrawCommand::Text {
                     quad,
                     text,
                     color,
                     highlight,
-                } => self.build_text(quad, text, *color, highlight.as_ref()),
+                    blend,
+                } => self.build_text(quad, text, *color, highlight.as_ref(), *blend),
             }
+        }
+        // The texture always has a row, so that it is complete even when no
+        // gradient uses it.
+        if self.gradient_data.is_empty() {
+            self.gradient_data.resize(4 * GRADIENT_TEXELS, 0.0);
         }
     }
 
     /// Adds a quad without a texture, extending the current batch if it is
-    /// untextured too.
+    /// untextured too and blends the same way.
     fn push_untextured(
         &mut self,
         quad: &Quad,
@@ -469,6 +583,7 @@ impl Renderer {
         kind: Kind,
         color: Color,
         highlight: Option<&Highlight>,
+        blend: BlendMode,
     ) {
         let first = self.vertices.len() / VERTEX_FLOATS;
         push_quad(
@@ -481,10 +596,15 @@ impl Renderer {
             highlight,
         );
         match self.batches.last_mut() {
-            Some(Batch::Fills { count, .. }) => *count += VERTICES_PER_QUAD,
+            Some(Batch::Fills {
+                count,
+                blend: batch_blend,
+                ..
+            }) if *batch_blend == blend => *count += VERTICES_PER_QUAD,
             _ => self.batches.push(Batch::Fills {
                 first,
                 count: VERTICES_PER_QUAD,
+                blend,
             }),
         }
     }
@@ -495,6 +615,7 @@ impl Renderer {
         text: &Text,
         color: Color,
         highlight: Option<&Highlight>,
+        blend: BlendMode,
     ) {
         let scale = self.device_pixel_ratio;
         let css_font = css_font(&text.font, scale);
@@ -543,7 +664,7 @@ impl Renderer {
             color,
             highlight,
         );
-        self.batches.push(Batch::Text { first, key });
+        self.batches.push(Batch::Text { first, key, blend });
     }
 
     /// Draws `content` in white into a new texture, or returns `None` if it
@@ -636,13 +757,23 @@ impl Renderer {
             let view = js_sys::Float32Array::view(&self.vertices);
             gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &view, Gl::STREAM_DRAW);
         }
+        self.upload_gradients();
 
+        let mut current_blend = BlendMode::Normal;
+        set_blend(gl, current_blend);
         for batch in &self.batches {
+            let blend = match batch {
+                Batch::Fills { blend, .. } | Batch::Text { blend, .. } => *blend,
+            };
+            if blend != current_blend {
+                set_blend(gl, blend);
+                current_blend = blend;
+            }
             match batch {
-                Batch::Fills { first, count } => {
+                Batch::Fills { first, count, .. } => {
                     gl.draw_arrays(Gl::TRIANGLES, *first as i32, *count as i32);
                 }
-                Batch::Text { first, key } => {
+                Batch::Text { first, key, .. } => {
                     let Some(texture) = self.text_textures.get(key) else {
                         continue;
                     };
@@ -651,6 +782,34 @@ impl Renderer {
                 }
             }
         }
+    }
+
+    /// Uploads this frame's gradients to texture unit 1.
+    fn upload_gradients(&self) {
+        let rows = self.gradient_data.len() / (4 * GRADIENT_TEXELS);
+        let gl = &self.gl;
+        gl.active_texture(Gl::TEXTURE1);
+        gl.bind_texture(Gl::TEXTURE_2D, Some(&self.gradient_texture));
+        // SAFETY: as for the vertices, the view is consumed by the upload
+        // before any Rust allocation could move or free the data.
+        let result = unsafe {
+            let view = js_sys::Float32Array::view(&self.gradient_data);
+            gl.tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_array_buffer_view(
+                Gl::TEXTURE_2D,
+                0,
+                Gl::RGBA32F as i32,
+                GRADIENT_TEXELS as i32,
+                rows as i32,
+                0,
+                Gl::RGBA,
+                Gl::FLOAT,
+                Some(&view),
+            )
+        };
+        if result.is_err() {
+            web_sys::console::warn_1(&"cannot upload gradients".into());
+        }
+        gl.active_texture(Gl::TEXTURE0);
     }
 
     fn free_unused_textures(&mut self) {
@@ -663,6 +822,40 @@ impl Renderer {
             }
             keep
         });
+    }
+}
+
+/// The area a fill covers, in the quad's coordinates: its frame, extended
+/// with rounded corners so that the shader antialiases the straight edges.
+fn fill_area(quad: &Quad) -> [f32; 4] {
+    let m = if quad.corner_radius > 0.0 {
+        ROUNDED_FILL_MARGIN
+    } else {
+        0.0
+    };
+    [-m, -m, quad.width + m, quad.height + m]
+}
+
+/// Appends a row of the gradient texture for `gradient`: its stop positions,
+/// then its premultiplied colors, with unused stops repeating the last.
+fn push_gradient(data: &mut Vec<f32>, gradient: &Gradient) {
+    let stops = gradient.stops();
+    let last = stops[stops.len() - 1];
+    let stop = |i: usize| stops.get(i).copied().unwrap_or(last);
+    data.extend((0..MAX_GRADIENT_STOPS).map(|i| stop(i).position));
+    for i in 0..MAX_GRADIENT_STOPS {
+        let color = stop(i).color;
+        let a = color.alpha;
+        data.extend_from_slice(&[color.red * a, color.green * a, color.blue * a, a]);
+    }
+}
+
+fn set_blend(gl: &Gl, blend: BlendMode) {
+    // Colors are premultiplied, matching the canvas's default
+    // premultiplied-alpha compositing with the page.
+    match blend {
+        BlendMode::Normal => gl.blend_func(Gl::ONE, Gl::ONE_MINUS_SRC_ALPHA),
+        BlendMode::Add => gl.blend_func(Gl::ONE, Gl::ONE),
     }
 }
 
@@ -684,6 +877,16 @@ fn push_quad(
         Kind::Fill => ([0.0; 4], 0.0, 0.0),
         Kind::Text => ([0.0; 4], 0.0, 1.0),
         Kind::Shadow { rect, sigma } => ([rect.x, rect.y, rect.width, rect.height], sigma, 2.0),
+        Kind::Gradient { shape, row } => match shape {
+            GradientShape::Linear { start, end } => {
+                ([start[0], start[1], end[0], end[1]], row as f32, 3.0)
+            }
+            GradientShape::Radial { center, radius } => (
+                [center[0], center[1], radius[0], radius[1]],
+                row as f32,
+                4.0,
+            ),
+        },
     };
     let a = color.alpha;
     let rgba = [color.red * a, color.green * a, color.blue * a, a];

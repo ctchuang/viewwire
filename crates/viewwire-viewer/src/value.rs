@@ -244,6 +244,139 @@ pub(crate) fn light_from_message(light: &v1::Light) -> Result<Option<Light>, Err
     }))
 }
 
+/// Most stops a gradient can have.
+pub const MAX_GRADIENT_STOPS: usize = 8;
+
+/// The geometry of a gradient, in fractions of the layer's frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GradientShape {
+    Linear {
+        start: [f32; 2],
+        end: [f32; 2],
+    },
+    /// `radius` is never negative.
+    Radial {
+        center: [f32; 2],
+        radius: [f32; 2],
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GradientStop {
+    /// From 0 to 1.
+    pub position: f32,
+    pub color: Color,
+}
+
+/// A validated gradient with at least one stop; see the `Gradient` message.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gradient {
+    pub shape: GradientShape,
+    stops: [GradientStop; MAX_GRADIENT_STOPS],
+    count: usize,
+}
+
+impl Gradient {
+    /// The stops, at least one, with positions that do not decrease.
+    pub fn stops(&self) -> &[GradientStop] {
+        &self.stops[..self.count]
+    }
+
+    /// The same gradient with every stop's color changed by `f`.
+    pub fn map_colors(mut self, f: impl Fn(Color) -> Color) -> Gradient {
+        for stop in &mut self.stops[..self.count] {
+            stop.color = f(stop.color);
+        }
+        self
+    }
+
+    /// Whether an animation can go between the two: the same kind of shape
+    /// and the same number of stops.
+    pub(crate) fn matches(&self, other: &Gradient) -> bool {
+        let same_kind = matches!(
+            (self.shape, other.shape),
+            (GradientShape::Linear { .. }, GradientShape::Linear { .. })
+                | (GradientShape::Radial { .. }, GradientShape::Radial { .. })
+        );
+        same_kind && self.count == other.count
+    }
+}
+
+/// Converts a `Gradient` message: `None` if it has no stops, which means no
+/// gradient.
+pub(crate) fn gradient_from_message(gradient: &v1::Gradient) -> Result<Option<Gradient>, Error> {
+    use v1::gradient::Shape;
+    if gradient.stops.len() > MAX_GRADIENT_STOPS {
+        return Err(Error::OutOfRange("gradient stops"));
+    }
+    if gradient.stops.is_empty() {
+        return Ok(None);
+    }
+    let point = |x: f32, y: f32, what| -> Result<[f32; 2], Error> {
+        Ok([finite(x, what)?, finite(y, what)?])
+    };
+    let shape = match &gradient.shape {
+        Some(Shape::Linear(linear)) => GradientShape::Linear {
+            start: point(linear.start_x, linear.start_y, "gradient start")?,
+            end: point(linear.end_x, linear.end_y, "gradient end")?,
+        },
+        Some(Shape::Radial(radial)) => {
+            let radius = point(radial.radius_x, radial.radius_y, "gradient radius")?;
+            if radius[0] < 0.0 || radius[1] < 0.0 {
+                return Err(Error::OutOfRange("gradient radius"));
+            }
+            GradientShape::Radial {
+                center: point(radial.center_x, radial.center_y, "gradient center")?,
+                radius,
+            }
+        }
+        None => return Err(Error::OutOfRange("gradient shape")),
+    };
+    let mut stops = [GradientStop::default(); MAX_GRADIENT_STOPS];
+    let mut previous = 0.0;
+    for (stop, message) in stops.iter_mut().zip(&gradient.stops) {
+        let position = unit(message.position, "gradient stop position")?;
+        if position < previous {
+            return Err(Error::OutOfRange("gradient stop position"));
+        }
+        previous = position;
+        *stop = GradientStop {
+            position,
+            color: message
+                .color
+                .as_ref()
+                .map(Color::try_from)
+                .transpose()?
+                .unwrap_or_default(),
+        };
+    }
+    Ok(Some(Gradient {
+        shape,
+        stops,
+        count: gradient.stops.len(),
+    }))
+}
+
+/// How a layer's own content is combined with what is beneath it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum BlendMode {
+    #[default]
+    Normal,
+    /// Premultiplied colors are added, as light adds up.
+    Add,
+}
+
+impl BlendMode {
+    fn from_value(value: i32) -> BlendMode {
+        // Unknown values, from a newer protocol version, fall back to the
+        // default.
+        match v1::BlendMode::try_from(value) {
+            Ok(v1::BlendMode::Add) => BlendMode::Add,
+            _ => BlendMode::Normal,
+        }
+    }
+}
+
 /// Longest allowed text content, in UTF-8 bytes.
 pub const MAX_TEXT_BYTES: usize = 4096;
 /// Longest allowed font family name, in bytes.
@@ -437,6 +570,53 @@ impl Lerp for Perspective {
     }
 }
 
+impl Lerp for GradientShape {
+    fn lerp(self, to: Self, t: f32) -> Self {
+        match (self, to) {
+            (
+                GradientShape::Linear { start, end },
+                GradientShape::Linear {
+                    start: to_start,
+                    end: to_end,
+                },
+            ) => GradientShape::Linear {
+                start: start.lerp(to_start, t),
+                end: end.lerp(to_end, t),
+            },
+            (
+                GradientShape::Radial { center, radius },
+                GradientShape::Radial {
+                    center: to_center,
+                    radius: to_radius,
+                },
+            ) => GradientShape::Radial {
+                center: center.lerp(to_center, t),
+                radius: radius.lerp(to_radius, t),
+            },
+            // Animations between different shapes are rejected when they
+            // are applied.
+            _ => to,
+        }
+    }
+}
+
+impl Lerp for Gradient {
+    fn lerp(self, to: Self, t: f32) -> Self {
+        let mut stops = to.stops;
+        for (stop, from) in stops.iter_mut().zip(self.stops).take(to.count) {
+            *stop = GradientStop {
+                position: from.position.lerp(stop.position, t),
+                color: from.color.lerp(stop.color, t),
+            };
+        }
+        Gradient {
+            shape: self.shape.lerp(to.shape, t),
+            stops,
+            count: to.count,
+        }
+    }
+}
+
 impl Lerp for Color {
     fn lerp(self, to: Self, t: f32) -> Self {
         Color {
@@ -465,6 +645,9 @@ pub(crate) struct Properties {
     /// `Some(None)` removes the light.
     pub child_light: Option<Option<Light>>,
     pub corner_radius: Option<f32>,
+    /// `Some(None)` removes the gradient.
+    pub background_gradient: Option<Option<Gradient>>,
+    pub blend_mode: Option<BlendMode>,
 }
 
 impl Properties {
@@ -511,6 +694,12 @@ impl Properties {
                     Ok(radius)
                 })
                 .transpose()?,
+            background_gradient: message
+                .background_gradient
+                .as_ref()
+                .map(gradient_from_message)
+                .transpose()?,
+            blend_mode: message.blend_mode.map(BlendMode::from_value),
         })
     }
 
@@ -526,6 +715,8 @@ impl Properties {
             && self.shadow.is_none()
             && self.child_light.is_none()
             && self.corner_radius.is_none()
+            && self.background_gradient.is_none()
+            && self.blend_mode.is_none()
     }
 }
 

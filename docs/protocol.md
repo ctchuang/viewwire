@@ -7,9 +7,9 @@ which is the authoritative specification. If this document and the `.proto`
 file disagree, the `.proto` file is right and this document needs fixing.
 
 The protocol is at an early stage. It currently covers what a viewer needs to
-draw a tree of colored, optionally rounded rectangles with single lines of
-text, place them in 3D with perspective, light and shadow them, and animate
-them.
+draw a tree of colored or gradient-filled, optionally rounded rectangles
+with single lines of text, place them in 3D with perspective, light and
+shadow them, blend them additively, and animate them, once or repeatedly.
 
 ## Messages and transport
 
@@ -39,7 +39,7 @@ There are four operations:
 A layer is a rectangle in a tree. It is identified by a 32-bit ID chosen by
 the app; ID 0 is not a valid layer.
 
-A layer has eleven visual properties, grouped in `LayerProperties`:
+A layer has thirteen visual properties, grouped in `LayerProperties`:
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
@@ -54,6 +54,8 @@ A layer has eleven visual properties, grouped in `LayerProperties`:
 | `shadow` | `Shadow` | None | A blurred copy of the frame's shape drawn beneath the layer |
 | `child_light` | `Light` | None | A directional light for the layer's descendants |
 | `corner_radius` | float, 0 or more | 0 | Radius of the layer's rounded corners |
+| `background_gradient` | `Gradient` | None | A linear or radial gradient drawn over the background color |
+| `blend_mode` | `BlendMode` | Normal | How the layer's own content combines with what is beneath it |
 
 Every property is optional in the message. `SetLayer` uses this to send only
 what changed: a property that is absent takes its default when the layer is
@@ -82,7 +84,8 @@ each component from 0 to 1.
 ### Text
 
 A layer can show one line of text. The viewer draws a layer's shadow, then
-its background color, then its text, then its children.
+its background color, then its background gradient, then its text, then its
+children.
 
 `Text` holds the content (UTF-8, at most 4096 bytes), a `Font`, and a
 horizontal and a vertical alignment. Setting text with empty content removes
@@ -255,6 +258,65 @@ side, so a square with a large radius is a circle and a wide layer a pill.
 - **Not a clip.** Clipping children is a separate feature, not yet in the
   protocol; the radius only shapes the layer's own content.
 
+### Gradients
+
+`background_gradient` fills the layer, in the same rounded shape as the
+background color and over it, with a gradient of up to 8 color stops. Its
+geometry is in fractions of the frame, so it follows the frame as the frame
+changes:
+
+| Shape | Fields | The parameter t at a point |
+|---|---|---|
+| `LinearGradient` | `start`, `end` | 0 at start, 1 at end, constant along lines perpendicular to the line between them (in logical pixels) |
+| `RadialGradient` | `center`, `radius_x`, `radius_y` | The distance from the center, in units of the ellipse with these radii (fractions of the width and height) |
+
+Each stop has a position from 0 to 1, positions do not decrease, and the
+color at t is interpolated between the stops around it, in premultiplied
+alpha. Before the first stop and after the last, the color is that stop's.
+A gradient with no stops removes it. The stops' colors are lit and take the
+layer's opacity like any other color.
+
+A gradient animates per component (shape and every stop's position and
+color), but only to a gradient of the same shape with the same number of
+stops.
+
+#### Design notes
+
+- **Gradients are fills, not drawing.** Arbitrary drawing inside a layer is
+  still an open question ([open question 1](open-questions.md)), but a
+  gradient fill is as bounded as a color: a fixed amount of data, evaluated
+  per pixel in one pass. Keeping it next to `background_color`, as CSS keeps
+  `background-image`, gives buttons, highlights, and glows their shading
+  without waiting for a drawing language.
+- **Premultiplied interpolation.** A fade from a color to transparent stays
+  that color as it fades, instead of passing through a darker one, which
+  matters most for glows and soft edges.
+- **At most 8 stops.** It covers soft glows and multi-color bands, and lets
+  a viewer keep a gradient's stops in fixed-size storage.
+- **Animating needs matching gradients.** Interpolating between different
+  shapes or numbers of stops has no single obvious meaning, so, as with
+  lights, the app first sets a gradient of the right form and then animates
+  it.
+
+### Blend mode
+
+`blend_mode` is `normal` (the default) or `add`. With `add`, the red, green,
+and blue of the layer's content, premultiplied by its alpha, are added to
+what is already drawn beneath it and clamped to 1, as light adds up: black
+or transparent content changes nothing, and overlapping glows get brighter.
+It applies to the layer's own content (shadow, background color, gradient,
+and text), not to its children, and it cannot be animated.
+
+#### Design notes
+
+- **Own content only.** Blending a whole subtree as a group would need the
+  subtree rendered into an offscreen buffer first, which the protocol
+  avoids, as with opacity. Blending each layer's content directly onto what
+  is beneath it is one change of the blend function on a GPU.
+- **Only `add` so far.** Additive blending is what glows, sparks, and light
+  effects need. Other modes, such as multiply or screen, can be added as new
+  values.
+
 ## The layer tree
 
 The structure of the tree is defined only by each layer's list of children.
@@ -283,14 +345,18 @@ a whole; if the list is absent, the children are unchanged.
 | `duration_ms` | Length of the animation |
 | `delay_ms` | Time to wait before it starts |
 | `easing` | Optional cubic Bezier curve; linear if absent |
+| `repeat_count` | How many more times it plays after the first |
+| `repeat_forever` | Plays until replaced or cancelled |
+| `autoreverse` | Each play goes to the target and back, taking twice the duration |
 
 The rules:
 
 1. **The layer's value changes immediately.** When the transaction is applied,
-   the layer's value for each animated property becomes the value in `to`. For
-   the duration of the animation the viewer displays an interpolated value
-   instead, and when the animation ends it displays the layer's value. The app
-   sends nothing when an animation finishes.
+   the layer's value for each animated property becomes the value the
+   animation ends at: the value in `to`, or with `autoreverse` the start
+   value. While the animation runs the viewer displays an interpolated value
+   instead, and when it ends it displays the layer's value. The app sends
+   nothing when an animation finishes.
 2. **The default start value is what is on screen.** If `from` does not give a
    start value for a property, the animation starts from the value the viewer
    is displaying when the transaction is applied, even if the animation has
@@ -307,9 +373,18 @@ The rules:
 
 Interpolation is linear and per component: x, y, width, and height for a
 frame; red, green, blue, and alpha for a color; each component of a
-transform, shadow, or light. `text` and `backface_visible` cannot be animated;
-`text_color`, `child_perspective`, `shadow`, `child_light`, and
-`corner_radius` can, though a light only between two lights.
+transform, shadow, light, or gradient. `text`, `backface_visible`, and
+`blend_mode` cannot be animated; `text_color`, `child_perspective`,
+`shadow`, `child_light`, `corner_radius`, and `background_gradient` can,
+though a light only between two lights and a gradient only between two of
+the same form.
+
+An animation can repeat: `repeat_count` more times, or forever. With
+`autoreverse` each play goes from the start value to the target and back,
+following the easing curve backward on the way back. The delay comes once,
+before the first play. A repeating animation is still one animation, so
+rules 3 and 4 replace and cancel it as usual. An animation with a duration
+of 0 does not repeat.
 
 ### Design notes
 
@@ -319,6 +394,13 @@ transform, shadow, or light. `text` and `backface_visible` cannot be animated;
 - **Animations have no identity.** Because rules 3 and 4 cover replacement and
   cancellation, an animation needs no ID and there is no operation to remove
   one.
+- **Repetition runs on the viewer.** A breathing glow or a spinner is
+  declared once and runs for as long as it is shown, at no cost on the
+  network (philosophy, principle 5). An app that had to restart such an
+  animation itself would send messages forever, and the motion would
+  stutter with the network.
+- **Autoreverse leaves the start value.** That is where such an animation
+  ends, so the layer shows no jump when it does.
 - **Easing has one mechanism.** A cubic Bezier curve expresses linear,
   ease-in, ease-out, and ease-in-out. Named presets are constants in the app
   library, and the viewer implements a single function.
@@ -350,6 +432,11 @@ The following are invalid:
 - A shadow radius outside 0 to 1000, a light strength (diffuse, ambient, or
   specular) outside 0 to 10, or a light shininess outside 1 to 1000
 - An `Animate` of `child_light` whose start or target is no light
+- A gradient with more than 8 stops, stops but no shape, a stop position
+  outside 0 to 1 or below the one before it, or a negative radius
+- An `Animate` of `background_gradient` whose start or target is no
+  gradient, or whose start and target differ in shape or number of stops
+- An `Animate` whose `to` or `from` contains `blend_mode`
 - Text content longer than 4096 bytes
 - A font family name longer than 64 bytes or containing anything other than
   ASCII letters, digits, spaces, and hyphens
@@ -357,7 +444,8 @@ The following are invalid:
 
 An operation of a kind the viewer does not recognize is not invalid: the
 viewer ignores it, and likewise an envelope whose body it does not recognize.
-An alignment value the viewer does not recognize is treated as the default.
+An alignment or blend mode value the viewer does not recognize is treated
+as the default.
 This lets an app built against a newer protocol version still drive an older
 viewer, at the cost of features the viewer does not have.
 
@@ -408,9 +496,10 @@ The following are deliberately left out of this first version:
 
 - Borders, clipping, per-corner radii, cast shadows, point lights, and
   colored lights
+- Conic gradients, gradients on text, and blend modes other than add
 - Images, custom drawing (see [open-questions.md](open-questions.md)), and
   multi-line or rich text
 - Text measurement reported to the app, and font files sent by the app
-- Repeating and auto-reversing animations, and keyframes
+- Keyframes
 - Notification to the app when an animation finishes
 - Pointer movement, hover, scrolling, keyboard input, and pixel density

@@ -41,7 +41,7 @@ backend.
 | `crates/viewwire-protocol` | Rust types generated from the `.proto` file at build time (`prost` with `protox`, no system `protoc`) |
 | `crates/viewwire-viewer` | Platform-independent viewer core: layer tree, transaction validation, animation; no GPU or network code |
 | `crates/viewwire-web` | Web viewer, compiled to WebAssembly: WebGL 2 renderer (text rasterized by a 2D canvas), WebSocket connection, pointer input |
-| `crates/viewwire-app` | App-side framework: `Ui`, transport-independent `Session`, `App` trait, embedding apps in apps (`Embedded`), text and fonts, and widgets (button, grid layout) |
+| `crates/viewwire-app` | App-side framework: `Ui`, transport-independent `Session`, `App` trait, embedding apps in apps (`Embedded`), text and fonts, and widgets (button, grid layout, particles) |
 | `crates/viewwire-demo-server` | Test server: serves `web/` and runs a launcher with the example apps (calculator, 3D cards) over WebSocket at `/ws` on the same port |
 | `web/` | `index.html`; `web/pkg/` is generated and not committed |
 

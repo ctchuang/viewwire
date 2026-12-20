@@ -62,9 +62,10 @@ message Operation {
 // Layers
 // ---------------------------------------------------------------------------
 
-// A layer is a rectangle in a tree. The viewer draws a layer by filling its
-// frame with its background color and then drawing its children in list
-// order, so later children appear on top of earlier ones.
+// A layer is a rectangle in a tree. The viewer draws a layer's own content
+// (its shadow, background color, background gradient, and text, in that
+// order) and then its children in list order, so later children appear on
+// top of earlier ones.
 //
 // Layers are identified by an ID chosen by the app. ID 0 is not a valid
 // layer ID.
@@ -143,6 +144,82 @@ message LayerProperties {
   // animated.
   // Default: 0, square corners.
   optional float corner_radius = 11;
+
+  // A gradient drawn over the background color, in the same rounded shape.
+  // See Gradient. Can be animated, per component, but only between two
+  // gradients of the same shape (linear or radial) with the same number of
+  // stops: any other Animate of it is invalid, including one whose start or
+  // target is no gradient.
+  // Default: none.
+  Gradient background_gradient = 12;
+
+  // How the layer's own content (shadow, background color, gradient, and
+  // text) is combined with what is already drawn beneath it. Children are
+  // not affected: each has its own. Cannot be animated: an Animate whose `to`
+  // or `from` contains it is invalid.
+  // Default: normal.
+  optional BlendMode blend_mode = 13;
+}
+
+// A value the viewer does not recognize is treated as normal.
+enum BlendMode {
+  // The content covers what is beneath it according to its alpha.
+  BLEND_MODE_NORMAL = 0;
+  // The content's red, green, and blue, premultiplied by its alpha, are
+  // added to what is beneath it and clamped to 1, as light adds up. Black
+  // and transparent content change nothing.
+  BLEND_MODE_ADD = 1;
+}
+
+// A color gradient across a layer. Positions are fractions of the layer's
+// frame: (0, 0) is the top-left corner and (1, 1) the bottom-right corner,
+// and they may lie outside it.
+//
+// Each point of the layer gets a parameter t. For a linear gradient it runs
+// along the line from `start` (0) to `end` (1) and is constant along lines
+// perpendicular to it, measured in the layer's logical pixels, so a diagonal
+// gradient on a wide layer is perpendicular on screen. For a radial gradient
+// it is the distance from `center`, in units of the ellipse with radii
+// `radius_x` and `radius_y` (fractions of the width and height), on which t
+// is 1. The color at t is interpolated between the two stops around it, in
+// premultiplied alpha, so that fading to transparent does not darken; before
+// the first stop and after the last, it is that stop's color. If the start
+// and end points coincide, or a radius is 0, t is 1 everywhere.
+//
+// The stops' colors are lit as described under Light, as background and text
+// colors are, and take the layer's opacity.
+message Gradient {
+  oneof shape {
+    LinearGradient linear = 1;
+    RadialGradient radial = 2;
+  }
+
+  // At most 8 stops, with positions from 0 to 1 that do not decrease. No
+  // stops means no gradient. Stops without a shape, or more than 8 stops,
+  // are invalid.
+  repeated GradientStop stops = 3;
+}
+
+message LinearGradient {
+  float start_x = 1;
+  float start_y = 2;
+  float end_x = 3;
+  float end_y = 4;
+}
+
+message RadialGradient {
+  float center_x = 1;
+  float center_y = 2;
+  // Must not be negative.
+  float radius_x = 3;
+  float radius_y = 4;
+}
+
+message GradientStop {
+  // From 0 to 1.
+  float position = 1;
+  // Default: fully transparent.
+  Color color = 2;
 }
 
 // A drop shadow. It is drawn only outside the layer's frame, so it does not
@@ -364,10 +441,11 @@ message SetRoot {
 // Animates properties of one layer to new values.
 //
 // Each property present in `to` is animated. When the transaction is applied,
-// the layer's value for that property becomes the value in `to`, and the
-// viewer displays a value interpolated from the start value to it over the
-// duration. Once the animation ends the viewer displays the layer's value,
-// so nothing has to be sent when an animation finishes.
+// the layer's value for that property becomes the value at which the
+// animation ends: the value in `to`, or with `autoreverse` the start value.
+// The viewer displays a value interpolated from the start value to the
+// target over the duration. Once the animation ends the viewer displays the
+// layer's value, so nothing has to be sent when an animation finishes.
 //
 // The start value of a property is the value in `from` if it is present
 // there, and otherwise the value the viewer is displaying at the moment the
@@ -377,8 +455,8 @@ message SetRoot {
 //
 // Interpolation is linear and per component: x, y, width, and height for a
 // frame; red, green, blue, and alpha for a color; each component of a
-// transform, shadow, or light. Text and backface_visible cannot be
-// animated.
+// transform, shadow, light, or gradient. Text, backface_visible, and
+// blend_mode cannot be animated.
 //
 // Time is measured on the viewer's clock, starting when the transaction is
 // applied.
@@ -403,6 +481,19 @@ message Animate {
 
   // Maps elapsed time to progress. If absent, progress is linear.
   CubicBezier easing = 6;
+
+  // How many more times the animation plays after the first. Ignored if
+  // repeat_forever is set or the duration is 0.
+  uint32 repeat_count = 7;
+
+  // Plays the animation again and again until it is replaced or cancelled.
+  // Ignored if the duration is 0.
+  bool repeat_forever = 8;
+
+  // Each play goes from the start value to the target and back, taking twice
+  // the duration; the easing curve is followed backward on the way back. The
+  // delay comes only once, before the first play.
+  bool autoreverse = 9;
 }
 
 // A cubic Bezier easing curve from (0, 0) to (1, 1) with control points

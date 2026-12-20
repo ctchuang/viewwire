@@ -4,7 +4,7 @@ use viewwire_protocol::v1::{
     self, LayerList, LayerProperties, Operation, RemoveLayer, SetLayer, SetRoot, operation::Kind,
 };
 
-use crate::{Color, CubicBezier, Light, Rect, Shadow, Text, Transform};
+use crate::{BlendMode, Color, CubicBezier, Gradient, Light, Rect, Shadow, Text, Transform};
 
 /// Identifies a layer. Assigned by [`Ui::create_layer`]; never 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -46,6 +46,13 @@ pub struct Props {
     /// Radius of the corners; the background, text, shadow, and hit testing
     /// follow it, children do not.
     pub corner_radius: Option<f32>,
+    /// Drawn over the background color; [`Gradient::none`] removes it.
+    /// Animates only between gradients of the same shape and number of
+    /// stops.
+    pub background_gradient: Option<Gradient>,
+    /// How the layer's own content combines with what is beneath it.
+    /// Cannot be animated.
+    pub blend_mode: Option<BlendMode>,
 }
 
 impl Props {
@@ -108,6 +115,16 @@ impl Props {
         self
     }
 
+    pub fn background_gradient(mut self, gradient: Gradient) -> Self {
+        self.background_gradient = Some(gradient);
+        self
+    }
+
+    pub fn blend_mode(mut self, mode: BlendMode) -> Self {
+        self.blend_mode = Some(mode);
+        self
+    }
+
     fn into_message(self) -> LayerProperties {
         LayerProperties {
             frame: self.frame,
@@ -121,6 +138,8 @@ impl Props {
             shadow: self.shadow.map(Shadow::to_message),
             child_light: self.child_light.map(Light::to_message),
             corner_radius: self.corner_radius,
+            background_gradient: self.background_gradient.as_ref().map(Gradient::to_message),
+            blend_mode: self.blend_mode.map(|mode| mode as i32),
         }
     }
 }
@@ -132,19 +151,51 @@ pub struct Transition {
     pub delay_ms: u32,
     /// Linear if `None`.
     pub easing: Option<CubicBezier>,
+    /// How many times it plays, at least 1; `None` is forever.
+    pub plays: Option<u32>,
+    /// Whether each play goes to the target and back, ending where it
+    /// started.
+    pub autoreverse: bool,
 }
 
 impl Transition {
-    pub fn new(duration_ms: u32, easing: CubicBezier) -> Self {
+    pub const fn new(duration_ms: u32, easing: CubicBezier) -> Self {
         Transition {
             duration_ms,
             delay_ms: 0,
             easing: Some(easing),
+            plays: Some(1),
+            autoreverse: false,
         }
     }
 
-    pub fn delay(mut self, delay_ms: u32) -> Self {
+    /// Waits before the first play.
+    pub const fn delay(mut self, delay_ms: u32) -> Self {
         self.delay_ms = delay_ms;
+        self
+    }
+
+    /// Plays `plays` times in all.
+    ///
+    /// # Panics
+    ///
+    /// If `plays` is 0.
+    pub const fn plays(mut self, plays: u32) -> Self {
+        assert!(plays > 0, "an animation plays at least once");
+        self.plays = Some(plays);
+        self
+    }
+
+    /// Plays until it is replaced, or the property is set.
+    pub const fn forever(mut self) -> Self {
+        self.plays = None;
+        self
+    }
+
+    /// Goes to the target and back on each play, taking twice the duration;
+    /// the layer is left at the start value.
+    pub const fn autoreverse(mut self) -> Self {
+        self.autoreverse = true;
         self
     }
 }
@@ -292,6 +343,7 @@ impl Ui {
                 props.backface_visible.is_none(),
                 "backface visibility cannot be animated"
             );
+            assert!(props.blend_mode.is_none(), "blend mode cannot be animated");
         }
         let from = from.into_message();
         let from = (from != v1::LayerProperties::default()).then_some(from);
@@ -302,6 +354,9 @@ impl Ui {
             duration_ms: transition.duration_ms,
             delay_ms: transition.delay_ms,
             easing: transition.easing,
+            repeat_count: transition.plays.map_or(0, |plays| plays - 1),
+            repeat_forever: transition.plays.is_none(),
+            autoreverse: transition.autoreverse,
         }));
     }
 
@@ -561,6 +616,65 @@ mod tests {
         );
         ui.set(stage, Props::new().child_light(Light::NONE));
         apply(&mut ui, &mut scene);
+    }
+
+    #[test]
+    fn viewer_accepts_gradients_blending_and_repeats() {
+        let mut ui = Ui::new();
+        let mut scene = Scene::new();
+        let glow = |alpha| {
+            Gradient::radial([0.5, 0.5], [0.5, 0.5])
+                .stop(0.0, hex(0xffffff))
+                .stop(0.3, crate::rgba(0.4, 0.7, 1.0, alpha))
+                .stop(1.0, crate::rgba(0.4, 0.7, 1.0, 0.0))
+        };
+        let root = ui.create_layer(
+            Props::new()
+                .frame(rect(0.0, 0.0, 400.0, 300.0))
+                .background_gradient(
+                    Gradient::linear([0.0, 0.0], [0.0, 1.0])
+                        .stop(0.0, hex(0x000000))
+                        .stop(1.0, hex(0x223344)),
+                ),
+        );
+        let particle = ui.create_layer(
+            Props::new()
+                .frame(rect(100.0, 100.0, 40.0, 40.0))
+                .background_gradient(glow(0.8))
+                .blend_mode(crate::BlendMode::Add),
+        );
+        ui.set_children(root, &[particle]);
+        ui.set_root(root);
+        ui.animate(
+            particle,
+            Props::new().background_gradient(glow(0.2)).opacity(0.3),
+            Transition::new(2000, crate::easing::EASE_IN_OUT)
+                .forever()
+                .autoreverse(),
+        );
+        ui.animate(
+            particle,
+            Props::new().frame(rect(120.0, 90.0, 40.0, 40.0)),
+            Transition::new(5000, crate::easing::EASE_IN_OUT)
+                .plays(3)
+                .delay(500),
+        );
+        apply(&mut ui, &mut scene);
+        assert!(scene.draw(1e7, &mut Vec::new()), "breathes forever");
+        ui.set(root, Props::new().background_gradient(Gradient::none()));
+        apply(&mut ui, &mut scene);
+    }
+
+    #[test]
+    #[should_panic(expected = "blend mode cannot be animated")]
+    fn rejects_animated_blend_mode() {
+        let mut ui = Ui::new();
+        let layer = ui.create_layer(Props::new());
+        ui.animate(
+            layer,
+            Props::new().blend_mode(crate::BlendMode::Add),
+            Transition::new(100, crate::easing::LINEAR),
+        );
     }
 
     #[test]

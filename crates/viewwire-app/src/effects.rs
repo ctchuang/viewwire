@@ -1,4 +1,4 @@
-//! Shadows and lights.
+//! Shadows, lights, and gradients.
 
 use viewwire_protocol::v1;
 
@@ -99,6 +99,92 @@ impl Light {
             ambient: Some(self.ambient),
             specular: Some(self.specular),
             shininess: Some(self.shininess),
+        }
+    }
+}
+
+/// The geometry of a gradient, in fractions of the layer's frame: (0, 0) is
+/// its top-left corner and (1, 1) its bottom-right corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GradientShape {
+    /// Along the line from `start` to `end`.
+    Linear { start: [f32; 2], end: [f32; 2] },
+    /// Out from `center` to the ellipse with radii `radius`, as fractions of
+    /// the width and height.
+    Radial { center: [f32; 2], radius: [f32; 2] },
+}
+
+/// A gradient drawn over a layer's background color, with up to 8 stops.
+/// Colors between stops are interpolated in premultiplied alpha, so fading
+/// to transparent does not darken.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gradient {
+    pub shape: GradientShape,
+    /// Positions from 0 to 1, in order, and their colors.
+    pub stops: Vec<(f32, Color)>,
+}
+
+impl Gradient {
+    /// No gradient; setting it removes a layer's gradient.
+    pub fn none() -> Gradient {
+        Gradient {
+            shape: GradientShape::Linear {
+                start: [0.0; 2],
+                end: [0.0; 2],
+            },
+            stops: Vec::new(),
+        }
+    }
+
+    pub fn linear(start: [f32; 2], end: [f32; 2]) -> Gradient {
+        Gradient {
+            shape: GradientShape::Linear { start, end },
+            stops: Vec::new(),
+        }
+    }
+
+    pub fn radial(center: [f32; 2], radius: [f32; 2]) -> Gradient {
+        Gradient {
+            shape: GradientShape::Radial { center, radius },
+            stops: Vec::new(),
+        }
+    }
+
+    /// Adds a stop after the others.
+    pub fn stop(mut self, position: f32, color: Color) -> Gradient {
+        self.stops.push((position, color));
+        self
+    }
+
+    pub(crate) fn to_message(&self) -> v1::Gradient {
+        let shape = (!self.stops.is_empty()).then_some(match self.shape {
+            GradientShape::Linear { start, end } => {
+                v1::gradient::Shape::Linear(v1::LinearGradient {
+                    start_x: start[0],
+                    start_y: start[1],
+                    end_x: end[0],
+                    end_y: end[1],
+                })
+            }
+            GradientShape::Radial { center, radius } => {
+                v1::gradient::Shape::Radial(v1::RadialGradient {
+                    center_x: center[0],
+                    center_y: center[1],
+                    radius_x: radius[0],
+                    radius_y: radius[1],
+                })
+            }
+        });
+        v1::Gradient {
+            shape,
+            stops: self
+                .stops
+                .iter()
+                .map(|&(position, color)| v1::GradientStop {
+                    position,
+                    color: Some(color),
+                })
+                .collect(),
         }
     }
 }
