@@ -211,7 +211,10 @@ or to the unlit component if that is above 1 (an HDR color), so light never
 makes a color brighter than SDR white or than it already is.
 With the default strengths of 0.5 each, a layer that faces the light keeps
 its colors, and one turned edge-on to it is drawn at half brightness. A light
-whose direction is all zeros means none.
+whose direction is all zeros means none. One whose direction only comes out
+as zero while it is drawn, halfway through turning around or under a layer
+scaled to nothing, gives way to the light from above, so that what it lights
+does not flash unlit.
 
 A light can also add a white highlight, `specular` strong (default 0, none),
 computed at every point of a layer rather than flat (Blinn-Phong):

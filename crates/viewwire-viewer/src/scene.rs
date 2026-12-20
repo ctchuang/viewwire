@@ -762,10 +762,13 @@ impl Scene {
             } else {
                 (Mat4::IDENTITY, inherited.eye)
             };
-            let children_light = match layer.displayed_light(now) {
-                Some(light) => SceneLight::new(&light, &to_space),
-                None => inherited.light,
-            };
+            // A light whose direction collapses, halfway through turning
+            // around or under a layer scaled to nothing, leaves the light
+            // from above, so that its descendants do not flash unlit.
+            let children_light = layer
+                .displayed_light(now)
+                .and_then(|light| SceneLight::new(&light, &to_space))
+                .or(inherited.light);
             let placed = Placed {
                 id,
                 layer,
@@ -2267,6 +2270,49 @@ mod tests {
             .apply(&tx(vec![set_props(2, own_light)]), 0.0)
             .unwrap();
         assert_eq!(reds(&scene, 0.0), vec![1.0, 0.5, 1.0, 0.5]);
+    }
+
+    #[test]
+    fn a_light_whose_direction_collapses_leaves_the_light_from_above() {
+        let mut scene = small_tree();
+        let turning = v1::Animate {
+            layer_id: 2,
+            from: Some(v1::LayerProperties {
+                child_light: Some(light(0.0, 0.0, 1.0)),
+                ..Default::default()
+            }),
+            to: Some(v1::LayerProperties {
+                child_light: Some(light(0.0, 0.0, -1.0)),
+                ..Default::default()
+            }),
+            duration_ms: 100,
+            ..Default::default()
+        };
+        scene
+            .apply(
+                &tx(vec![
+                    set_layer(4, rect(0.0, 0.0, 2.0, 2.0), None),
+                    set_layer(2, rect(1.0, 1.0, 5.0, 5.0), Some(vec![4])),
+                    // From the side: the ambient half.
+                    set_props(
+                        1,
+                        v1::LayerProperties {
+                            child_light: Some(light(1.0, 0.0, 0.0)),
+                            ..Default::default()
+                        },
+                    ),
+                    v1::Operation {
+                        kind: Some(Kind::Animate(turning)),
+                    },
+                ]),
+                0.0,
+            )
+            .unwrap();
+        // Fills: 1, 2, 4 (grandchild), 3. At the start layer 2's light
+        // shines straight at layer 4; halfway its direction is all zeros,
+        // and layer 4 is lit from above, from the side.
+        assert_eq!(reds(&scene, 0.0), vec![1.0, 0.5, 1.0, 0.5]);
+        assert_eq!(reds(&scene, 50.0), vec![1.0, 0.5, 0.5, 0.5]);
     }
 
     #[test]

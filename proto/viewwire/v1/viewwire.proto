@@ -339,7 +339,10 @@ message Shadow {
 message Light {
   // The direction toward the light, in the coordinates of the layer that
   // holds the light, with z toward the viewer. It need not be a unit vector.
-  // All zeros means "none": no light is set.
+  // All zeros means "none": no light is set. A light whose direction comes
+  // out as zero only while it is drawn, halfway through an animation that
+  // turns it around, or under a layer scaled to nothing, gives way to the
+  // light from above for that moment.
   float direction_x = 1;
   float direction_y = 2;
   float direction_z = 3;
