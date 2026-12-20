@@ -421,8 +421,8 @@ impl Ui {
     ///
     /// # Panics
     ///
-    /// If `to` contains text or backface visibility, which cannot be
-    /// animated.
+    /// If `to` sets no properties, or sets text, backface visibility, blend
+    /// mode, or a background image, which cannot be animated.
     pub fn animate(&mut self, id: LayerId, to: Props, transition: Transition) {
         self.animate_from(id, Props::new(), to, transition);
     }
@@ -433,8 +433,9 @@ impl Ui {
     ///
     /// # Panics
     ///
-    /// If `from` or `to` contains text or backface visibility, which cannot
-    /// be animated.
+    /// If `to` sets no properties, or `from` or `to` sets text, backface
+    /// visibility, blend mode, or a background image, which cannot be
+    /// animated.
     pub fn animate_from(&mut self, id: LayerId, from: Props, to: Props, transition: Transition) {
         self.animate_through(id, from, Keyframes::new(), to, transition);
     }
@@ -445,7 +446,8 @@ impl Ui {
     ///
     /// # Panics
     ///
-    /// If `from` or `to` contains text or backface visibility, which cannot
+    /// If `to` sets no properties, `from`, `to`, or a keyframe sets text,
+    /// backface visibility, blend mode, or a background image, which cannot
     /// be animated, or a keyframe does not set exactly the properties that
     /// `to` sets.
     pub fn animate_through(
@@ -465,6 +467,10 @@ impl Ui {
         let from = from.into_message();
         let from = (from != v1::LayerProperties::default()).then_some(from);
         let to = to.into_message();
+        assert!(
+            to != v1::LayerProperties::default(),
+            "an animation needs a target"
+        );
         let keyframe_easings = match keyframes.easing {
             Some(easing) if !keyframes.keyframes.is_empty() => {
                 vec![easing; keyframes.keyframes.len() + 1]
@@ -931,6 +937,18 @@ mod tests {
         ui.animate(
             layer,
             Props::new().background_image("/a.png"),
+            Transition::new(100, crate::easing::LINEAR),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "an animation needs a target")]
+    fn rejects_animations_without_a_target() {
+        let mut ui = Ui::new();
+        let layer = ui.create_layer(Props::new());
+        ui.animate(
+            layer,
+            Props::new(),
             Transition::new(100, crate::easing::LINEAR),
         );
     }
