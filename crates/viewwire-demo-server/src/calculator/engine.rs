@@ -365,4 +365,43 @@ mod tests {
         // Twice cancels out.
         assert_eq!(run("nn5"), "5");
     }
+
+    #[test]
+    fn equals_again_keeps_the_result() {
+        // Unlike some calculators, equals does not repeat the last
+        // operation.
+        assert_eq!(run("2+3=="), "5");
+    }
+
+    #[test]
+    fn percent_of_the_display_can_be_the_right_operand() {
+        assert_eq!(run("200+%="), "202");
+    }
+
+    #[test]
+    fn an_operator_shows_an_error_too_and_a_digit_starts_over() {
+        assert_eq!(run("1/0+"), "Error");
+        assert_eq!(run("1/0+5"), "5");
+    }
+
+    #[test]
+    fn errors_on_negative_overflow_and_rounds_at_the_edge() {
+        assert_eq!(run("0-999999999-1="), "Error");
+        assert_eq!(run("999999999*0.5="), "500000000");
+    }
+
+    #[test]
+    fn entry_stops_at_the_digit_limit() {
+        assert_eq!(run("0.123456789"), "0.12345678");
+        // No point after nine digits: nothing could follow it.
+        assert_eq!(run("123456789."), "123456789");
+    }
+
+    #[test]
+    fn formats_numbers_at_the_edges_of_the_display() {
+        assert_eq!(format_number(0.9999999999).as_deref(), Some("1"));
+        assert_eq!(format_number(999999999.4).as_deref(), Some("999999999"));
+        assert_eq!(format_number(-0.000000001).as_deref(), Some("0"));
+        assert_eq!(format_number(-123.456).as_deref(), Some("-123.456"));
+    }
 }
