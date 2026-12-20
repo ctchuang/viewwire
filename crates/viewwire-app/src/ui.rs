@@ -369,6 +369,8 @@ impl Ui {
             repeat_count: transition.plays.map_or(0, |plays| plays - 1),
             repeat_forever: transition.plays.is_none(),
             autoreverse: transition.autoreverse,
+            keyframes: Vec::new(),
+            keyframe_easings: Vec::new(),
         }));
     }
 

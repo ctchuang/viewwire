@@ -425,6 +425,8 @@ a whole; if the list is absent, the children are unchanged.
 | `repeat_count` | How many more times it plays after the first |
 | `repeat_forever` | Plays until replaced or cancelled |
 | `autoreverse` | Each play goes to the target and back, taking twice the duration |
+| `keyframes` | Values to pass through on the way to the target, making a timeline |
+| `keyframe_easings` | Optional easing of each segment of the timeline |
 
 The rules:
 
@@ -464,6 +466,23 @@ before the first play. A repeating animation is still one animation, so
 rules 3 and 4 replace and cancel it as usual. An animation with a duration
 of 0 does not repeat.
 
+### Timelines
+
+An animation with `keyframes` is a timeline: it passes through each
+keyframe's values on its way from the start value to `to`, like a bounce
+that overshoots its target and settles. A keyframe has an `offset`, the
+fraction of the progress at which it is reached, from 0 at the start value
+to 1 at `to`, and `values`, which must set exactly the properties that `to`
+sets. Offsets increase strictly and lie between 0 and 1, exclusive.
+
+`easing` still maps elapsed time to progress through the whole timeline.
+Between two neighboring points (the start value, the keyframes, and `to`),
+progress is mapped by that segment's curve in `keyframe_easings`, which is
+either empty, for linear segments, or has one more curve than there are
+keyframes. Everything else is the same as for any animation: the layer's
+value becomes `to` at once, and a timeline repeats, autoreverses, is
+replaced, and is cancelled as one animation.
+
 ### Design notes
 
 - **`to` and `from` reuse `LayerProperties`.** There is no enumeration of
@@ -479,6 +498,12 @@ of 0 does not repeat.
   stutter with the network.
 - **Autoreverse leaves the start value.** That is where such an animation
   ends, so the layer shows no jump when it does.
+- **Keyframes live in `Animate`.** A timeline is still one animation of
+  some properties of one layer, so it gets no operation, identity, or
+  property names of its own, and rules 1 to 5 apply unchanged. Keyframes
+  reuse `LayerProperties` like `to` and `from`. Requiring every keyframe to
+  set the same properties keeps each segment a plain interpolation; a
+  property with other keyframes goes in an animation of its own.
 - **Easing has one mechanism.** A cubic Bezier curve expresses linear,
   ease-in, ease-out, and ease-in-out. Named presets are constants in the app
   library, and the viewer implements a single function.
@@ -515,6 +540,11 @@ The following are invalid:
   outside 0 to 1 or below the one before it, or a negative radius
 - An `Animate` of `background_gradient` whose start or target is no
   gradient, or whose start and target differ in shape or number of stops
+- An `Animate` with a keyframe that does not set exactly the properties of
+  `to`, keyframe offsets that do not increase strictly between 0 and 1,
+  exclusive, or a number of `keyframe_easings` other than zero or one more
+  than the keyframes. A keyframe of `child_light`, `background_gradient`, or
+  `subtree_effect` must also follow the rules for animating that property
 - An `Animate` whose `to` or `from` contains `blend_mode`
 - A lens strength outside 0 to 0.9, or a lens radius outside 0 to 1
 - An `Animate` of `subtree_effect` whose start or target is no effect, or
@@ -607,6 +637,5 @@ The following are deliberately left out of this first version:
 - Images, custom drawing (see [open-questions.md](open-questions.md)), and
   multi-line or rich text
 - Text measurement reported to the app, and font files sent by the app
-- Keyframes
 - Notification to the app when an animation finishes
 - Scrolling, keyboard input, and pixel density

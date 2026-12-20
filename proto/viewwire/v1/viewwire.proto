@@ -543,6 +543,33 @@ message Animate {
   // the duration; the easing curve is followed backward on the way back. The
   // delay comes only once, before the first play.
   bool autoreverse = 9;
+
+  // Values the animation passes through on its way from the start value to
+  // `to`, making it a timeline. Each keyframe must set exactly the
+  // properties that `to` sets, and offsets must increase strictly and lie
+  // between 0 and 1, exclusive. Without keyframes the animation goes
+  // straight from the start value to `to`.
+  //
+  // `easing` still maps elapsed time to progress through the whole
+  // timeline. Within it, progress between two neighboring points (the start
+  // value, the keyframes in order, and `to`) is mapped by that segment's
+  // easing in `keyframe_easings`.
+  repeated Keyframe keyframes = 10;
+
+  // The easing of each segment of the timeline, in order: empty, for linear
+  // segments, or exactly one more than there are keyframes. Invalid
+  // otherwise.
+  repeated CubicBezier keyframe_easings = 11;
+}
+
+// A point on an animation's timeline.
+message Keyframe {
+  // Where on the timeline, as a fraction of the progress from the start
+  // value (0) to `to` (1).
+  float offset = 1;
+
+  // The values at this point.
+  LayerProperties values = 2;
 }
 
 // A cubic Bezier easing curve from (0, 0) to (1, 1) with control points

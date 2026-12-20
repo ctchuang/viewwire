@@ -810,6 +810,27 @@ impl Properties {
         })
     }
 
+    /// Which properties are set, one flag each, for comparing the sets of
+    /// properties that two messages set.
+    pub fn present(&self) -> [bool; 14] {
+        [
+            self.frame.is_some(),
+            self.opacity.is_some(),
+            self.background_color.is_some(),
+            self.text.is_some(),
+            self.text_color.is_some(),
+            self.transform.is_some(),
+            self.child_perspective.is_some(),
+            self.backface_visible.is_some(),
+            self.shadow.is_some(),
+            self.child_light.is_some(),
+            self.corner_radius.is_some(),
+            self.background_gradient.is_some(),
+            self.blend_mode.is_some(),
+            self.subtree_effect.is_some(),
+        ]
+    }
+
     pub fn is_empty(&self) -> bool {
         self.frame.is_none()
             && self.opacity.is_none()

@@ -384,3 +384,48 @@ report crosses the network to the app.
   new position over a short time to smooth it.
 - The viewer's coalescing is a rule of the protocol, so apps must not rely
   on seeing every position.
+
+## 8. Timelines are keyframes in an animation
+
+**Status:** Accepted\
+**Date:** 2026-12-21
+
+### Context
+
+An icon that wobbles like jelly when the mouse enters it overshoots its
+size, comes back past it, and settles. One animation goes straight from a
+start value to a target along one easing curve, so it cannot pass through
+several values. Chaining animations by delay does not work either: a new
+animation on a property replaces the one running on it.
+
+### Decision
+
+- `Animate` gains `keyframes`: values the animation passes through on its
+  way to `to`, each at an offset between 0 and 1 of its progress, and
+  `keyframe_easings`, an optional curve for each segment.
+- Every keyframe sets exactly the properties that `to` sets.
+- `easing`, repetition, autoreverse, replacement, and cancellation keep
+  their meaning for the timeline as a whole.
+
+### Rationale
+
+- A wobble, a bounce, or a pulse is declared once and plays on the viewer,
+  smooth whatever the network does (principle 5).
+- Keeping a timeline one animation leaves the rules, and the lack of
+  animation identity, unchanged.
+- The same properties in every keyframe keep the viewer's work a plain
+  interpolation per segment; properties that need other keyframes go in
+  separate animations, which run side by side.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| A spring with mass, stiffness, and damping | One kind of motion only; keyframes can approximate it and express others |
+| Animations queued one after another | Needs identity or ordering rules that replacement does not have |
+| Keyframes that each set any properties | Every property needs its own list of segments; little gain over separate animations |
+
+### Consequences
+
+- The app library offers `Keyframes` and `Ui::animate_through`.
+- A spring can be added later as an easing, if keyframes are not enough.

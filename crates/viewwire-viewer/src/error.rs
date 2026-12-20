@@ -29,6 +29,10 @@ pub enum Error {
     /// An animation of a layer's subtree effect starts or ends without one,
     /// or changes its kind.
     AnimatedEffectMismatch(u32),
+    /// An animation of the layer has keyframes that do not set the same
+    /// properties as its target, offsets that are out of order or outside 0
+    /// to 1, or a number of segment easings that does not fit.
+    InvalidKeyframes(u32),
     /// A font family name is too long or contains a disallowed character.
     InvalidFontFamily,
 }
@@ -68,6 +72,9 @@ impl fmt::Display for Error {
                     "animation of the gradient of layer {id} starts or ends without one, \
                      or changes its shape or number of stops"
                 )
+            }
+            Error::InvalidKeyframes(id) => {
+                write!(f, "keyframes of the animation of layer {id} are not valid")
             }
             Error::InvalidFontFamily => write!(f, "font family name is not valid"),
         }

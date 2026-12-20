@@ -1,12 +1,16 @@
+use std::rc::Rc;
+
 use crate::CubicBezier;
 use crate::value::Lerp;
 
 /// An animation of one property of one layer. Times are milliseconds on the
 /// viewer's clock.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Animation<T> {
     pub from: T,
     pub to: T,
+    /// Values between `from` and `to`, if the animation is a timeline.
+    pub timeline: Option<Rc<Timeline<T>>>,
     /// When interpolation begins: the time the transaction was applied plus
     /// the delay.
     pub start: f64,
@@ -14,6 +18,42 @@ pub(crate) struct Animation<T> {
     pub duration: f64,
     pub easing: Option<CubicBezier>,
     pub repeat: Repeat,
+}
+
+/// The points an animation passes through between its start value and its
+/// target.
+#[derive(Debug)]
+pub(crate) struct Timeline<T> {
+    /// Offsets, increasing strictly between 0 and 1, and the values there.
+    pub keyframes: Vec<(f32, T)>,
+    /// The easing of each segment, one more than there are keyframes, or
+    /// empty for linear segments.
+    pub easings: Vec<CubicBezier>,
+}
+
+impl<T: Lerp> Timeline<T> {
+    /// The value at `progress` along the timeline from `from` to `to`.
+    fn value_at(&self, from: T, to: T, progress: f32) -> T {
+        // The segment that holds the progress; progress outside 0 to 1, from
+        // an easing that overshoots, continues the first or last segment.
+        let index = self
+            .keyframes
+            .iter()
+            .take_while(|(offset, _)| *offset <= progress)
+            .count();
+        let point = |index: usize| match index {
+            0 => (0.0, from),
+            index if index > self.keyframes.len() => (1.0, to),
+            index => self.keyframes[index - 1],
+        };
+        let (start, start_value) = point(index);
+        let (end, end_value) = point(index + 1);
+        let mut fraction = (progress - start) / (end - start);
+        if let Some(curve) = self.easings.get(index) {
+            fraction = curve.progress(fraction);
+        }
+        start_value.lerp(end_value, fraction)
+    }
 }
 
 /// How often an animation plays.
@@ -73,7 +113,10 @@ impl<T: Lerp> Animation<T> {
             Some(curve) => curve.progress(fraction),
             None => fraction,
         };
-        Some(self.from.lerp(self.to, progress))
+        Some(match &self.timeline {
+            Some(timeline) => timeline.value_at(self.from, self.to, progress),
+            None => self.from.lerp(self.to, progress),
+        })
     }
 }
 
@@ -93,11 +136,51 @@ mod tests {
         Animation {
             from: 0.0,
             to: 1.0,
+            timeline: None,
             start: 100.0,
             duration: 200.0,
             easing: None,
             repeat: Repeat::ONCE,
         }
+    }
+
+    #[test]
+    fn a_timeline_passes_through_its_keyframes() {
+        let animation = Animation {
+            timeline: Some(Rc::new(Timeline {
+                keyframes: vec![(0.25, 2.0), (0.5, -1.0)],
+                easings: Vec::new(),
+            })),
+            ..opacity_animation()
+        };
+        // From 0 up to 2 in the first quarter, down to -1 in the second,
+        // then up to 1.
+        assert_eq!(animation.value_at(125.0), Some(1.0));
+        assert_eq!(animation.value_at(150.0), Some(2.0));
+        assert_eq!(animation.value_at(175.0), Some(0.5));
+        assert_eq!(animation.value_at(250.0), Some(0.0));
+        assert_eq!(
+            animation.value_at(299.0).map(|v| (v * 100.0).round()),
+            Some(98.0)
+        );
+    }
+
+    #[test]
+    fn each_segment_of_a_timeline_has_its_easing() {
+        let ease_in = crate::CubicBezier::new(0.42, 0.0, 1.0, 1.0).unwrap();
+        let linear = crate::CubicBezier::new(0.0, 0.0, 1.0, 1.0).unwrap();
+        let animation = Animation {
+            timeline: Some(Rc::new(Timeline {
+                keyframes: vec![(0.5, 1.0)],
+                easings: vec![ease_in, linear],
+            })),
+            to: 0.0,
+            ..opacity_animation()
+        };
+        // Halfway through the first segment, eased in.
+        assert!(animation.value_at(150.0).unwrap() < 0.4);
+        // Halfway through the second, linear.
+        assert!((animation.value_at(250.0).unwrap() - 0.5).abs() < 1e-4);
     }
 
     #[test]

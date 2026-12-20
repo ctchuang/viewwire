@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use viewwire_protocol::v1::{self, operation::Kind};
 
-use crate::animation::{Animation, Repeat, displayed};
+use crate::animation::{Animation, Repeat, Timeline, displayed};
 use crate::matrix::Mat4;
 use crate::value::{
     BlendMode, Gradient, Light, Perspective, Properties, Shadow, SubtreeEffect, Transform,
@@ -1110,6 +1110,33 @@ impl Txn<'_> {
             return Err(Error::NotAnimatable(op.layer_id, "blend_mode"));
         }
         let easing = op.easing.as_ref().map(CubicBezier::try_from).transpose()?;
+        let keyframes = op
+            .keyframes
+            .iter()
+            .map(|keyframe| {
+                Ok((
+                    keyframe.offset,
+                    Properties::from_message(keyframe.values.as_ref())?,
+                ))
+            })
+            .collect::<Result<Vec<(f32, Properties)>, Error>>()?;
+        let keyframe_easings = op
+            .keyframe_easings
+            .iter()
+            .map(CubicBezier::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut last_offset = 0.0;
+        for (offset, values) in &keyframes {
+            // Also rejects offsets that are not finite.
+            if !(*offset > last_offset && *offset < 1.0) || values.present() != to.present() {
+                return Err(Error::InvalidKeyframes(op.layer_id));
+            }
+            last_offset = *offset;
+        }
+        if !keyframe_easings.is_empty() && keyframe_easings.len() != keyframes.len() + 1 {
+            return Err(Error::InvalidKeyframes(op.layer_id));
+        }
+        let offsets: Vec<f32> = keyframes.iter().map(|(offset, _)| *offset).collect();
         let start = now + f64::from(op.delay_ms);
         let duration = f64::from(op.duration_ms);
         let instant = op.delay_ms == 0 && op.duration_ms == 0;
@@ -1136,10 +1163,15 @@ impl Txn<'_> {
                     let start_value = from
                         .$value
                         .unwrap_or_else(|| displayed(layer.$value, &layer.$animation, now));
+                    let values = keyframes
+                        .iter()
+                        .map(|(_, values)| values.$value.expect("checked above"))
+                        .collect();
                     layer.$value = if ends_at_start { start_value } else { target };
                     layer.$animation = (!instant).then_some(Animation {
                         from: start_value,
                         to: target,
+                        timeline: make_timeline(&offsets, values, &keyframe_easings),
                         start,
                         duration,
                         easing,
@@ -1165,10 +1197,16 @@ impl Txn<'_> {
             let (Some(start_value), Some(target)) = (start_value, target) else {
                 return Err(Error::AnimatedMissingLight(op.layer_id));
             };
+            let values = keyframes
+                .iter()
+                .map(|(_, values)| values.child_light.flatten())
+                .collect::<Option<Vec<_>>>()
+                .ok_or(Error::AnimatedMissingLight(op.layer_id))?;
             layer.child_light = Some(if ends_at_start { start_value } else { target });
             layer.child_light_animation = (!instant).then_some(Animation {
                 from: start_value,
                 to: target,
+                timeline: make_timeline(&offsets, values, &keyframe_easings),
                 start,
                 duration,
                 easing,
@@ -1187,10 +1225,17 @@ impl Txn<'_> {
             if !start_value.matches(&target) {
                 return Err(Error::AnimatedGradientMismatch(op.layer_id));
             }
+            let values = keyframes
+                .iter()
+                .map(|(_, values)| values.background_gradient.flatten())
+                .collect::<Option<Vec<_>>>()
+                .filter(|values| values.iter().all(|value| value.matches(&target)))
+                .ok_or(Error::AnimatedGradientMismatch(op.layer_id))?;
             layer.background_gradient = Some(if ends_at_start { start_value } else { target });
             layer.background_gradient_animation = (!instant).then_some(Animation {
                 from: start_value,
                 to: target,
+                timeline: make_timeline(&offsets, values, &keyframe_easings),
                 start,
                 duration,
                 easing,
@@ -1209,10 +1254,17 @@ impl Txn<'_> {
             if !start_value.matches(&target) {
                 return Err(Error::AnimatedEffectMismatch(op.layer_id));
             }
+            let values = keyframes
+                .iter()
+                .map(|(_, values)| values.subtree_effect.flatten())
+                .collect::<Option<Vec<_>>>()
+                .filter(|values| values.iter().all(|value| value.matches(&target)))
+                .ok_or(Error::AnimatedEffectMismatch(op.layer_id))?;
             layer.subtree_effect = Some(if ends_at_start { start_value } else { target });
             layer.subtree_effect_animation = (!instant).then_some(Animation {
                 from: start_value,
                 to: target,
+                timeline: make_timeline(&offsets, values, &keyframe_easings),
                 start,
                 duration,
                 easing,
@@ -1221,6 +1273,21 @@ impl Txn<'_> {
         }
         Ok(())
     }
+}
+
+/// The timeline of one property, from its value at each keyframe, or `None`
+/// for an animation without keyframes.
+fn make_timeline<T>(
+    offsets: &[f32],
+    values: Vec<T>,
+    easings: &[CubicBezier],
+) -> Option<Rc<Timeline<T>>> {
+    (!values.is_empty()).then(|| {
+        Rc::new(Timeline {
+            keyframes: offsets.iter().copied().zip(values).collect(),
+            easings: easings.to_vec(),
+        })
+    })
 }
 
 #[cfg(test)]
@@ -2576,6 +2643,144 @@ mod tests {
             )
             .unwrap();
         assert!(outline(&scene, 0.0).is_empty());
+    }
+
+    fn frame_only(frame: v1::Rect) -> v1::LayerProperties {
+        v1::LayerProperties {
+            frame: Some(frame),
+            ..Default::default()
+        }
+    }
+
+    fn keyframe(offset: f32, values: v1::LayerProperties) -> v1::Keyframe {
+        v1::Keyframe {
+            offset,
+            values: Some(values),
+        }
+    }
+
+    #[test]
+    fn a_timeline_passes_through_its_keyframes_and_ends_at_the_target() {
+        let mut scene = small_tree();
+        // Layer 2 widens to 15 halfway, then comes back to 5.
+        scene
+            .apply(
+                &tx(vec![animate_props(
+                    2,
+                    frame_only(rect(1.0, 1.0, 5.0, 5.0)),
+                    v1::Animate {
+                        keyframes: vec![keyframe(0.5, frame_only(rect(1.0, 1.0, 15.0, 5.0)))],
+                        ..Default::default()
+                    },
+                )]),
+                0.0,
+            )
+            .unwrap();
+        let width = |now| {
+            draw(&scene, now)
+                .into_iter()
+                .find(|(rect, _)| rect.x == 11.0)
+                .map(|(rect, _)| rect.width)
+                .unwrap()
+        };
+        assert_eq!(width(25.0), 10.0);
+        assert_eq!(width(50.0), 15.0);
+        assert_eq!(width(75.0), 10.0);
+        assert_eq!(width(100.0), 5.0);
+        assert!(!scene.draw(100.0, &mut Vec::new()));
+    }
+
+    #[test]
+    fn rejects_invalid_keyframes() {
+        let to = frame_only(rect(1.0, 1.0, 5.0, 5.0));
+        let wide = |offset| keyframe(offset, frame_only(rect(1.0, 1.0, 15.0, 5.0)));
+        let linear = v1::CubicBezier {
+            x1: 0.0,
+            y1: 0.0,
+            x2: 1.0,
+            y2: 1.0,
+        };
+        let cases = [
+            // A keyframe that sets other properties than the target.
+            v1::Animate {
+                keyframes: vec![keyframe(
+                    0.5,
+                    v1::LayerProperties {
+                        opacity: Some(0.5),
+                        ..Default::default()
+                    },
+                )],
+                ..Default::default()
+            },
+            // Offsets out of order, at the ends, or not finite.
+            v1::Animate {
+                keyframes: vec![wide(0.6), wide(0.4)],
+                ..Default::default()
+            },
+            v1::Animate {
+                keyframes: vec![wide(0.0)],
+                ..Default::default()
+            },
+            v1::Animate {
+                keyframes: vec![wide(1.0)],
+                ..Default::default()
+            },
+            v1::Animate {
+                keyframes: vec![wide(f32::NAN)],
+                ..Default::default()
+            },
+            // One keyframe makes two segments, so two easings or none.
+            v1::Animate {
+                keyframes: vec![wide(0.5)],
+                keyframe_easings: vec![linear],
+                ..Default::default()
+            },
+        ];
+        for animate in cases {
+            let mut scene = small_tree();
+            assert_eq!(
+                scene.apply(&tx(vec![animate_props(2, to.clone(), animate)]), 0.0),
+                Err(Error::InvalidKeyframes(2))
+            );
+        }
+        // Easings for every segment are fine.
+        let mut scene = small_tree();
+        let animate = v1::Animate {
+            keyframes: vec![wide(0.5)],
+            keyframe_easings: vec![linear, linear],
+            ..Default::default()
+        };
+        assert!(
+            scene
+                .apply(&tx(vec![animate_props(2, to, animate)]), 0.0)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn gradient_keyframes_must_match_the_target() {
+        let mut scene = small_tree();
+        scene
+            .apply(
+                &tx(vec![set_props(2, radial(&[(0.0, 1.0), (1.0, 0.0)]))]),
+                0.0,
+            )
+            .unwrap();
+        let animate = v1::Animate {
+            keyframes: vec![keyframe(0.5, radial(&[(0.0, 1.0), (0.5, 0.5), (1.0, 0.0)]))],
+            ..Default::default()
+        };
+        assert_eq!(
+            scene.apply(
+                &tx(vec![animate_props(
+                    2,
+                    radial(&[(0.0, 0.0), (1.0, 1.0)]),
+                    animate
+                )]),
+                0.0
+            ),
+            Err(Error::AnimatedGradientMismatch(2))
+        );
     }
 
     #[test]
