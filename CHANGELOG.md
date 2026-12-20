@@ -47,6 +47,9 @@ a one-line summary.
   with HTTP GET and draws it over the background color, scaled to cover the
   frame. Apps set it with `Props::background_image`. Design decision 9,
   which partly answers open question 2.
+- The launcher's background is a dark, veined stone that the viewer
+  downloads from the demo server (`web/images/background.jpg`, CC0 from
+  Poly Haven), darkened toward the edges.
 
 ## [0.1.5] - 2026-12-20
 

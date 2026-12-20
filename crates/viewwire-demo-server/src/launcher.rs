@@ -39,6 +39,9 @@ use viewwire_app::{
 use crate::{calculator, cards};
 
 const BACKGROUND_COLOR: u32 = 0x161a21;
+/// A dark, veined stone behind everything, which the viewer downloads from
+/// the server; until it has, the background color shows.
+const BACKGROUND_IMAGE: &str = "/images/background.jpg";
 const PARTICLE_COUNT: usize = 40;
 /// Blue, violet, teal, and amber halos.
 const PARTICLE_COLORS: [Color; 4] = [hex(0x7fb2ff), hex(0x9d7bff), hex(0x5ee0d0), hex(0xffc56b)];
@@ -704,7 +707,18 @@ fn title_text(name: &str) -> Text {
 
 impl App for Launcher {
     fn start(&mut self, ui: &mut Ui) {
-        let background = ui.create_layer(Props::new().background_color(hex(BACKGROUND_COLOR)));
+        let background = ui.create_layer(
+            Props::new()
+                .background_color(hex(BACKGROUND_COLOR))
+                .background_image(BACKGROUND_IMAGE)
+                // Darker toward the edges, so that the stone stays behind
+                // the icons and the particles.
+                .background_gradient(
+                    Gradient::radial([0.5, 0.45], [0.8, 0.8])
+                        .stop(0.0, rgba(0.0, 0.0, 0.0, 0.15))
+                        .stop(1.0, rgba(0.0, 0.0, 0.0, 0.6)),
+                ),
+        );
         let home = ui.create_layer(Props::new());
         for (index, entry) in ENTRIES.iter().enumerate() {
             let (tile, dome, caustic) = glass_tile(ui, entry, index as u32 * SHINE_STAGGER_MS);
@@ -1148,6 +1162,24 @@ mod tests {
     }
 
     #[test]
+    fn the_background_is_a_downloaded_stone_under_everything() {
+        let harness = Harness::new();
+        let mut out = Vec::new();
+        harness.scene.draw(harness.now, &mut out);
+        // The background color, then the stone over it, before anything else.
+        assert!(matches!(out[0], DrawCommand::Fill { .. }));
+        assert!(matches!(
+            &out[1],
+            DrawCommand::Image { url, .. } if &**url == BACKGROUND_IMAGE
+        ));
+        // The image is served from `web/`.
+        let served = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../web")
+            .join(BACKGROUND_IMAGE.trim_start_matches('/'));
+        assert!(served.is_file(), "{}", served.display());
+    }
+
+    #[test]
     fn particles_move_on_the_home_screen_and_rest_while_an_app_runs() {
         let mut harness = Harness::new();
         let mut out = Vec::new();
@@ -1156,10 +1188,10 @@ mod tests {
             .iter()
             .filter(|command| matches!(command, DrawCommand::Gradient { .. }))
             .count();
-        // Each icon's rim, reflection, and band of light are gradients too;
-        // the light the dome focuses is clear until a mouse lights it, so it
-        // is not drawn.
-        assert_eq!(glows, PARTICLE_COUNT + 3 * ENTRIES.len());
+        // The background's vignette and each icon's rim, reflection, and
+        // band of light are gradients too; the light the dome focuses is
+        // clear until a mouse lights it, so it is not drawn.
+        assert_eq!(glows, 1 + PARTICLE_COUNT + 3 * ENTRIES.len());
         // The icons are drawn over them.
         let first_glow = out
             .iter()
