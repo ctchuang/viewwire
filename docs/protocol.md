@@ -564,6 +564,7 @@ The following are invalid:
 - An opacity or alpha outside the range 0 to 1, or a red, green, or blue
   component outside the range 0 to 16
 - An easing curve with x1 or x2 outside the range 0 to 1
+- A `SetLayer` with ID 0
 - A children list that names a layer that does not exist, names the same
   layer twice, or would make a layer its own ancestor
 - Removing a layer that does not exist
@@ -573,7 +574,8 @@ The following are invalid:
   `backface_visible`
 - A negative `child_perspective` or `corner_radius`
 - A shadow radius outside 0 to 1000, a light strength (diffuse, ambient, or
-  specular) outside 0 to 10, or a light shininess outside 1 to 1000
+  specular) outside 0 to 10, a light shininess outside 1 to 1000, or a
+  highlight brightness outside 1 to 16
 - An `Animate` of `child_light` whose start or target is no light
 - A gradient with more than 8 stops, stops but no shape, a stop position
   outside 0 to 1 or below the one before it, or a negative radius
