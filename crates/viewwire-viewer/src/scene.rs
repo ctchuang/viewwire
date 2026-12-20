@@ -2366,6 +2366,28 @@ mod tests {
     }
 
     #[test]
+    fn rejects_numbers_beyond_the_largest_magnitude() {
+        let mut scene = small_tree();
+        let far = crate::MAX_MAGNITUDE * 2.0;
+        assert_eq!(
+            scene.apply(&tx(vec![set_layer(2, rect(far, 0.0, 1.0, 1.0), None)]), 0.0),
+            Err(Error::OutOfRange("x"))
+        );
+        assert_eq!(
+            scene.apply(&tx(vec![set_layer(2, rect(0.0, 0.0, far, 1.0), None)]), 0.0),
+            Err(Error::OutOfRange("width"))
+        );
+        // The largest is allowed.
+        let largest = crate::MAX_MAGNITUDE;
+        scene
+            .apply(
+                &tx(vec![set_layer(2, rect(-largest, 0.0, largest, 1.0), None)]),
+                0.0,
+            )
+            .unwrap();
+    }
+
+    #[test]
     fn corner_radius_animates() {
         let mut scene = small_tree();
         let animate = v1::Operation {

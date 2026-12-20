@@ -565,7 +565,8 @@ the whole transaction and leaves its state unchanged.
 
 The following are invalid:
 
-- A floating-point value that is NaN or infinite
+- A floating-point value that is NaN, infinite, or above 1,000,000 in
+  magnitude
 - A negative width or height
 - An opacity or alpha outside the range 0 to 1, or a red, green, or blue
   component outside the range 0 to 16

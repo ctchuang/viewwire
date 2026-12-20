@@ -680,8 +680,10 @@ message PointerEvent {
 // Value types
 // ---------------------------------------------------------------------------
 
-// All floating-point values must be finite. A message that contains NaN or
-// an infinity is invalid.
+// All floating-point values must be finite and at most 1,000,000 in
+// magnitude. A message that contains NaN, an infinity, or a larger number is
+// invalid. The limit is far beyond any real layout, and keeps interpolated
+// values from overflowing.
 
 // A rectangle. Units are logical pixels: the viewer scales them by the pixel
 // density of the display. The origin is the top-left corner of the parent,

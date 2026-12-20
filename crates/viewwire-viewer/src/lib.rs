@@ -24,6 +24,6 @@ pub use matrix::Mat4;
 pub use scene::{DrawCommand, Eye, Highlight, Quad, Scene};
 pub use value::{
     BlendMode, Color, Font, Gradient, GradientShape, GradientStop, HorizontalAlignment, Lens,
-    Light, MAX_COLOR_COMPONENT, MAX_GRADIENT_STOPS, MAX_LENS_STRENGTH, Rect, Shadow, SubtreeEffect,
-    Text, Transform, VerticalAlignment,
+    Light, MAX_COLOR_COMPONENT, MAX_GRADIENT_STOPS, MAX_LENS_STRENGTH, MAX_MAGNITUDE, Rect, Shadow,
+    SubtreeEffect, Text, Transform, VerticalAlignment,
 };

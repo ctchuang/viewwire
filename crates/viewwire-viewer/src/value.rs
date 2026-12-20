@@ -26,11 +26,19 @@ pub struct Color {
     pub alpha: f32,
 }
 
+/// The largest magnitude of any number in a message. Far beyond any real
+/// layout, and small enough that interpolating between two such numbers,
+/// even with an easing curve that overshoots, never overflows.
+pub const MAX_MAGNITUDE: f32 = 1e6;
+
+/// Checks that `value` is finite and at most [`MAX_MAGNITUDE`] in magnitude.
 pub(crate) fn finite(value: f32, what: &'static str) -> Result<f32, Error> {
-    if value.is_finite() {
-        Ok(value)
-    } else {
+    if !value.is_finite() {
         Err(Error::NonFinite(what))
+    } else if value.abs() > MAX_MAGNITUDE {
+        Err(Error::OutOfRange(what))
+    } else {
+        Ok(value)
     }
 }
 
