@@ -253,6 +253,8 @@ impl Frame {
                     highlight,
                     blend,
                 } => self.push_text(quad, text, *color, highlight, *blend, texts),
+                // Images are not downloaded yet.
+                DrawCommand::Image { .. } => {}
                 DrawCommand::BeginOffscreen {
                     width,
                     height,

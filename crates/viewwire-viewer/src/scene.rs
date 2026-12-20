@@ -36,6 +36,8 @@ struct Layer {
     background_gradient: Option<Gradient>,
     blend_mode: BlendMode,
     subtree_effect: Option<SubtreeEffect>,
+    /// The image's path on the session's origin.
+    background_image: Option<Rc<str>>,
     frame_animation: Option<Animation<Rect>>,
     opacity_animation: Option<Animation<f32>>,
     background_color_animation: Option<Animation<Color>>,
@@ -68,6 +70,7 @@ impl Default for Layer {
             background_gradient: None,
             blend_mode: BlendMode::Normal,
             subtree_effect: None,
+            background_image: None,
             frame_animation: None,
             opacity_animation: None,
             background_color_animation: None,
@@ -103,6 +106,9 @@ impl Layer {
         }
         if let Some(text) = &properties.text {
             self.text = text.clone();
+        }
+        if let Some(image) = &properties.background_image {
+            self.background_image = image.clone();
         }
         if let Some(color) = properties.text_color {
             self.text_color = color;
@@ -333,6 +339,17 @@ pub enum DrawCommand {
         highlight: Option<Highlight>,
         blend: BlendMode,
     },
+    /// Draw the image downloaded from `url`, a path on the session's origin,
+    /// scaled to cover the quad and clipped to it, with its colors
+    /// multiplied by `tint`: the layer's light and opacity. Nothing is drawn
+    /// until the image has loaded.
+    Image {
+        quad: Quad,
+        url: Rc<str>,
+        tint: Color,
+        highlight: Option<Highlight>,
+        blend: BlendMode,
+    },
     /// Draw a line of text laid out in the quad and clipped to it.
     Text {
         quad: Quad,
@@ -366,6 +383,7 @@ impl DrawCommand {
             DrawCommand::Shadow { quad, .. }
             | DrawCommand::Fill { quad, .. }
             | DrawCommand::Gradient { quad, .. }
+            | DrawCommand::Image { quad, .. }
             | DrawCommand::Text { quad, .. }
             | DrawCommand::EndOffscreen { quad, .. } => Some(quad),
             DrawCommand::BeginOffscreen { .. } => None,
@@ -851,6 +869,23 @@ impl Scene {
                         blend,
                     });
                 }
+                if let Some(url) = &layer.background_image {
+                    let white = Color {
+                        red: 1.0,
+                        green: 1.0,
+                        blue: 1.0,
+                        alpha: opacity,
+                    };
+                    if opacity > 0.0 {
+                        out.push(DrawCommand::Image {
+                            quad,
+                            url: url.clone(),
+                            tint: lit(white, light_factor),
+                            highlight,
+                            blend,
+                        });
+                    }
+                }
                 if let Some(gradient) = layer.displayed_gradient(now) {
                     let gradient = gradient.map_colors(|color| {
                         let mut color = lit(color, light_factor);
@@ -1102,6 +1137,9 @@ impl Txn<'_> {
         let from = Properties::from_message(op.from.as_ref())?;
         if to.text.is_some() || from.text.is_some() {
             return Err(Error::NotAnimatable(op.layer_id, "text"));
+        }
+        if to.background_image.is_some() || from.background_image.is_some() {
+            return Err(Error::NotAnimatable(op.layer_id, "background_image"));
         }
         if to.backface_visible.is_some() || from.backface_visible.is_some() {
             return Err(Error::NotAnimatable(op.layer_id, "backface_visible"));
@@ -1744,6 +1782,114 @@ mod tests {
         assert_eq!(
             scene.apply(&tx(vec![op]), 0.0),
             Err(Error::NotAnimatable(1, "text"))
+        );
+    }
+
+    fn command_quad(command: &DrawCommand) -> Option<Quad> {
+        command.clone().quad_mut().map(|quad| *quad)
+    }
+
+    fn image(url: &str) -> Option<v1::Image> {
+        Some(v1::Image {
+            url: url.to_owned(),
+        })
+    }
+
+    #[test]
+    fn a_background_image_is_drawn_between_the_color_and_the_gradient() {
+        let mut scene = small_tree();
+        let props = v1::LayerProperties {
+            opacity: Some(0.5),
+            background_color: Some(v1::Color {
+                red: 1.0,
+                green: 0.0,
+                blue: 0.0,
+                alpha: 1.0,
+            }),
+            background_image: image("/images/sky.jpg?v=2"),
+            background_gradient: Some(v1::Gradient {
+                shape: Some(v1::gradient::Shape::Linear(v1::LinearGradient::default())),
+                stops: vec![v1::GradientStop {
+                    position: 0.0,
+                    color: Some(v1::Color {
+                        red: 0.0,
+                        green: 0.0,
+                        blue: 0.0,
+                        alpha: 0.5,
+                    }),
+                }],
+            }),
+            ..Default::default()
+        };
+        scene.apply(&tx(vec![set_props(1, props)]), 0.0).unwrap();
+        let mut out = Vec::new();
+        scene.draw(0.0, &mut out);
+        let own: Vec<_> = out
+            .iter()
+            .filter(|command| command_quad(command).is_some_and(|quad| quad.width == 100.0))
+            .collect();
+        assert!(matches!(own[0], DrawCommand::Fill { .. }));
+        let DrawCommand::Image { url, tint, .. } = own[1] else {
+            panic!("expected an image, got {:?}", own[1]);
+        };
+        assert_eq!(&**url, "/images/sky.jpg?v=2");
+        // White, with the layer's opacity.
+        assert_eq!((tint.red, tint.alpha), (1.0, 0.5));
+        assert!(matches!(own[2], DrawCommand::Gradient { .. }));
+
+        // An empty path removes it.
+        let props = v1::LayerProperties {
+            background_image: image(""),
+            ..Default::default()
+        };
+        scene.apply(&tx(vec![set_props(1, props)]), 0.0).unwrap();
+        out.clear();
+        scene.draw(0.0, &mut out);
+        assert!(!out.iter().any(|c| matches!(c, DrawCommand::Image { .. })));
+    }
+
+    #[test]
+    fn image_paths_stay_on_the_sessions_origin() {
+        let long = format!("/{}", "a".repeat(crate::value::MAX_IMAGE_URL_BYTES));
+        for url in [
+            "https://tracker.example/pixel.png",
+            "//tracker.example/pixel.png",
+            "images/a.png",
+            "/a b.png",
+            "/a\\b.png",
+            "/caf\u{e9}.png",
+            "/a\n.png",
+            &long,
+        ] {
+            let mut scene = small_tree();
+            let props = v1::LayerProperties {
+                background_image: image(url),
+                ..Default::default()
+            };
+            assert_eq!(
+                scene.apply(&tx(vec![set_props(1, props)]), 0.0),
+                Err(Error::InvalidImageUrl),
+                "{url}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_animated_images() {
+        let mut scene = small_tree();
+        let op = v1::Operation {
+            kind: Some(Kind::Animate(v1::Animate {
+                layer_id: 1,
+                to: Some(v1::LayerProperties {
+                    background_image: image("/a.png"),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })),
+        };
+        assert_eq!(
+            scene.apply(&tx(vec![op]), 0.0),
+            Err(Error::NotAnimatable(1, "background_image"))
         );
     }
 

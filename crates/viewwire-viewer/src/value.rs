@@ -728,6 +728,27 @@ impl Lerp for Color {
     }
 }
 
+/// Longest allowed image path, in bytes.
+pub const MAX_IMAGE_URL_BYTES: usize = 2048;
+
+/// Validates an `Image` message: its path on the session's origin, or `None`
+/// for an empty one, which removes the image. The path is shared because the
+/// draw list refers to it.
+pub(crate) fn image_from_message(image: &v1::Image) -> Result<Option<Rc<str>>, Error> {
+    let url = image.url.as_str();
+    if url.is_empty() {
+        return Ok(None);
+    }
+    // A single leading slash keeps the path on the session's origin: "//"
+    // would start another host's address.
+    let on_origin = url.starts_with('/') && !url.starts_with("//");
+    let allowed = |c: char| c.is_ascii_graphic() && c != '\\';
+    if !on_origin || url.len() > MAX_IMAGE_URL_BYTES || !url.chars().all(allowed) {
+        return Err(Error::InvalidImageUrl);
+    }
+    Ok(Some(Rc::from(url)))
+}
+
 /// A validated `LayerProperties` message: each field is present only if the
 /// message set it.
 #[derive(Clone, Debug, Default)]
@@ -750,6 +771,8 @@ pub(crate) struct Properties {
     pub blend_mode: Option<BlendMode>,
     /// `Some(None)` removes the effect.
     pub subtree_effect: Option<Option<SubtreeEffect>>,
+    /// The image's path; `Some(None)` removes the image.
+    pub background_image: Option<Option<Rc<str>>>,
 }
 
 impl Properties {
@@ -807,12 +830,17 @@ impl Properties {
                 .as_ref()
                 .map(effect_from_message)
                 .transpose()?,
+            background_image: message
+                .background_image
+                .as_ref()
+                .map(image_from_message)
+                .transpose()?,
         })
     }
 
     /// Which properties are set, one flag each, for comparing the sets of
     /// properties that two messages set.
-    pub fn present(&self) -> [bool; 14] {
+    pub fn present(&self) -> [bool; 15] {
         [
             self.frame.is_some(),
             self.opacity.is_some(),
@@ -828,6 +856,7 @@ impl Properties {
             self.background_gradient.is_some(),
             self.blend_mode.is_some(),
             self.subtree_effect.is_some(),
+            self.background_image.is_some(),
         ]
     }
 
@@ -846,6 +875,7 @@ impl Properties {
             && self.background_gradient.is_none()
             && self.blend_mode.is_none()
             && self.subtree_effect.is_none()
+            && self.background_image.is_none()
     }
 }
 

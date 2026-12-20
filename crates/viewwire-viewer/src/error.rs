@@ -35,6 +35,9 @@ pub enum Error {
     InvalidKeyframes(u32),
     /// A font family name is too long or contains a disallowed character.
     InvalidFontFamily,
+    /// An image path does not start with a single "/", is too long, or
+    /// contains a disallowed character.
+    InvalidImageUrl,
 }
 
 impl fmt::Display for Error {
@@ -77,6 +80,7 @@ impl fmt::Display for Error {
                 write!(f, "keyframes of the animation of layer {id} are not valid")
             }
             Error::InvalidFontFamily => write!(f, "font family name is not valid"),
+            Error::InvalidImageUrl => write!(f, "image path is not valid"),
         }
     }
 }
