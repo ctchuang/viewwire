@@ -339,9 +339,11 @@ scaled to cover the frame while keeping its aspect ratio, centered, and
 cropped, and clipped to the frame's rounded corners. Its colors are lit and
 take the layer's opacity like any other color. Until it has loaded, and if
 it cannot be loaded or decoded, nothing is drawn for it: the background
-color shows. Viewers decode at least PNG and JPEG, and may refuse images
-larger than 4096 pixels on a side. The image cannot be animated, and setting
-it again to the same path does not download it again.
+color shows. Viewers decode at least PNG and JPEG, and draw images up to
+8192 pixels on a side, enough to cover a 6K or 8K display at its native
+resolution; they may refuse larger images, and images that the device
+cannot hold. The image cannot be animated, and setting it again to the same
+path does not download it again.
 
 #### Design notes
 
