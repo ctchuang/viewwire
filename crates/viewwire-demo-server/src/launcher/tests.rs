@@ -609,3 +609,51 @@ fn icons_fill_rows_from_the_top_left() {
     // A narrow screen has one column.
     assert!(grid_positions(150.0, 2).iter().all(|&(x, _)| x == MARGIN));
 }
+
+#[test]
+fn each_finger_presses_its_own_icon() {
+    let mut harness = Harness::new();
+    let event = |harness: &Harness, phase, pointer_id, (x, y): (f32, f32)| PointerEvent {
+        phase,
+        pointer_id,
+        x,
+        y,
+        layer: harness
+            .scene
+            .hit_test(x, y, harness.now)
+            .and_then(LayerId::from_wire),
+    };
+    let calculator = harness.find_text("=")[0];
+    let cards = harness.find_text("3D")[0];
+    let down_1 = event(&harness, PointerPhase::Down, 1, calculator);
+    let down_2 = event(&harness, PointerPhase::Down, 2, cards);
+    harness.app.pointer(&mut harness.ui, &down_1);
+    harness.app.pointer(&mut harness.ui, &down_2);
+    // The second finger is lifted away from its icon, so it opens nothing;
+    // the first is lifted on its own and opens the calculator.
+    let up_2 = event(&harness, PointerPhase::Up, 2, calculator);
+    harness.app.pointer(&mut harness.ui, &up_2);
+    assert_eq!(harness.app.running(), None);
+    let up_1 = event(&harness, PointerPhase::Up, 1, calculator);
+    harness.app.pointer(&mut harness.ui, &up_1);
+    harness.sync();
+    assert_eq!(harness.app.running(), Some("Calculator"));
+    assert!(harness.app.pressed.is_empty());
+}
+
+#[test]
+fn the_pointer_can_move_over_a_closing_app() {
+    let mut harness = Harness::new();
+    harness.finish_closing = false;
+    harness.tap_text("=");
+    harness.tap_text("‹ Home");
+    assert!(harness.app.closing.is_some());
+    let tile = harness.app.tile_rect(&harness.ui, 0);
+    let center = (tile.x + tile.width / 2.0, tile.y + tile.height / 2.0);
+    harness.hover(PointerPhase::Move, center);
+    harness.hover(PointerPhase::Leave, center);
+    harness.end_closing();
+    harness.apply();
+    assert!(harness.app.closing.is_none());
+    assert_eq!(harness.find_text("Cards").len(), 1);
+}
