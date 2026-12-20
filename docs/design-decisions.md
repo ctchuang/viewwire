@@ -478,3 +478,55 @@ large content without carrying it in the session.
   it, and serves it at a path of its own.
 - Images private to a user need authentication, which is still open, as
   are other kinds of content such as video.
+
+## 10. The viewer bounds what an app can make it hold, draw, or compute
+
+**Status:** Accepted\
+**Date:** 2026-12-21
+
+### Context
+
+The viewer validated each value against its range, but a review found
+three ways an app could still get past that. An easing curve may overshoot
+and keyframes take any valid values, so an animation could display an
+opacity of 19.5 or a lens stronger than 0.9. Numbers only had to be finite,
+so interpolating between two near the float limit overflowed to infinity.
+Nothing limited the number of layers, and one transaction that built a
+chain of 40,000 layers held the viewer for almost a minute in its cycle
+checks.
+
+### Decision
+
+- Every displayed value is clamped to the range its message is validated
+  against, after interpolation.
+- Every number in a message is at most 1,000,000 in magnitude.
+- A viewer holds at most 50,000 layers, and setting the children of a
+  layer with more than 256 ancestors is invalid.
+- A light whose direction comes out as zero while it is drawn gives way to
+  the light from above.
+
+### Rationale
+
+- Principle 6: the viewer cannot trust the app to keep its curves tame or
+  its trees reasonable, so it must hold every bound itself. Clamping keeps
+  the expressive overshoots that make motion feel alive, and only cuts off
+  values that would mean nothing to draw.
+- The magnitude limit is far beyond any layout, and it makes overflow
+  impossible rather than checked for.
+- The depth limit bounds the walk up the tree that a cycle check needs,
+  without the viewer having to keep depths up to date.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Rejecting easing curves that overshoot | Overshoots are wanted for bounces, and keyframes would still leave the range |
+| Leaving range checks to the renderers | Each renderer would need them, and they would differ |
+| Limiting the depth of the whole tree | Needs the depth of every subtree kept up to date on each move |
+
+### Consequences
+
+- A deep tree can still be built from the bottom up, but its walks are
+  bounded, and drawing visits each layer once.
+- The app framework checks the same limits in debug builds, so an app
+  finds its mistake where it makes it.
