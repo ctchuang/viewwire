@@ -7,14 +7,14 @@
 //! differ from particle to particle, so the app sends nothing after setting
 //! them up, and the motion never visibly repeats.
 //!
-//! The particles can also burst: each grows, fades, and flies off the
-//! area along a curve of its own, and later gathers back.
+//! The particles can also burst: each grows a little, fades, and flies off
+//! the area along a curve of its own, and later gathers back.
 
 use std::cell::Cell;
 
 use crate::{
-    BlendMode, Color, Gradient, LayerId, Props, Transform, Transition, Ui, brighter, easing, rect,
-    rgba,
+    BlendMode, Color, Gradient, LayerId, Props, Rect, Transform, Transition, Ui, brighter, easing,
+    rect, rgba,
 };
 
 /// Diameter of a particle's bright core, in logical pixels.
@@ -36,8 +36,9 @@ const DRIFT: f32 = 120.0;
 const DRIFT_MS: (f32, f32) = (6000.0, 12000.0);
 /// How long a burst takes each particle to leave the area, in milliseconds.
 pub const BURST_MS: (f32, f32) = (450.0, 750.0);
-/// How much larger a particle grows as it bursts away.
-const BURST_SCALE: f32 = 3.0;
+/// How much larger a particle grows as it bursts away, relative to its size
+/// in its breath at the time.
+const BURST_SCALE: f32 = 1.3;
 /// How far a particle's path bends sideways, as a fraction of the distance
 /// it flies, at most.
 const BURST_BEND: f32 = 0.5;
@@ -184,28 +185,47 @@ impl Particles {
             Props::new().frame(rect(0.0, 0.0, width, height)),
         );
         for particle in &self.particles {
-            let x = particle.place.0 * width - particle.size / 2.0;
-            let y = particle.place.1 * height - particle.size / 2.0;
-            let size = particle.size;
-            ui.set(particle.drift, Props::new().frame(rect(x, y, size, size)));
-            let (dx, dy) = particle.offset;
-            ui.animate(
-                particle.drift,
-                Props::new().frame(rect(x + dx, y + dy, size, size)),
-                Transition::new(particle.drift_ms, easing::EASE_IN_OUT)
-                    .forever()
-                    .autoreverse(),
-            );
+            self.drift(ui, particle);
         }
+    }
+
+    /// Where `particle` rests in the area.
+    fn rest(&self, particle: &Particle) -> Rect {
+        let (width, height) = self.area.get();
+        let size = particle.size;
+        rect(
+            particle.place.0 * width - size / 2.0,
+            particle.place.1 * height - size / 2.0,
+            size,
+            size,
+        )
+    }
+
+    /// Puts `particle` where it rests and starts it drifting from there.
+    fn drift(&self, ui: &mut Ui, particle: &Particle) {
+        let rest = self.rest(particle);
+        ui.set(particle.drift, Props::new().frame(rest));
+        let (dx, dy) = particle.offset;
+        ui.animate(
+            particle.drift,
+            Props::new().frame(rect(rest.x + dx, rest.y + dy, rest.width, rest.height)),
+            Transition::new(particle.drift_ms, easing::EASE_IN_OUT)
+                .forever()
+                .autoreverse(),
+        );
     }
 }
 
 impl Particles {
     /// Sends every particle flying off the area, away from its center: each
-    /// grows and fades as it goes, and its path bends to one side, because it
-    /// speeds up along the way out while its sideways drift slows down. Every
-    /// particle is gone after the longest of [`BURST_MS`], and the layer is
-    /// then hidden, so it costs nothing.
+    /// grows a little and fades as it goes, and its path bends to one side,
+    /// because it speeds up along the way out while its sideways drift slows
+    /// down. Every particle is gone after the longest of [`BURST_MS`], and
+    /// the layer is then hidden, so it costs nothing.
+    ///
+    /// The glow keeps breathing; growing on the layer that holds it scales
+    /// it from whatever size its breath has reached, and only its opacity
+    /// changes, so a particle never flares up.
     pub fn burst(&self, ui: &mut Ui) {
         let (width, height) = self.area.get();
         // Far enough to leave the area from anywhere in it.
@@ -219,27 +239,34 @@ impl Particles {
                 (1.0, 0.0)
             };
             let duration = particle.burst_ms;
-            // Out along the line from the center, speeding up.
+            // Out along the line from the center, speeding up, and a little
+            // larger.
             ui.animate(
                 particle.drift,
-                Props::new().transform(Transform::new().translate(
-                    dx * distance,
-                    dy * distance,
-                    0.0,
-                )),
+                Props::new().transform(
+                    Transform::new()
+                        .translate(dx * distance, dy * distance, 0.0)
+                        .scale(BURST_SCALE, BURST_SCALE),
+                ),
                 Transition::new(duration, easing::EASE_IN),
             );
-            // Sideways, slowing down, while growing and fading.
+            // Sideways from where it rests, slowing down.
             let side = particle.bend * distance;
+            let rest = self.rest(particle);
+            ui.animate(
+                particle.drift,
+                Props::new().frame(rect(
+                    rest.x - dy * side,
+                    rest.y + dx * side,
+                    rest.width,
+                    rest.height,
+                )),
+                Transition::new(duration, easing::EASE_OUT),
+            );
+            // Fading fast at first.
             ui.animate(
                 particle.glow,
-                Props::new()
-                    .transform(
-                        Transform::new()
-                            .translate(-dy * side, dx * side, 0.0)
-                            .scale(BURST_SCALE, BURST_SCALE),
-                    )
-                    .opacity(0.0),
+                Props::new().opacity(0.0),
                 Transition::new(duration, easing::EASE_OUT),
             );
         }
@@ -255,6 +282,7 @@ impl Particles {
     pub fn gather(&self, ui: &mut Ui, fade_ms: u32) {
         for particle in &self.particles {
             ui.set(particle.drift, Props::new().transform(Transform::IDENTITY));
+            self.drift(ui, particle);
             particle.breathe(ui);
         }
         ui.animate_from(
@@ -353,11 +381,15 @@ mod tests {
         let mut ui = Ui::new();
         let particles = Particles::new(&mut ui, 12, &PALETTE, 7);
         let mut scene = scene_with(&mut ui, &particles);
+        let before = glows(&scene, 0.0);
         particles.burst(&mut ui);
         scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
-        // Halfway, they are larger and fainter than any breath leaves them.
+        // On the way, each is fainter than it was, never brighter.
         let halfway = glows(&scene, f64::from(BURST_MS.0) / 2.0);
         assert_eq!(halfway.len(), 12);
+        for ((_, was), (_, is)) in before.iter().zip(&halfway) {
+            assert!(is < was, "{was} -> {is}");
+        }
         // Then they are gone, and nothing animates.
         let after = f64::from(BURST_MS.1) + 20.0;
         assert!(glows(&scene, after).is_empty());
