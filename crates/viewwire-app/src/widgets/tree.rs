@@ -205,6 +205,19 @@ impl<M: 'static> Widgets<M> {
         }
     }
 
+    /// The widget, to read it.
+    pub fn widget<T: Widget<M>>(&self, widget: WidgetRef<T>) -> &T {
+        let node = self.node(widget.id);
+        let widget: &dyn Widget<M> = node
+            .widget
+            .as_deref()
+            .expect("a widget is read while it is laid out");
+        let widget: &dyn Any = widget;
+        widget
+            .downcast_ref()
+            .expect("a widget reference has its widget's type")
+    }
+
     /// Makes `id` the widget that fills the viewport.
     pub fn set_root(&mut self, ui: &mut Ui, id: impl Into<WidgetId>) {
         let id = id.into();
@@ -303,6 +316,21 @@ impl<M: 'static> Widgets<M> {
     /// The frame layout last gave the widget, relative to its parent.
     pub fn frame(&self, id: impl Into<WidgetId>) -> Rect {
         self.node(id.into()).frame
+    }
+
+    /// The widget's frame in the viewport, through the frames of its
+    /// ancestors but not their transforms.
+    pub fn frame_in_viewport(&self, id: impl Into<WidgetId>) -> Rect {
+        let id = id.into();
+        let mut frame = self.node(id).frame;
+        let mut current = self.node(id).parent;
+        while let Some(ancestor) = current {
+            let node = self.node(ancestor);
+            frame.x += node.frame.x;
+            frame.y += node.frame.y;
+            current = node.parent;
+        }
+        frame
     }
 
     pub fn parent(&self, id: impl Into<WidgetId>) -> Option<WidgetId> {

@@ -9,6 +9,9 @@
 //! [`Grid`], [`Spacer`], [`Label`], [`Image`], and [`Button`];
 //! `docs/widgets.md` has the design.
 //!
+//! An app made of widgets implements [`WidgetApp`], which [`AppAdapter`]
+//! runs as an [`App`](crate::App).
+//!
 //! Widgets run entirely in the app. The viewer only ever sees the layers they
 //! create, so adding a widget never requires a viewer change.
 //!
@@ -16,6 +19,7 @@
 //! directly; they move into it as it grows. [`GridLayout`] computes frames
 //! for code that places layers itself.
 
+mod app;
 mod button;
 mod grid;
 mod image;
@@ -29,6 +33,7 @@ mod stack;
 mod style;
 mod tree;
 
+pub use app::{AppAdapter, Cx, WidgetApp};
 pub use button::Button;
 pub use grid::{Cell, Grid, GridLayout};
 pub use image::Image;
