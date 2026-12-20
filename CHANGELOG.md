@@ -9,6 +9,12 @@ a one-line summary.
 
 ## [Unreleased]
 
+### Added
+
+- The debug overlay shows the bytes downloaded from and uploaded to the
+  app since the page loaded, and their rates. WebSocket framing is not
+  counted.
+
 ## [0.1.5] - 2026-12-20
 
 A WebGPU renderer, HDR colors and highlights, and a debug overlay.

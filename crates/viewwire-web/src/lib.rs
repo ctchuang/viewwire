@@ -25,7 +25,7 @@ use web_sys::{
     BinaryType, CloseEvent, HtmlCanvasElement, MessageEvent, PointerEvent, WebSocket, Window,
 };
 
-use debug::{DebugInfo, FrameCounter};
+use debug::{DebugInfo, FrameCounter, Traffic};
 use renderer::Renderer;
 
 const CANVAS_ID: &str = "viewwire";
@@ -70,6 +70,7 @@ async fn run() -> Result<(), JsValue> {
         animating: false,
         connection: None,
         frame_counter: FrameCounter::default(),
+        traffic: Traffic::default(),
     }));
 
     listen_for_pointers(&canvas, &viewer)?;
@@ -89,10 +90,12 @@ struct Viewer {
     animating: bool,
     connection: Option<Connection>,
     frame_counter: FrameCounter,
+    traffic: Traffic,
 }
 
 impl Viewer {
     fn handle_message(&mut self, bytes: &[u8]) {
+        self.traffic.received(bytes.len());
         let message = match AppToViewer::decode(bytes) {
             Ok(message) => message,
             Err(error) => {
@@ -122,8 +125,9 @@ impl Viewer {
             return;
         }
         let bytes = ViewerToApp { body: Some(body) }.encode_to_vec();
-        if let Err(error) = connection.socket.send_with_u8_array(&bytes) {
-            warn(&format!("cannot send message: {error:?}"));
+        match connection.socket.send_with_u8_array(&bytes) {
+            Ok(()) => self.traffic.sent(bytes.len()),
+            Err(error) => warn(&format!("cannot send message: {error:?}")),
         }
     }
 
@@ -159,11 +163,12 @@ impl Viewer {
             self.frame_counter.drawn();
         }
         if let Some(frames_per_second) = self.frame_counter.report(now) {
-            self.show_debug_info(window.device_pixel_ratio(), frames_per_second);
+            self.show_debug_info(now, window.device_pixel_ratio(), frames_per_second);
         }
     }
 
-    fn show_debug_info(&self, device_pixel_ratio: f64, frames_per_second: u32) {
+    fn show_debug_info(&self, now: f64, device_pixel_ratio: f64, frames_per_second: u32) {
+        let (download, upload) = self.traffic.report(now);
         let info = DebugInfo {
             api: self.renderer.api(),
             fallback_reason: self.renderer.fallback_reason().map(str::to_owned),
@@ -171,6 +176,8 @@ impl Viewer {
             logical_size: self.renderer.logical_size(),
             device_pixel_ratio,
             frames_per_second,
+            download,
+            upload,
         };
         set_text(DEBUG_ID, &info.text());
     }
