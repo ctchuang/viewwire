@@ -1,0 +1,819 @@
+//! The home screen: a grid of app icons. Tapping an icon runs the app below
+//! a bar whose Home button returns to the grid. Apps run embedded in the
+//! launcher's own layers, so the launcher stays in control of the screen.
+//!
+//! An app grows out of its icon when it opens and shrinks back into it when
+//! it closes. A copy of the icon, the zoom layer, grows and shrinks with the
+//! app beneath it, so the icon's color fills the space while the app fades
+//! in or out.
+
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use viewwire_app::{
+    App, CubicBezier, Embedded, Font, HorizontalAlignment, LayerId, PointerEvent, PointerPhase,
+    Props, Rect, Text, Transform, Transition, Ui, easing, hex, rect,
+};
+
+use crate::{calculator, cards};
+
+const BACKGROUND_COLOR: u32 = 0x161a21;
+const BAR_HEIGHT: f32 = 48.0;
+const BAR_COLOR: u32 = 0x0d1015;
+const BAR_TEXT_COLOR: u32 = 0xe6e9ef;
+const LABEL_COLOR: u32 = 0xc4cad4;
+// The home screen keeps a tablet's proportions: everything is sized relative
+// to the icon, whose label is about a sixth of its height, and icons are
+// about two thirds of an icon apart.
+const TILE_SIZE: f32 = 88.0;
+const LABEL_HEIGHT: f32 = 0.32 * TILE_SIZE;
+const LABEL_FONT_SIZE: f32 = 0.16 * TILE_SIZE;
+const GLYPH_FONT_SIZE: f32 = 0.42 * TILE_SIZE;
+/// About the proportion of a tablet's app icons.
+const TILE_CORNER_RADIUS: f32 = 0.225 * TILE_SIZE;
+/// Space left of the grid and above the first row.
+const MARGIN: f32 = 0.7 * TILE_SIZE;
+const COLUMN_GAP: f32 = 0.65 * TILE_SIZE;
+/// Space between the bottom of a label and the icon below.
+const ROW_GAP: f32 = 0.4 * TILE_SIZE;
+/// Opacity of a pressed icon or button.
+const PRESSED_OPACITY: f32 = 0.6;
+const OPEN_MS: u32 = 420;
+const CLOSE_MS: u32 = 360;
+/// Fast at first and settling gently, like something thrown into place.
+const ZOOM_EASING: CubicBezier = CubicBezier {
+    x1: 0.2,
+    y1: 0.9,
+    x2: 0.3,
+    y2: 1.0,
+};
+/// How much the home screen grows toward the viewer as an app opens.
+const HOME_ZOOM: f32 = 1.15;
+/// How often to check whether a closing app can be removed.
+const CLOSING_TICK: Duration = Duration::from_millis(50);
+
+/// An app the launcher offers.
+struct Entry {
+    name: &'static str,
+    /// Shown large on the icon.
+    glyph: &'static str,
+    color: u32,
+    create: fn() -> Box<dyn App>,
+}
+
+const ENTRIES: [Entry; 2] = [
+    Entry {
+        name: "Calculator",
+        glyph: "=",
+        color: 0xff9f0a,
+        create: || Box::new(calculator::Calculator::new()),
+    },
+    Entry {
+        name: "Cards",
+        glyph: "3D",
+        color: 0x3d5a80,
+        create: || Box::new(cards::Cards::new()),
+    },
+];
+
+/// What a press went down on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Target {
+    Icon(usize),
+    HomeButton,
+    /// The running app, which gets the rest of the press.
+    App,
+}
+
+struct Icon {
+    /// Holds the tile and the label.
+    layer: LayerId,
+    tile: LayerId,
+}
+
+struct Running {
+    /// Which entry is running.
+    index: usize,
+    app: Embedded,
+}
+
+/// An app shrinking back into its icon.
+struct Closing {
+    app: Embedded,
+    /// When the animation is over and the app can be removed. The viewer
+    /// does not report finished animations, so this is the launcher's own
+    /// estimate.
+    until: Instant,
+}
+
+#[derive(Default)]
+pub struct Launcher {
+    background: Option<LayerId>,
+    home: Option<LayerId>,
+    slot: Option<LayerId>,
+    /// A copy of the opening or closing app's icon.
+    zoom: Option<LayerId>,
+    bar: Option<LayerId>,
+    home_button: Option<LayerId>,
+    title: Option<LayerId>,
+    icons: Vec<Icon>,
+    running: Option<Running>,
+    closing: Option<Closing>,
+    /// Where each pointer that is down went down.
+    pressed: HashMap<u32, Target>,
+}
+
+impl Launcher {
+    pub fn new() -> Self {
+        Launcher::default()
+    }
+
+    /// The name of the running app, if any.
+    #[cfg(test)]
+    fn running(&self) -> Option<&'static str> {
+        self.running
+            .as_ref()
+            .map(|running| ENTRIES[running.index].name)
+    }
+
+    fn icon_at(&self, ui: &Ui, layer: Option<LayerId>) -> Option<usize> {
+        let layer = layer?;
+        self.icons
+            .iter()
+            .position(|icon| ui.is_within(layer, icon.layer))
+    }
+
+    /// What a press on `layer` is aimed at.
+    fn target_at(&self, ui: &Ui, layer: Option<LayerId>) -> Option<Target> {
+        if self.running.is_some() {
+            let on_bar = layer.is_some_and(|layer| ui.is_within(layer, self.bar.unwrap()));
+            if !on_bar {
+                return Some(Target::App);
+            }
+            let on_button =
+                layer.is_some_and(|layer| ui.is_within(layer, self.home_button.unwrap()));
+            on_button.then_some(Target::HomeButton)
+        } else {
+            self.icon_at(ui, layer).map(Target::Icon)
+        }
+    }
+
+    fn slot_frame(ui: &Ui) -> viewwire_app::Rect {
+        let (width, height) = ui.viewport();
+        rect(0.0, BAR_HEIGHT, width, (height - BAR_HEIGHT).max(0.0))
+    }
+
+    /// Where the tile of icon `index` is on the screen.
+    fn tile_rect(&self, ui: &Ui, index: usize) -> Rect {
+        let (width, _) = ui.viewport();
+        let (x, y) = grid_positions(width, self.icons.len())[index];
+        rect(x, y, TILE_SIZE, TILE_SIZE)
+    }
+
+    fn layout(&mut self, ui: &mut Ui) {
+        let (width, height) = ui.viewport();
+        let whole = rect(0.0, 0.0, width, height);
+        ui.set(self.background.unwrap(), Props::new().frame(whole));
+        ui.set(self.home.unwrap(), Props::new().frame(whole));
+        ui.set(self.slot.unwrap(), Props::new().frame(Self::slot_frame(ui)));
+        ui.set(
+            self.bar.unwrap(),
+            Props::new().frame(rect(0.0, 0.0, width, BAR_HEIGHT)),
+        );
+        ui.set(
+            self.title.unwrap(),
+            Props::new().frame(rect(0.0, 0.0, width, BAR_HEIGHT)),
+        );
+
+        for (icon, (x, y)) in self
+            .icons
+            .iter()
+            .zip(grid_positions(width, self.icons.len()))
+        {
+            ui.set(
+                icon.layer,
+                Props::new().frame(rect(x, y, TILE_SIZE, TILE_SIZE + LABEL_HEIGHT)),
+            );
+        }
+
+        if let Some(running) = &mut self.running {
+            running.app.set_frame(ui, Self::slot_frame(ui));
+            // The zoom layer fills the slot, hidden, ready to shrink.
+            ui.set(self.zoom.unwrap(), Props::new().frame(Self::slot_frame(ui)));
+        }
+    }
+
+    /// Opens app `index`, growing it out of its icon.
+    fn open(&mut self, ui: &mut Ui, index: usize) {
+        // An app still closing goes at once: the slot holds one app.
+        self.finish_closing(ui);
+        let entry = &ENTRIES[index];
+        let slot = self.slot.unwrap();
+        let slot_frame = Self::slot_frame(ui);
+        let tile = self.tile_rect(ui, index);
+        let app = Embedded::start((entry.create)(), ui, slot, slot_frame);
+        self.running = Some(Running { index, app });
+        ui.set(
+            self.title.unwrap(),
+            Props::new().text(title_text(entry.name)),
+        );
+
+        let zoom = Transition::new(OPEN_MS, ZOOM_EASING);
+        // The app starts the size of the icon and fades in over the zoom
+        // layer, which grows from the icon to fill the slot.
+        ui.animate_from(
+            slot,
+            Props::new().transform(fit(slot_frame, tile)),
+            Props::new().transform(Transform::IDENTITY),
+            zoom,
+        );
+        ui.animate_from(
+            slot,
+            Props::new().opacity(0.0),
+            Props::new().opacity(1.0),
+            Transition::new(OPEN_MS / 2, easing::EASE_OUT).delay(OPEN_MS / 6),
+        );
+        let icon_color = hex(entry.color);
+        ui.set(
+            self.zoom.unwrap(),
+            Props::new()
+                .background_color(icon_color)
+                .text(glyph_text(entry.glyph))
+                .opacity(1.0),
+        );
+        ui.animate_from(
+            self.zoom.unwrap(),
+            Props::new().frame(tile).corner_radius(TILE_CORNER_RADIUS),
+            Props::new().frame(slot_frame).corner_radius(0.0),
+            zoom,
+        );
+        // Once the app covers it, the zoom layer goes.
+        ui.animate(
+            self.zoom.unwrap(),
+            Props::new().opacity(0.0),
+            Transition::new(1, easing::LINEAR).delay(OPEN_MS),
+        );
+        // The home screen comes toward the viewer as it fades, centered on
+        // the icon, as if the viewer were flying into it.
+        ui.animate(
+            self.home.unwrap(),
+            Props::new()
+                .transform(home_transform(ui, tile, HOME_ZOOM))
+                .opacity(0.0),
+            Transition::new(OPEN_MS, ZOOM_EASING),
+        );
+        ui.animate(
+            self.bar.unwrap(),
+            Props::new().opacity(1.0),
+            Transition::new(OPEN_MS / 2, easing::EASE_OUT).delay(OPEN_MS / 3),
+        );
+    }
+
+    /// Returns to the home screen, shrinking the app back into its icon.
+    fn go_home(&mut self, ui: &mut Ui) {
+        let Some(running) = self.running.take() else {
+            return;
+        };
+        let slot_frame = Self::slot_frame(ui);
+        let tile = self.tile_rect(ui, running.index);
+        let zoom = Transition::new(CLOSE_MS, ZOOM_EASING);
+        // Hidden layers are not hit, so once the animations end the empty
+        // slot and the bar do not catch presses meant for the icons.
+        ui.animate(
+            self.slot.unwrap(),
+            Props::new().transform(fit(slot_frame, tile)),
+            zoom,
+        );
+        ui.animate(
+            self.slot.unwrap(),
+            Props::new().opacity(0.0),
+            Transition::new(CLOSE_MS / 2, easing::EASE_IN),
+        );
+        // The zoom layer is the icon again by the time the app is gone, and
+        // the icon beneath it looks the same.
+        let zoom_layer = self.zoom.unwrap();
+        // It starts from what is on screen, in case the app was still
+        // opening.
+        ui.set(zoom_layer, Props::new().opacity(1.0));
+        ui.animate(
+            zoom_layer,
+            Props::new().frame(tile).corner_radius(TILE_CORNER_RADIUS),
+            zoom,
+        );
+        ui.animate(
+            self.home.unwrap(),
+            Props::new()
+                .transform(home_transform(ui, tile, 1.0))
+                .opacity(1.0),
+            zoom,
+        );
+        ui.animate(
+            self.bar.unwrap(),
+            Props::new().opacity(0.0),
+            Transition::new(CLOSE_MS / 3, easing::EASE_IN),
+        );
+        self.closing = Some(Closing {
+            app: running.app,
+            until: Instant::now() + Duration::from_millis(CLOSE_MS.into()),
+        });
+    }
+
+    /// Removes the closing app, if any, and the zoom layer that stood in
+    /// for it.
+    fn finish_closing(&mut self, ui: &mut Ui) {
+        if let Some(closing) = self.closing.take() {
+            closing.app.stop(ui);
+            ui.set(self.zoom.unwrap(), Props::new().opacity(0.0));
+        }
+    }
+
+    /// Shows `target` pressed or not.
+    fn show_pressed(&self, ui: &mut Ui, target: Target, pressed: bool) {
+        let layer = match target {
+            Target::Icon(index) => self.icons[index].tile,
+            Target::HomeButton => self.home_button.unwrap(),
+            Target::App => return,
+        };
+        let opacity = if pressed { PRESSED_OPACITY } else { 1.0 };
+        ui.set(layer, Props::new().opacity(opacity));
+    }
+}
+
+/// The top-left corners of `count` icons on a screen `width` wide. As on a
+/// tablet's home screen, icons fill rows from the top left at fixed spacing;
+/// a wider screen fits more columns rather than spreading them apart.
+fn grid_positions(width: f32, count: usize) -> Vec<(f32, f32)> {
+    let available = (width - 2.0 * MARGIN).max(0.0);
+    let columns = (((available + COLUMN_GAP) / (TILE_SIZE + COLUMN_GAP)).floor() as usize).max(1);
+    (0..count)
+        .map(|index| {
+            let (row, column) = (index / columns, index % columns);
+            (
+                MARGIN + column as f32 * (TILE_SIZE + COLUMN_GAP),
+                MARGIN + row as f32 * (TILE_SIZE + LABEL_HEIGHT + ROW_GAP),
+            )
+        })
+        .collect()
+}
+
+/// The transform that shrinks a layer with frame `from` onto `to`.
+fn fit(from: Rect, to: Rect) -> Transform {
+    // Viewers reject infinite scales, so an empty slot is treated as tiny.
+    let (width, height) = (from.width.max(1.0), from.height.max(1.0));
+    Transform::new()
+        .scale(to.width / width, to.height / height)
+        .translate(
+            to.x + to.width / 2.0 - (from.x + width / 2.0),
+            to.y + to.height / 2.0 - (from.y + height / 2.0),
+            0.0,
+        )
+}
+
+/// The home screen scaled by `scale` about the center of `tile`.
+fn home_transform(ui: &Ui, tile: Rect, scale: f32) -> Transform {
+    let (width, height) = ui.viewport();
+    Transform::new().scale(scale, scale).anchor(
+        (tile.x + tile.width / 2.0) / width.max(1.0),
+        (tile.y + tile.height / 2.0) / height.max(1.0),
+    )
+}
+
+fn glyph_text(glyph: &str) -> Text {
+    Text::new(glyph)
+        .font(Font::new("sans-serif", GLYPH_FONT_SIZE).weight(700))
+        .align(HorizontalAlignment::Center)
+}
+
+fn title_text(name: &str) -> Text {
+    Text::new(name)
+        .font(Font::new("sans-serif", 17.0).weight(600))
+        .align(HorizontalAlignment::Center)
+}
+
+impl App for Launcher {
+    fn start(&mut self, ui: &mut Ui) {
+        let background = ui.create_layer(Props::new().background_color(hex(BACKGROUND_COLOR)));
+        let home = ui.create_layer(Props::new());
+        for entry in &ENTRIES {
+            let tile = ui.create_layer(
+                Props::new()
+                    .frame(rect(0.0, 0.0, TILE_SIZE, TILE_SIZE))
+                    .background_color(hex(entry.color))
+                    .corner_radius(TILE_CORNER_RADIUS)
+                    .text(glyph_text(entry.glyph))
+                    .text_color(hex(0xffffff)),
+            );
+            let label = ui.create_layer(
+                Props::new()
+                    .frame(rect(0.0, TILE_SIZE, TILE_SIZE, LABEL_HEIGHT))
+                    .text(
+                        Text::new(entry.name)
+                            .font(Font::new("sans-serif", LABEL_FONT_SIZE))
+                            .align(HorizontalAlignment::Center),
+                    )
+                    .text_color(hex(LABEL_COLOR)),
+            );
+            let layer = ui.create_layer(Props::new());
+            ui.set_children(layer, &[tile, label]);
+            self.icons.push(Icon { layer, tile });
+        }
+        let icon_layers: Vec<LayerId> = self.icons.iter().map(|icon| icon.layer).collect();
+        ui.set_children(home, &icon_layers);
+
+        let zoom = ui.create_layer(Props::new().text_color(hex(0xffffff)).opacity(0.0));
+        let slot = ui.create_layer(Props::new().opacity(0.0));
+        let bar = ui.create_layer(Props::new().background_color(hex(BAR_COLOR)).opacity(0.0));
+        let title = ui.create_layer(Props::new().text_color(hex(BAR_TEXT_COLOR)));
+        let home_button = ui.create_layer(
+            Props::new()
+                .frame(rect(0.0, 0.0, 112.0, BAR_HEIGHT))
+                .text(
+                    Text::new("‹ Home")
+                        .font(Font::new("sans-serif", 17.0))
+                        .align(HorizontalAlignment::Center),
+                )
+                .text_color(hex(BAR_TEXT_COLOR)),
+        );
+        ui.set_children(bar, &[title, home_button]);
+        ui.set_children(background, &[home, zoom, slot, bar]);
+        ui.set_root(background);
+
+        self.background = Some(background);
+        self.home = Some(home);
+        self.slot = Some(slot);
+        self.zoom = Some(zoom);
+        self.bar = Some(bar);
+        self.title = Some(title);
+        self.home_button = Some(home_button);
+        self.layout(ui);
+    }
+
+    fn viewport_changed(&mut self, ui: &mut Ui) {
+        self.layout(ui);
+    }
+
+    fn pointer(&mut self, ui: &mut Ui, event: &PointerEvent) {
+        let target = match event.phase {
+            PointerPhase::Down => {
+                let Some(target) = self.target_at(ui, event.layer) else {
+                    return;
+                };
+                self.pressed.insert(event.pointer_id, target);
+                self.show_pressed(ui, target, true);
+                target
+            }
+            PointerPhase::Up | PointerPhase::Cancel => {
+                let Some(target) = self.pressed.remove(&event.pointer_id) else {
+                    return;
+                };
+                self.show_pressed(ui, target, false);
+                target
+            }
+        };
+        let released_on_target =
+            event.phase == PointerPhase::Up && self.target_at(ui, event.layer) == Some(target);
+        match target {
+            Target::App => {
+                if let Some(running) = &mut self.running {
+                    running.app.pointer(ui, event);
+                }
+            }
+            Target::Icon(index) if released_on_target => self.open(ui, index),
+            Target::HomeButton if released_on_target => self.go_home(ui),
+            Target::Icon(_) | Target::HomeButton => {}
+        }
+    }
+
+    fn tick_interval(&self) -> Option<Duration> {
+        let app = self
+            .running
+            .as_ref()
+            .and_then(|running| running.app.tick_interval());
+        let closing = self.closing.as_ref().map(|_| CLOSING_TICK);
+        app.into_iter().chain(closing).min()
+    }
+
+    fn tick(&mut self, ui: &mut Ui) {
+        if self
+            .closing
+            .as_ref()
+            .is_some_and(|closing| Instant::now() >= closing.until)
+        {
+            self.finish_closing(ui);
+        }
+        if let Some(running) = &mut self.running {
+            running.app.tick(ui);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use viewwire_viewer::{DrawCommand, Scene};
+
+    use super::*;
+
+    struct Harness {
+        app: Launcher,
+        ui: Ui,
+        scene: Scene,
+        now: f64,
+        /// Whether `sync` removes a closing app at once, as if its
+        /// animation had ended.
+        finish_closing: bool,
+    }
+
+    impl Harness {
+        fn new() -> Self {
+            let mut harness = Harness {
+                app: Launcher::new(),
+                ui: Ui::new(),
+                scene: Scene::new(),
+                now: 0.0,
+                finish_closing: true,
+            };
+            harness.app.start(&mut harness.ui);
+            harness.sync();
+            harness
+        }
+
+        /// Applies pending changes and lets animations finish.
+        fn sync(&mut self) {
+            if self.finish_closing {
+                self.end_closing();
+            }
+            self.apply();
+            self.now += 1000.0;
+        }
+
+        /// Applies pending changes without letting time pass.
+        fn apply(&mut self) {
+            if let Some(transaction) = self.ui.take_transaction() {
+                self.scene
+                    .apply(&transaction, self.now)
+                    .expect("viewer rejected transaction");
+            }
+        }
+
+        /// Lets the launcher see that a closing app's animation is over.
+        fn end_closing(&mut self) {
+            if let Some(closing) = &mut self.app.closing {
+                closing.until = Instant::now();
+                self.app.tick(&mut self.ui);
+            }
+        }
+
+        fn press(&mut self, (x, y): (f32, f32)) {
+            for phase in [PointerPhase::Down, PointerPhase::Up] {
+                let event = PointerEvent {
+                    phase,
+                    pointer_id: 1,
+                    x,
+                    y,
+                    layer: self
+                        .scene
+                        .hit_test(x, y, self.now)
+                        .and_then(LayerId::from_wire),
+                };
+                self.app.pointer(&mut self.ui, &event);
+            }
+        }
+
+        /// The screen rectangles of the fills drawn in `color` at `time`.
+        fn fills(&self, color: u32, time: f64) -> Vec<[f32; 4]> {
+            let mut out = Vec::new();
+            self.scene.draw(time, &mut out);
+            let color = hex(color);
+            out.iter()
+                .filter_map(|command| match command {
+                    DrawCommand::Fill { quad, color: c, .. }
+                        if (c.red, c.green, c.blue) == (color.red, color.green, color.blue) =>
+                    {
+                        let corner = |x, y| {
+                            let [x, y, _, w] = quad.transform.project(x, y);
+                            (x / w, y / w)
+                        };
+                        let (x0, y0) = corner(0.0, 0.0);
+                        let (x1, y1) = corner(quad.width, quad.height);
+                        Some([x0, y0, x1 - x0, y1 - y0])
+                    }
+                    _ => None,
+                })
+                .collect()
+        }
+
+        fn tap_at(&mut self, point: (f32, f32)) {
+            self.press(point);
+            self.sync();
+        }
+
+        /// The centers on the screen of the drawn text with `content`.
+        fn find_text(&self, content: &str) -> Vec<(f32, f32)> {
+            let mut out = Vec::new();
+            self.scene.draw(self.now, &mut out);
+            out.iter()
+                .filter_map(|command| match command {
+                    DrawCommand::Text { quad, text, .. } if text.content == content => {
+                        let [x, y, _, w] =
+                            quad.transform.project(quad.width / 2.0, quad.height / 2.0);
+                        Some((x / w, y / w))
+                    }
+                    _ => None,
+                })
+                .collect()
+        }
+
+        fn tap_text(&mut self, content: &str) {
+            let found = self.find_text(content);
+            assert_eq!(found.len(), 1, "{content}: {found:?}");
+            self.tap_at(found[0]);
+        }
+    }
+
+    #[test]
+    fn home_shows_an_icon_per_app() {
+        let harness = Harness::new();
+        assert_eq!(harness.find_text("Calculator").len(), 1);
+        assert_eq!(harness.find_text("Cards").len(), 1);
+        // The bar is hidden.
+        assert!(harness.find_text("‹ Home").is_empty());
+    }
+
+    #[test]
+    fn tapping_an_icon_opens_the_app_and_home_returns() {
+        let mut harness = Harness::new();
+        let home_layers = harness.ui.layer_count();
+        harness.tap_text("=");
+        assert_eq!(harness.app.running(), Some("Calculator"));
+        // The icons are hidden; the bar shows the app's name.
+        assert!(harness.find_text("Cards").is_empty());
+        assert_eq!(harness.find_text("Calculator").len(), 1);
+
+        // The calculator works inside the launcher.
+        assert_eq!(harness.find_text("7").len(), 1);
+        harness.tap_text("7");
+        assert_eq!(harness.find_text("7").len(), 2, "the display shows 7");
+
+        harness.tap_text("‹ Home");
+        assert_eq!(harness.app.running(), None);
+        assert_eq!(harness.ui.layer_count(), home_layers);
+        assert_eq!(harness.scene.layer_count(), home_layers);
+        assert_eq!(harness.find_text("Cards").len(), 1);
+    }
+
+    #[test]
+    fn apps_can_be_opened_one_after_another() {
+        let mut harness = Harness::new();
+        harness.tap_text("3D");
+        assert_eq!(harness.app.running(), Some("Cards"));
+        harness.tap_text("‹ Home");
+        harness.tap_text("=");
+        assert_eq!(harness.app.running(), Some("Calculator"));
+        assert_eq!(harness.scene.layer_count(), harness.ui.layer_count());
+    }
+
+    #[test]
+    fn a_press_released_elsewhere_opens_nothing() {
+        let mut harness = Harness::new();
+        let icon = harness.find_text("=")[0];
+        let layer = harness
+            .scene
+            .hit_test(icon.0, icon.1, harness.now)
+            .and_then(LayerId::from_wire);
+        let down = PointerEvent {
+            phase: PointerPhase::Down,
+            pointer_id: 1,
+            x: icon.0,
+            y: icon.1,
+            layer,
+        };
+        harness.app.pointer(&mut harness.ui, &down);
+        let up = PointerEvent {
+            phase: PointerPhase::Up,
+            x: 1.0,
+            y: 1.0,
+            layer: None,
+            ..down
+        };
+        harness.app.pointer(&mut harness.ui, &up);
+        harness.sync();
+        assert_eq!(harness.app.running(), None);
+    }
+
+    fn close_to(a: [f32; 4], b: Rect) -> bool {
+        let b = [b.x, b.y, b.width, b.height];
+        a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01)
+    }
+
+    #[test]
+    fn the_app_grows_out_of_its_icon() {
+        let mut harness = Harness::new();
+        let tile = harness.app.tile_rect(&harness.ui, 0);
+        let slot = Launcher::slot_frame(&harness.ui);
+        let icon_color = ENTRIES[0].color;
+        harness.press(harness.find_text("=")[0]);
+        harness.apply();
+        let start = harness.now;
+        // A copy of the icon covers it, and the app is not visible yet.
+        let fills = harness.fills(icon_color, start);
+        assert_eq!(fills.len(), 2, "{fills:?}");
+        assert!(fills.iter().all(|&fill| close_to(fill, tile)));
+        assert!(harness.find_text("7").is_empty());
+
+        // Halfway, the copy is between the icon and the slot.
+        let fills = harness.fills(icon_color, start + f64::from(OPEN_MS) / 2.0);
+        let growing = fills.iter().find(|fill| !close_to(**fill, tile)).unwrap();
+        assert!(growing[2] > tile.width && growing[2] < slot.width);
+
+        // At the end, it is gone and the app fills the slot.
+        harness.now += f64::from(OPEN_MS) + 1.0;
+        assert!(harness.fills(icon_color, harness.now).is_empty());
+        assert_eq!(harness.find_text("7").len(), 1);
+    }
+
+    #[test]
+    fn the_app_shrinks_into_its_icon_before_it_is_removed() {
+        let mut harness = Harness::new();
+        harness.finish_closing = false;
+        let home_layers = harness.ui.layer_count();
+        let tile = harness.app.tile_rect(&harness.ui, 0);
+        harness.tap_text("=");
+        harness.press(harness.find_text("‹ Home")[0]);
+        harness.apply();
+        // The app stays while it shrinks, and is a tile again at the end.
+        assert!(harness.ui.layer_count() > home_layers);
+        assert_eq!(harness.app.tick_interval(), Some(CLOSING_TICK));
+        let end = harness.now + f64::from(CLOSE_MS);
+        let fills = harness.fills(ENTRIES[0].color, end);
+        assert!(!fills.is_empty());
+        assert!(fills.iter().all(|&fill| close_to(fill, tile)), "{fills:?}");
+        harness.now = end;
+
+        harness.end_closing();
+        harness.apply();
+        assert_eq!(harness.ui.layer_count(), home_layers);
+        assert_eq!(harness.scene.layer_count(), home_layers);
+        assert_eq!(harness.app.tick_interval(), None);
+        assert_eq!(harness.find_text("=").len(), 1, "only the icon's glyph");
+    }
+
+    #[test]
+    fn opening_an_app_removes_one_still_closing() {
+        let mut harness = Harness::new();
+        harness.finish_closing = false;
+        let home_layers = harness.ui.layer_count();
+        harness.tap_text("=");
+        harness.tap_text("‹ Home");
+        assert!(harness.app.closing.is_some());
+        harness.tap_text("3D");
+        assert!(harness.app.closing.is_none());
+        assert_eq!(harness.app.running(), Some("Cards"));
+        // Only the cards remain, as if they had been opened first.
+        let mut fresh = Harness::new();
+        fresh.tap_text("3D");
+        assert_eq!(harness.ui.layer_count(), fresh.ui.layer_count());
+        assert_eq!(harness.scene.layer_count(), fresh.ui.layer_count());
+        harness.tap_text("‹ Home");
+        harness.end_closing();
+        harness.apply();
+        assert_eq!(harness.scene.layer_count(), home_layers);
+    }
+
+    #[test]
+    fn fit_shrinks_one_rectangle_onto_another() {
+        let mut ui = Ui::new();
+        let mut scene = Scene::new();
+        let from = rect(0.0, 48.0, 800.0, 552.0);
+        let to = rect(61.6, 61.6, 88.0, 88.0);
+        let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 800.0, 600.0)));
+        let layer = ui.create_layer(Props::new().frame(from).transform(fit(from, to)));
+        ui.set_children(root, &[layer]);
+        ui.set_root(root);
+        scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
+        let hit = |x, y| scene.hit_test(x, y, 0.0) == Some(layer.get());
+        assert!(hit(to.x + 1.0, to.y + 1.0));
+        assert!(hit(to.x + to.width - 1.0, to.y + to.height - 1.0));
+        assert!(!hit(to.x - 1.0, to.y + 1.0));
+        assert!(!hit(to.x + to.width + 1.0, to.y + to.height - 1.0));
+    }
+
+    #[test]
+    fn icons_fill_rows_from_the_top_left() {
+        let pitch = TILE_SIZE + COLUMN_GAP;
+        // 800 wide fits five columns at fixed spacing.
+        let positions = grid_positions(800.0, 7);
+        assert_eq!(positions[0], (MARGIN, MARGIN));
+        assert!((positions[1].0 - positions[0].0 - pitch).abs() < 1e-3);
+        assert_eq!(positions[4].1, MARGIN);
+        assert!(positions[4].0 + TILE_SIZE <= 800.0 - MARGIN);
+        // The sixth icon starts the second row.
+        assert_eq!(positions[5].0, MARGIN);
+        assert!(positions[5].1 > MARGIN + TILE_SIZE + LABEL_HEIGHT);
+        // A wider screen keeps the spacing and fits more columns.
+        let wide = grid_positions(1600.0, 7);
+        assert_eq!(wide[1], positions[1]);
+        assert_eq!(wide[6].1, MARGIN);
+        // A narrow screen has one column.
+        assert!(grid_positions(150.0, 2).iter().all(|&(x, _)| x == MARGIN));
+    }
+}

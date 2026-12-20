@@ -6,10 +6,12 @@
 //! the viewer sends and encodes what the app changed. It does no networking,
 //! so any transport that moves whole messages can carry it.
 //!
-//! The [`widgets`] module builds common controls out of layers.
+//! The [`widgets`] module builds common controls out of layers. An app can
+//! run other apps inside its own layers with [`Embedded`].
 
 pub mod easing;
 mod effects;
+mod embed;
 mod session;
 mod text;
 mod transform;
@@ -19,6 +21,7 @@ pub mod widgets;
 use std::time::Duration;
 
 pub use effects::{Light, Shadow};
+pub use embed::Embedded;
 pub use session::{InputError, Session};
 pub use text::{Font, HorizontalAlignment, Text, VerticalAlignment};
 pub use transform::Transform;

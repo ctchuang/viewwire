@@ -46,8 +46,7 @@ Protocol Buffers binary wire format. The Rust implementation uses `prost`.
 4. **Native viewers get code generation for free.** A future Mac or mobile
    viewer written in Swift or Kotlin can use existing protobuf tooling.
 5. **The encoding is compact.** A property change costs one or two bytes of
-   tag plus the value, and numeric arrays such as transform matrices are
-   packed.
+   tag plus the value, and repeated numeric fields are packed.
 
 ### Alternatives considered
 
@@ -82,3 +81,50 @@ expected to become one.
   changed must use `optional` fields, which is a natural fit for that design.
 - Generated code adds to the size of the WebAssembly viewer. The increase is
   expected to be modest.
+
+## 2. Apps run inside other apps on the app side
+
+**Status:** Accepted\
+**Date:** 2026-12-20
+
+### Context
+
+A launcher shows a home screen and opens apps. Later it should animate
+between them, for example by growing an app out of its icon, which needs the
+home screen and the app on screen at the same time, in one layer tree.
+
+### Decision
+
+Embedding is an app-side feature of `viewwire-app`, not part of the protocol.
+`Embedded` runs an app inside a layer of its host, the slot. While the
+embedded app runs, its `Ui` reports the slot's size as the viewport, and its
+`set_root` makes its root the slot's only child. The host decides which
+events the app receives, translates pointer positions into the slot's
+coordinates, and removes every layer the app created when it stops it.
+
+### Rationale
+
+- The viewer still sees one app and one layer tree, so the protocol needs
+  no notion of apps, and transitions between apps are ordinary animations
+  of the host's layers.
+- Apps need no changes to be embedded: an app written for the whole viewer
+  runs in a slot as it is.
+- All apps share one `Ui`, so layer IDs never collide.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| One session per app, switched by the server | Two apps can never be on screen together, so no transition can show both |
+| Apps in the protocol (a viewer-side app or scene per app) | Adds a concept to every viewer for something the app side can do alone |
+
+### Consequences
+
+- An embedded app shares the host's layer ID space and must trust the host,
+  which runs in the same process.
+- The host translates pointer positions by the slot's origin only, so a
+  transition may transform the slot but must end with no transform. Presses
+  during the transition reach the app at the positions it will have.
+- The viewer does not report finished animations, so a host that animates
+  an app away removes the app after the animation's duration on its own
+  clock.

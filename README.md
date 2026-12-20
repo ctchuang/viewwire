@@ -39,8 +39,7 @@ CLI at the version pinned in `crates/viewwire-web/Cargo.toml`.
 cargo run -p viewwire-demo-server -- --listen 0.0.0.0:8080
 ```
 
-Open `http://localhost:8080/`: a calculator. Add `?app=cards` for 3D cards or
-`?app=demo` for an animation demo.
+Open `http://localhost:8080/`: a launcher with a calculator and 3D cards.
 
 ## Learn more
 

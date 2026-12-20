@@ -43,6 +43,9 @@ pub struct Props {
     /// Light for the descendants; [`Light::NONE`] removes it. Animates only
     /// between two lights.
     pub child_light: Option<Light>,
+    /// Radius of the corners; the background, text, shadow, and hit testing
+    /// follow it, children do not.
+    pub corner_radius: Option<f32>,
 }
 
 impl Props {
@@ -100,6 +103,11 @@ impl Props {
         self
     }
 
+    pub fn corner_radius(mut self, radius: f32) -> Self {
+        self.corner_radius = Some(radius);
+        self
+    }
+
     fn into_message(self) -> LayerProperties {
         LayerProperties {
             frame: self.frame,
@@ -112,6 +120,7 @@ impl Props {
             backface_visible: self.backface_visible,
             shadow: self.shadow.map(Shadow::to_message),
             child_light: self.child_light.map(Light::to_message),
+            corner_radius: self.corner_radius,
         }
     }
 }
@@ -160,6 +169,19 @@ pub struct Ui {
     nodes: HashMap<LayerId, Node>,
     operations: Vec<Operation>,
     viewport: (f32, f32),
+    /// Set while an embedded app is running in a layer of its host.
+    embedding: Option<Embedding>,
+}
+
+/// What an embedded app sees in place of the whole viewer.
+#[derive(Debug)]
+pub(crate) struct Embedding {
+    /// The host's layer that the app's root goes into.
+    pub(crate) slot: LayerId,
+    /// The size of the slot, which the app sees as its viewport.
+    pub(crate) viewport: (f32, f32),
+    /// Every layer the app created while embedded.
+    pub(crate) created: Vec<LayerId>,
 }
 
 impl Default for Ui {
@@ -178,12 +200,40 @@ impl Ui {
             nodes: HashMap::new(),
             operations: Vec::new(),
             viewport: Self::DEFAULT_VIEWPORT,
+            embedding: None,
         }
     }
 
-    /// Size of the viewer's drawing area in logical pixels.
+    /// Size of the viewer's drawing area in logical pixels; for an embedded
+    /// app, the size of the layer it runs in.
     pub fn viewport(&self) -> (f32, f32) {
-        self.viewport
+        match &self.embedding {
+            Some(embedding) => embedding.viewport,
+            None => self.viewport,
+        }
+    }
+
+    /// Runs `f` as an embedded app would see the UI, then restores the
+    /// previous view. Returns what `f` returned, and the layers it created.
+    pub(crate) fn embedded<R>(
+        &mut self,
+        slot: LayerId,
+        viewport: (f32, f32),
+        f: impl FnOnce(&mut Ui) -> R,
+    ) -> (R, Vec<LayerId>) {
+        self.node(slot);
+        let outer = self.embedding.replace(Embedding {
+            slot,
+            viewport,
+            created: Vec::new(),
+        });
+        let result = f(self);
+        let inner = std::mem::replace(&mut self.embedding, outer).expect("set above");
+        if let Some(outer) = &mut self.embedding {
+            // Layers of a nested app belong to the app around it too.
+            outer.created.extend(&inner.created);
+        }
+        (result, inner.created)
     }
 
     pub(crate) fn set_viewport(&mut self, width: f32, height: f32) {
@@ -195,6 +245,9 @@ impl Ui {
         let id = LayerId(self.next_id);
         self.next_id = self.next_id.checked_add(1).expect("layer IDs exhausted");
         self.nodes.insert(id, Node::default());
+        if let Some(embedding) = &mut self.embedding {
+            embedding.created.push(id);
+        }
         self.push(Kind::SetLayer(SetLayer {
             id: id.0,
             properties: Some(props.into_message()),
@@ -220,16 +273,32 @@ impl Ui {
     /// If `to` contains text or backface visibility, which cannot be
     /// animated.
     pub fn animate(&mut self, id: LayerId, to: Props, transition: Transition) {
+        self.animate_from(id, Props::new(), to, transition);
+    }
+
+    /// Animates properties from the values in `from` to those in `to`. A
+    /// property animated without a value in `from` starts from what the
+    /// viewer is showing.
+    ///
+    /// # Panics
+    ///
+    /// If `from` or `to` contains text or backface visibility, which cannot
+    /// be animated.
+    pub fn animate_from(&mut self, id: LayerId, from: Props, to: Props, transition: Transition) {
         self.node(id);
-        assert!(to.text.is_none(), "text cannot be animated");
-        assert!(
-            to.backface_visible.is_none(),
-            "backface visibility cannot be animated"
-        );
+        for props in [&from, &to] {
+            assert!(props.text.is_none(), "text cannot be animated");
+            assert!(
+                props.backface_visible.is_none(),
+                "backface visibility cannot be animated"
+            );
+        }
+        let from = from.into_message();
+        let from = (from != v1::LayerProperties::default()).then_some(from);
         self.push(Kind::Animate(v1::Animate {
             layer_id: id.0,
             to: Some(to.into_message()),
-            from: None,
+            from,
             duration_ms: transition.duration_ms,
             delay_ms: transition.delay_ms,
             easing: transition.easing,
@@ -287,10 +356,17 @@ impl Ui {
         self.push(Kind::RemoveLayer(RemoveLayer { id: id.0 }));
     }
 
-    /// Makes `id` the root of the displayed tree.
+    /// Makes `id` the root of the displayed tree. For an embedded app, it
+    /// becomes the only child of the layer the app runs in.
     pub fn set_root(&mut self, id: LayerId) {
         self.node(id);
-        self.push(Kind::SetRoot(SetRoot { id: id.0 }));
+        match &self.embedding {
+            Some(embedding) => {
+                let slot = embedding.slot;
+                self.set_children(slot, &[id]);
+            }
+            None => self.push(Kind::SetRoot(SetRoot { id: id.0 })),
+        }
     }
 
     /// Whether `layer` is `ancestor` or one of its descendants. Returns false
@@ -465,6 +541,7 @@ mod tests {
             Props::new()
                 .frame(rect(100.0, 100.0, 100.0, 100.0))
                 .background_color(hex(0xffffff))
+                .corner_radius(12.0)
                 .shadow(Shadow::new(hex(0x000000), 0.0, 10.0, 20.0)),
         );
         ui.set_children(stage, &[card]);
@@ -477,11 +554,34 @@ mod tests {
         );
         ui.animate(
             card,
-            Props::new().shadow(Shadow::new(hex(0x000000), 0.0, 30.0, 60.0)),
+            Props::new()
+                .shadow(Shadow::new(hex(0x000000), 0.0, 30.0, 60.0))
+                .corner_radius(50.0),
             soon,
         );
         ui.set(stage, Props::new().child_light(Light::NONE));
         apply(&mut ui, &mut scene);
+    }
+
+    #[test]
+    fn animations_can_start_from_given_values() {
+        let mut ui = Ui::new();
+        let mut scene = Scene::new();
+        let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 400.0, 300.0)));
+        let layer = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 100.0, 100.0)));
+        ui.set_children(root, &[layer]);
+        ui.set_root(root);
+        apply(&mut ui, &mut scene);
+        ui.animate_from(
+            layer,
+            Props::new().frame(rect(200.0, 0.0, 100.0, 100.0)),
+            Props::new().frame(rect(0.0, 200.0, 100.0, 100.0)),
+            Transition::new(100, crate::easing::LINEAR),
+        );
+        apply(&mut ui, &mut scene);
+        // It starts from the given frame, not from where it was.
+        assert_eq!(scene.hit_test(250.0, 50.0, 0.0), Some(layer.get()));
+        assert_eq!(scene.hit_test(50.0, 250.0, 100.0), Some(layer.get()));
     }
 
     #[test]

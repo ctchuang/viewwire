@@ -12,6 +12,7 @@ use viewwire_app::{
 const CARD_COUNT: usize = 7;
 const CARD_WIDTH: f32 = 200.0;
 const CARD_HEIGHT: f32 = 280.0;
+const CARD_CORNER_RADIUS: f32 = 18.0;
 const PERSPECTIVE: f32 = 900.0;
 /// Horizontal distance from the front card to its neighbors, and between
 /// further cards.
@@ -112,6 +113,7 @@ impl Cards {
             Props::new()
                 .frame(rect(0.0, 0.0, CARD_WIDTH, CARD_HEIGHT))
                 .background_color(background)
+                .corner_radius(CARD_CORNER_RADIUS)
                 .text(
                     Text::new(text)
                         .font(Font::new("sans-serif", size).weight(700))

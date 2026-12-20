@@ -4,11 +4,45 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/). Before
-1.0, a minor version may contain breaking changes.
+1.0, a minor version may contain breaking changes. Each version opens with
+a one-line summary.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-20
+
+A launcher that opens apps with a zoom transition, and rounded corners.
+
+### Added
+
+- `Embedded` in `viewwire-app` runs an app inside a layer of another app:
+  the embedded app sees the layer's size as its viewport, its root goes into
+  the layer, and stopping it removes every layer it created.
+- Launcher app: a home screen with a grid of app icons, and a bar with a
+  Home button while an app runs.
+- `corner_radius` in the protocol: rounds a layer's background, text clip,
+  shadow, and hit area with circular corners, limited to half the shorter
+  side. The web viewer draws the corners antialiased from a signed distance
+  and blurs rounded shadows in the fragment shader. `Props::corner_radius`
+  in `viewwire-app`; the launcher icons, cards, and calculator are rounded.
+- `Ui::animate_from` in `viewwire-app` animates from explicit start values.
+- Launcher transitions: an app grows out of its icon as the home screen
+  zooms past, and shrinks back into the icon on Home before it is removed.
+
+### Changed
+
+- The demo server always runs the launcher at `/`; the `app` query
+  parameter is gone.
+- The demo server checks the app's tick interval after every event, so it
+  can change while the session runs.
+
+### Removed
+
+- The animation demo app.
+
 ## [0.1.2] - 2026-12-20
+
+3D transforms, shadows, lighting with highlights, and a cards example.
 
 ### Added
 
@@ -39,6 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/). Before
   glass cards that the cards behind show through.
 
 ## [0.1.1] - 2026-12-20
+
+Text, pointer input, the app framework, and a calculator example.
 
 ### Added
 
@@ -72,6 +108,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/). Before
 
 ## [0.1.0] - 2026-12-20
 
+First version: the protocol, a viewer core, and a WebGL web viewer.
+
 ### Added
 
 - Design documents: philosophy, design decisions (proto3 as the IDL), open
@@ -85,7 +123,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/). Before
   WebSocket, reconnecting when the connection drops.
 - `viewwire-demo-server`: serves the viewer and runs an animation demo.
 
-[Unreleased]: https://github.com/ctchuang/viewwire/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/ctchuang/viewwire/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/ctchuang/viewwire/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/ctchuang/viewwire/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/ctchuang/viewwire/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/ctchuang/viewwire/releases/tag/v0.1.0

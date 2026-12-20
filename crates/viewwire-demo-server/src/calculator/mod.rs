@@ -10,6 +10,8 @@ use viewwire_app::{
 };
 
 const PADDING: f32 = 20.0;
+const BODY_CORNER_RADIUS: f32 = 28.0;
+const SCREEN_CORNER_RADIUS: f32 = 14.0;
 const KEY_SIZE: f32 = 72.0;
 const KEY_GAP: f32 = 12.0;
 const SCREEN_HEIGHT: f32 = 100.0;
@@ -195,11 +197,16 @@ impl Calculator {
 impl App for Calculator {
     fn start(&mut self, ui: &mut Ui) {
         let background = ui.create_layer(Props::new().background_color(hex(0x0e1116)));
-        let body = ui.create_layer(Props::new().background_color(hex(0x1a1f29)));
+        let body = ui.create_layer(
+            Props::new()
+                .background_color(hex(0x1a1f29))
+                .corner_radius(BODY_CORNER_RADIUS),
+        );
         let screen = ui.create_layer(
             Props::new()
                 .frame(rect(PADDING, PADDING, GRID_WIDTH, SCREEN_HEIGHT))
-                .background_color(hex(0x0b0e13)),
+                .background_color(hex(0x0b0e13))
+                .corner_radius(SCREEN_CORNER_RADIUS),
         );
         let display = ui.create_layer(
             Props::new()
@@ -223,7 +230,13 @@ impl App for Calculator {
         let mut children = vec![screen];
         for (key, text, cell) in KEYS {
             let mut button = Button::new(ui, text, style_for(key), key_font());
-            button.set_frame(ui, GRID.frame(grid_area, cell));
+            let frame = GRID.frame(grid_area, cell);
+            button.set_frame(ui, frame);
+            // Round keys, and pill-shaped wide ones.
+            ui.set(
+                button.layer(),
+                Props::new().corner_radius(frame.width.min(frame.height) / 2.0),
+            );
             children.push(button.layer());
             keys.push((key, button));
         }

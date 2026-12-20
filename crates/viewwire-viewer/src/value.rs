@@ -464,6 +464,7 @@ pub(crate) struct Properties {
     pub shadow: Option<Shadow>,
     /// `Some(None)` removes the light.
     pub child_light: Option<Option<Light>>,
+    pub corner_radius: Option<f32>,
 }
 
 impl Properties {
@@ -501,6 +502,15 @@ impl Properties {
                 .as_ref()
                 .map(light_from_message)
                 .transpose()?,
+            corner_radius: message
+                .corner_radius
+                .map(|radius| {
+                    if finite(radius, "corner_radius")? < 0.0 {
+                        return Err(Error::OutOfRange("corner_radius"));
+                    }
+                    Ok(radius)
+                })
+                .transpose()?,
         })
     }
 
@@ -515,6 +525,7 @@ impl Properties {
             && self.backface_visible.is_none()
             && self.shadow.is_none()
             && self.child_light.is_none()
+            && self.corner_radius.is_none()
     }
 }
 

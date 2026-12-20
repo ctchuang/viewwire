@@ -133,6 +133,16 @@ message LayerProperties {
   // child_light is "none" is invalid.
   // Default: none, so that the layer passes on its ancestors' light.
   Light child_light = 10;
+
+  // Radius of the layer's corners, in logical pixels, the same for all four
+  // corners. The corners are circular arcs. The rounded shape applies to the
+  // layer's own content: its background, its text, which is clipped to it,
+  // its shadow, and hit testing. Children are not clipped. A radius larger
+  // than half the shorter side of the frame is drawn as half that side, so
+  // a large radius on a square makes a circle. Must not be negative. Can be
+  // animated.
+  // Default: 0, square corners.
+  optional float corner_radius = 11;
 }
 
 // A drop shadow. It is drawn only outside the layer's frame, so it does not

@@ -39,6 +39,8 @@ in vec2 a_box;
 in vec4 a_rect;
 // Standard deviation of a shadow's blur.
 in float a_sigma;
+// Radius of the corners of the frame and of the shadow's rectangle.
+in float a_corner_radius;
 // 0: fill, 1: text, 2: shadow.
 in float a_kind;
 in vec4 a_color;
@@ -56,6 +58,7 @@ out vec2 v_local;
 flat out vec2 v_box;
 flat out vec4 v_rect;
 flat out float v_sigma;
+flat out float v_corner_radius;
 flat out int v_kind;
 out vec4 v_color;
 out vec3 v_toward_eye;
@@ -75,6 +78,7 @@ void main() {
     v_box = a_box;
     v_rect = a_rect;
     v_sigma = a_sigma;
+    v_corner_radius = a_corner_radius;
     v_kind = int(a_kind + 0.5);
     v_color = a_color;
     v_toward_eye = a_toward_eye;
@@ -91,6 +95,7 @@ in vec2 v_local;
 flat in vec2 v_box;
 flat in vec4 v_rect;
 flat in float v_sigma;
+flat in float v_corner_radius;
 flat in int v_kind;
 in vec4 v_color;
 in vec3 v_toward_eye;
@@ -109,33 +114,92 @@ vec2 erf(vec2 x) {
     return s - s / (t * t);
 }
 
-// Coverage at v_local of v_rect blurred by a Gaussian. A Gaussian blur of a
-// rectangle factors into one integral per axis, each a difference of erf.
-float blurred_rect() {
-    vec2 p = v_local - v_rect.xy;
-    if (v_sigma < 0.01) {
-        return all(greaterThanEqual(p, vec2(0.0))) && all(lessThan(p, v_rect.zw)) ? 1.0 : 0.0;
-    }
-    float k = 0.70710678 / v_sigma;
-    vec2 integral = 0.5 * (erf(p * k) - erf((p - v_rect.zw) * k));
-    return integral.x * integral.y;
+// Signed distance from p to the edge of the rectangle from the origin to
+// size with corners of radius r: negative inside.
+float rounded_rect_distance(vec2 p, vec2 size, float r) {
+    vec2 half_size = size * 0.5;
+    vec2 q = abs(p - half_size) - half_size + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
-// How much of the fragment's pixel lies inside the frame, so that the edge
-// where a shadow is cut off is antialiased like the edge of the background.
+// How much of the fragment's pixel lies inside a rounded rectangle, from the
+// signed distance to its edge, so that its edge is antialiased.
+float rounded_rect_coverage(vec2 p, vec2 size, float r) {
+    float d = rounded_rect_distance(p, size, r);
+    float pixel = max(length(vec2(dFdx(d), dFdy(d))), 1e-4);
+    return clamp(0.5 - d / pixel, 0.0, 1.0);
+}
+
+// How much of the fragment's pixel lies inside the frame.
 float frame_coverage() {
+    if (v_corner_radius > 0.0) {
+        return rounded_rect_coverage(v_local, v_box, v_corner_radius);
+    }
     vec2 pixel = max(fwidth(v_local), vec2(1e-4));
     vec2 inside = clamp(min(v_local, v_box - v_local) / pixel + 0.5, 0.0, 1.0);
     return inside.x * inside.y;
 }
 
+float gaussian(float x, float sigma) {
+    return exp(-(x * x) / (2.0 * sigma * sigma)) / (2.50662827 * sigma);
+}
+
+// The integral along x of the blurred rounded rectangle on the row y, with
+// p relative to the rectangle's center: on each row the rectangle is an
+// interval, whose blur is a difference of erf.
+float blurred_rounded_row(float x, float y, vec2 half_size, float r) {
+    float delta = min(half_size.y - r - abs(y), 0.0);
+    float curved = half_size.x - r + sqrt(max(0.0, r * r - delta * delta));
+    vec2 integral = 0.5 + 0.5 * erf((x + vec2(-curved, curved)) * (0.70710678 / v_sigma));
+    return integral.y - integral.x;
+}
+
+// Coverage at v_local of v_rect, with rounded corners, blurred by a
+// Gaussian. Without corners the blur factors into one integral per axis.
+// With corners it does not: the integral along x is exact per row, and the
+// one along y is approximated by sampling rows within three standard
+// deviations.
+float blurred_rect() {
+    vec2 p = v_local - v_rect.xy;
+    float r = min(v_corner_radius, 0.5 * min(v_rect.z, v_rect.w));
+    if (v_sigma < 0.01) {
+        return rounded_rect_coverage(p, v_rect.zw, r);
+    }
+    if (r <= 0.0) {
+        float k = 0.70710678 / v_sigma;
+        vec2 integral = 0.5 * (erf(p * k) - erf((p - v_rect.zw) * k));
+        return integral.x * integral.y;
+    }
+    vec2 half_size = 0.5 * v_rect.zw;
+    vec2 q = p - half_size;
+    float low = q.y - half_size.y;
+    float high = q.y + half_size.y;
+    float start = clamp(-3.0 * v_sigma, low, high);
+    float end = clamp(3.0 * v_sigma, low, high);
+    const int SAMPLES = 6;
+    float row_step = (end - start) / float(SAMPLES);
+    float y = start + row_step * 0.5;
+    float value = 0.0;
+    for (int i = 0; i < SAMPLES; i++) {
+        value += blurred_rounded_row(q.x, q.y - y, half_size, r) * gaussian(y, v_sigma) * row_step;
+        y += row_step;
+    }
+    return value;
+}
+
 void main() {
     float coverage = 1.0;
-    if (v_kind == 1) {
-        if (any(lessThan(v_local, vec2(0.0))) || any(greaterThan(v_local, v_box))) {
+    if (v_kind == 0) {
+        if (v_corner_radius > 0.0) {
+            coverage = frame_coverage();
+        }
+    } else if (v_kind == 1) {
+        coverage = texture(u_texture, v_uv).a;
+        if (v_corner_radius > 0.0) {
+            coverage *= frame_coverage();
+        } else if (any(lessThan(v_local, vec2(0.0))) || any(greaterThan(v_local, v_box))) {
             discard;
         }
-        coverage = texture(u_texture, v_uv).a;
     } else if (v_kind == 2) {
         // A shadow is only drawn outside the frame, so it does not show
         // through a translucent background.
@@ -154,10 +218,14 @@ void main() {
 "#;
 
 /// Floats per vertex: homogeneous x, y, w; texture u, v; local x, y; frame
-/// width, height; shadow rectangle x, y, width, height; sigma; kind; premultiplied red, green, blue, alpha; then
-/// the highlight: toward the eye x, y, z; normal x, y, z; light x, y, z;
-/// strength; shininess.
-const VERTEX_FLOATS: usize = 30;
+/// width, height; shadow rectangle x, y, width, height; sigma; corner radius;
+/// kind; premultiplied red, green, blue, alpha; then the highlight: toward
+/// the eye x, y, z; normal x, y, z; light x, y, z; strength; shininess.
+const VERTEX_FLOATS: usize = 31;
+/// How far a fill with rounded corners extends past its frame, in logical
+/// pixels, so that the fragment shader antialiases its straight edges too,
+/// instead of the edges of the triangles.
+const ROUNDED_FILL_MARGIN: f32 = 1.5;
 /// How far a shadow's blur reaches past its rectangle, in standard
 /// deviations; the rest of the Gaussian is invisible.
 const SHADOW_REACH: f32 = 3.0;
@@ -245,12 +313,13 @@ impl Renderer {
             ("a_box", 2, 7),
             ("a_rect", 4, 9),
             ("a_sigma", 1, 13),
-            ("a_kind", 1, 14),
-            ("a_color", 4, 15),
-            ("a_toward_eye", 3, 19),
-            ("a_normal", 3, 22),
-            ("a_light", 3, 25),
-            ("a_specular", 2, 28),
+            ("a_corner_radius", 1, 14),
+            ("a_kind", 1, 15),
+            ("a_color", 4, 16),
+            ("a_toward_eye", 3, 20),
+            ("a_normal", 3, 23),
+            ("a_light", 3, 26),
+            ("a_specular", 2, 29),
         ] {
             let location = attribute(&gl, &program, name)?;
             gl.enable_vertex_attrib_array(location);
@@ -354,7 +423,12 @@ impl Renderer {
                     color,
                     highlight,
                 } => {
-                    let whole = [0.0, 0.0, quad.width, quad.height];
+                    let m = if quad.corner_radius > 0.0 {
+                        ROUNDED_FILL_MARGIN
+                    } else {
+                        0.0
+                    };
+                    let whole = [-m, -m, quad.width + m, quad.height + m];
                     self.push_untextured(quad, whole, Kind::Fill, *color, highlight.as_ref());
                 }
                 DrawCommand::Shadow {
@@ -626,7 +700,7 @@ fn push_quad(
         let [px, py, _, pw] = quad.transform.project(x, y);
         vertices.extend_from_slice(&[px, py, pw, u, v, x, y, quad.width, quad.height]);
         vertices.extend_from_slice(&rect);
-        vertices.extend_from_slice(&[sigma, kind]);
+        vertices.extend_from_slice(&[sigma, quad.corner_radius, kind]);
         vertices.extend_from_slice(&rgba);
         match highlight {
             Some(highlight) => {

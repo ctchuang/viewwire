@@ -6,7 +6,9 @@ layers to a viewer on the user's device, which renders it locally. See
 before making design decisions. Decisions already made, with their rationale,
 are recorded in [docs/design-decisions.md](docs/design-decisions.md); add new
 ones there. Questions that are raised but not yet decided go in
-[docs/open-questions.md](docs/open-questions.md).
+[docs/open-questions.md](docs/open-questions.md). Planned work is tracked
+in [TODO.md](TODO.md), by section, each item marked `[ ]` or `[x]` and
+ending with its priority, `(P1)` or `(P2)`.
 
 ## Language
 
@@ -34,8 +36,8 @@ commit messages, identifiers, and log and error messages.
 | `crates/viewwire-protocol` | Rust types generated from the `.proto` file at build time (`prost` with `protox`, no system `protoc`) |
 | `crates/viewwire-viewer` | Platform-independent viewer core: layer tree, transaction validation, animation; no GPU or network code |
 | `crates/viewwire-web` | Web viewer, compiled to WebAssembly: WebGL 2 renderer (text rasterized by a 2D canvas), WebSocket connection, pointer input |
-| `crates/viewwire-app` | App-side framework: `Ui`, transport-independent `Session`, `App` trait, text and fonts, and widgets (button, grid layout) |
-| `crates/viewwire-demo-server` | Test server: serves `web/` and runs example apps (calculator, 3D cards, animation demo) over WebSocket at `/ws` on the same port |
+| `crates/viewwire-app` | App-side framework: `Ui`, transport-independent `Session`, `App` trait, embedding apps in apps (`Embedded`), text and fonts, and widgets (button, grid layout) |
+| `crates/viewwire-demo-server` | Test server: serves `web/` and runs a launcher with the example apps (calculator, 3D cards) over WebSocket at `/ws` on the same port |
 | `web/` | `index.html`; `web/pkg/` is generated and not committed |
 
 ## Build and run
@@ -51,9 +53,8 @@ cargo test --workspace                 # native tests
 cargo run -p viewwire-demo-server -- --listen 0.0.0.0:8080
 ```
 
-Then open `http://<host>:8080/` for the calculator,
-`http://<host>:8080/?app=cards` for the 3D cards, or
-`http://<host>:8080/?app=demo` for the animation demo.
+Then open `http://<host>:8080/` for the launcher, which opens the example
+apps.
 
 `./scripts/check.sh` runs rustfmt, clippy for the native and WebAssembly
 targets with warnings as errors, and all tests. CI runs the same script. It

@@ -7,8 +7,9 @@ which is the authoritative specification. If this document and the `.proto`
 file disagree, the `.proto` file is right and this document needs fixing.
 
 The protocol is at an early stage. It currently covers what a viewer needs to
-draw a tree of colored rectangles with single lines of text, place them in
-3D with perspective, light and shadow them, and animate them.
+draw a tree of colored, optionally rounded rectangles with single lines of
+text, place them in 3D with perspective, light and shadow them, and animate
+them.
 
 ## Messages and transport
 
@@ -38,20 +39,21 @@ There are four operations:
 A layer is a rectangle in a tree. It is identified by a 32-bit ID chosen by
 the app; ID 0 is not a valid layer.
 
-A layer has ten visual properties, grouped in `LayerProperties`:
+A layer has eleven visual properties, grouped in `LayerProperties`:
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
 | `frame` | `Rect` (x, y, width, height) | Zero-sized, at the origin | Position and size in the parent's coordinate space |
 | `opacity` | float, 0 to 1 | 1 | Multiplied by the opacity of every ancestor |
-| `background_color` | `Color` (red, green, blue, alpha) | Fully transparent | Fills the frame |
+| `background_color` | `Color` (red, green, blue, alpha) | Fully transparent | Fills the frame, with its rounded corners |
 | `text` | `Text` | None | A line of text drawn in the frame |
 | `text_color` | `Color` | Opaque black | Color of the text |
 | `transform` | `Transform` | Identity | 3D transform of the layer and its subtree |
 | `child_perspective` | float, 0 or more | 0 (none) | Perspective given to the children |
 | `backface_visible` | bool | true | Whether the layer's own content shows from behind |
-| `shadow` | `Shadow` | None | A blurred copy of the frame drawn beneath the layer |
+| `shadow` | `Shadow` | None | A blurred copy of the frame's shape drawn beneath the layer |
 | `child_light` | `Light` | None | A directional light for the layer's descendants |
+| `corner_radius` | float, 0 or more | 0 | Radius of the layer's rounded corners |
 
 Every property is optional in the message. `SetLayer` uses this to send only
 what changed: a property that is absent takes its default when the layer is
@@ -68,10 +70,9 @@ each component from 0 to 1.
 
 ### Design notes
 
-- **A single `frame` describes geometry.** There is no separate bounds,
-  position, and anchor point. This is one concept instead of three. When
-  transforms are added, the center of rotation and scaling will need its own
-  definition.
+- **A single `frame` describes geometry.** There is no separate bounds and
+  position. The point that rotation and scaling keep fixed is part of the
+  transform (its anchor), since only a transform needs it.
 - **Opacity multiplies down the tree.** A layer is drawn with its own opacity
   times that of its ancestors, so the viewer never needs to render a subtree
   to an offscreen buffer. The visible consequence is that overlapping children
@@ -80,8 +81,8 @@ each component from 0 to 1.
 
 ### Text
 
-A layer can show one line of text. The viewer draws a layer's background
-color, then its text, then its children.
+A layer can show one line of text. The viewer draws a layer's shadow, then
+its background color, then its text, then its children.
 
 `Text` holds the content (UTF-8, at most 4096 bytes), a `Font`, and a
 horizontal and a vertical alignment. Setting text with empty content removes
@@ -164,7 +165,8 @@ to back, one turned half a turn, make a card with two faces.
 
 ### Shadows and light
 
-`shadow` draws a blurred copy of the layer's frame beneath its background,
+`shadow` draws a blurred copy of the layer's frame, with its rounded corners,
+beneath its background,
 with a color, an offset, and a blur radius (the Gaussian's standard deviation
 is half the radius). The shadow lies in the layer's own plane, so it turns
 with the layer, and it is hidden with the layer's content when the layer
@@ -206,8 +208,9 @@ green, and blue components after the factor, before clamping.
 #### Design notes
 
 - **Both are computed, not rendered in passes.** A Gaussian-blurred rectangle
-  has a closed form, so a viewer can draw a shadow in one pass without
-  blurring an offscreen image, and flat shading is one factor per layer.
+  has a closed form, and a blurred rounded rectangle a close and cheap
+  approximation, so a viewer can draw a shadow in one pass without blurring
+  an offscreen image. Flat shading is one factor per layer.
 - **Shadows are drop shadows, not cast shadows.** The app sets each shadow's
   offset; it does not follow the light. Shadows cast by one layer onto
   another would need the viewer to render depth from the light's point of
@@ -225,15 +228,41 @@ green, and blue components after the factor, before clamping.
   interpolate from, so an animation that starts or ends without a light is
   invalid; the app sets a light first and then animates it.
 
+### Corner radius
+
+`corner_radius` rounds the four corners of the layer with circular arcs of
+the same radius. The rounded shape is the shape of the layer's own content:
+the background is filled with it, the text is clipped to it, the shadow
+takes it (blurred), and hit testing follows it. Children are not clipped. A
+radius larger than half the shorter side of the frame is drawn as half that
+side, so a square with a large radius is a circle and a wide layer a pill.
+
+#### Design notes
+
+- **One radius for all corners, as a single float.** It covers buttons,
+  cards, icons, and pills. Separate radii per corner, or elliptical corners,
+  can be added later as new fields without changing this one.
+- **Circular arcs, not continuous curvature.** The corners of some platforms'
+  app icons follow a smoother curve. A circular arc is what every drawing
+  API has, and a viewer can draw it exactly from a signed distance; a corner
+  style can be added later as a new field.
+- **Too large a radius is limited, not rejected.** The frame can animate
+  while the radius stays, so a radius that is valid for one size must not
+  become an error at another. Limiting to half the shorter side makes
+  circles and pills easy to ask for.
+- **Hit testing follows the corners.** A press in a cut-off corner should
+  reach what is visible there, as it does in CSS.
+- **Not a clip.** Clipping children is a separate feature, not yet in the
+  protocol; the radius only shapes the layer's own content.
+
 ## The layer tree
 
 The structure of the tree is defined only by each layer's list of children.
 `SetLayer` can carry a `children` list, which replaces the layer's children as
 a whole; if the list is absent, the children are unchanged.
 
-- Children are ordered back to front. The viewer draws a layer by filling its
-  frame and then drawing its children in order, so later children appear on
-  top.
+- Children are ordered back to front. The viewer draws a layer's own content
+  and then its children in order, so later children appear on top.
 - A layer has at most one parent. Listing a layer under a new parent moves it
   there.
 - `SetRoot` selects the root. Only the root and its descendants are drawn.
@@ -279,8 +308,8 @@ The rules:
 Interpolation is linear and per component: x, y, width, and height for a
 frame; red, green, blue, and alpha for a color; each component of a
 transform, shadow, or light. `text` and `backface_visible` cannot be animated;
-`text_color`, `child_perspective`, `shadow`, and `child_light` can, though a
-light only between two lights.
+`text_color`, `child_perspective`, `shadow`, `child_light`, and
+`corner_radius` can, though a light only between two lights.
 
 ### Design notes
 
@@ -317,7 +346,7 @@ The following are invalid:
 - Animating a layer that does not exist, an `Animate` whose `to` contains no
   properties, or an `Animate` whose `to` or `from` contains text or
   `backface_visible`
-- A negative `child_perspective`
+- A negative `child_perspective` or `corner_radius`
 - A shadow radius outside 0 to 1000, a light strength (diffuse, ambient, or
   specular) outside 0 to 10, or a light shininess outside 1 to 1000
 - An `Animate` of `child_light` whose start or target is no light
@@ -360,8 +389,8 @@ is 0 is skipped. The point is mapped back through each layer's transform and
 perspective onto the layer's own plane, so a tilted layer is hit exactly where
 it appears; a layer seen exactly edge-on, or one hiding its back, is not hit.
 A frame contains a point on its left or top edge but not on its right or
-bottom edge. The background color does not matter, so a fully
-transparent layer can be hit, and a layer can be hit outside its parent's
+bottom edge, and not in the parts that rounded corners cut off. The
+background color does not matter, so a fully transparent layer can be hit, and a layer can be hit outside its parent's
 frame because there is no clipping.
 
 The app receives the deepest layer and decides which of its ancestors should
@@ -377,8 +406,8 @@ and `layer_id` can name a layer that was just removed or never existed.
 
 The following are deliberately left out of this first version:
 
-- Corner radius, borders, clipping, cast shadows, point lights, and colored
-  lights
+- Borders, clipping, per-corner radii, cast shadows, point lights, and
+  colored lights
 - Images, custom drawing (see [open-questions.md](open-questions.md)), and
   multi-line or rich text
 - Text measurement reported to the app, and font files sent by the app

@@ -1,28 +1,25 @@
 //! Test server for the ViewWire web viewer.
 //!
 //! Serves the static viewer files and, on the same port, a WebSocket at
-//! `/ws`. Each WebSocket connection runs its own instance of an app, chosen
-//! by the `app` query parameter, which the viewer copies from the page URL:
-//! `/?app=calculator` (the default) or `/?app=demo`.
+//! `/ws`. Each WebSocket connection runs its own instance of the launcher,
+//! a home screen that opens the example apps.
 
 mod calculator;
 mod cards;
-mod demo;
+mod launcher;
 
-use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use axum::Router;
-use axum::extract::Query;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::{HeaderValue, header};
+use axum::response::Response;
 use axum::routing::get;
 use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
-use viewwire_app::{App, Session};
+use viewwire_app::Session;
 
 /// How long to wait for the viewer to report its viewport before building
 /// the app's first UI anyway.
@@ -34,7 +31,7 @@ Usage: viewwire-demo-server [--listen ADDRESS] [--web-dir PATH]
   --listen ADDRESS   Address and port to listen on (default 0.0.0.0:8080)
   --web-dir PATH     Directory with index.html and pkg/ (default web)
 
-Open /?app=calculator (the default) or /?app=demo.";
+Open / for the launcher, which opens the example apps.";
 
 struct Config {
     listen: SocketAddr,
@@ -113,30 +110,9 @@ async fn main() {
     }
 }
 
-/// Creates the app named by the `app` query parameter.
-fn create_app(name: Option<&str>) -> Option<Box<dyn App>> {
-    match name.unwrap_or("calculator") {
-        "calculator" => Some(Box::new(calculator::Calculator::new())),
-        "cards" => Some(Box::new(cards::Cards::new())),
-        "demo" => {
-            let seed = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_nanos() as u64)
-                .unwrap_or(1);
-            Some(Box::new(demo::Demo::new(seed)))
-        }
-        _ => None,
-    }
-}
-
-async fn upgrade(
-    socket: WebSocketUpgrade,
-    Query(query): Query<HashMap<String, String>>,
-) -> Response {
-    let Some(app) = create_app(query.get("app").map(String::as_str)) else {
-        return (StatusCode::NOT_FOUND, "unknown app").into_response();
-    };
-    socket.on_upgrade(move |socket| run_session(socket, Session::new(app)))
+async fn upgrade(socket: WebSocketUpgrade) -> Response {
+    socket
+        .on_upgrade(|socket| run_session(socket, Session::new(Box::new(launcher::Launcher::new()))))
 }
 
 /// Runs one session until the viewer disconnects.
@@ -157,12 +133,19 @@ async fn run_session(mut socket: WebSocket, mut session: Session) {
         return;
     }
 
-    let mut ticker = session.tick_interval().map(|interval| {
-        let mut ticker = tokio::time::interval(interval);
-        ticker.reset();
-        ticker
-    });
+    // The interval can change, for example when the launcher opens an app
+    // that ticks, so it is checked after every event.
+    let mut interval = None;
+    let mut ticker = None;
     loop {
+        if session.tick_interval() != interval {
+            interval = session.tick_interval();
+            ticker = interval.map(|interval| {
+                let mut ticker = tokio::time::interval(interval);
+                ticker.reset();
+                ticker
+            });
+        }
         let tick = async {
             match &mut ticker {
                 Some(ticker) => ticker.tick().await,

@@ -29,6 +29,7 @@ struct Layer {
     shadow: Shadow,
     /// `None` passes on the ancestors' light.
     child_light: Option<Light>,
+    corner_radius: f32,
     frame_animation: Option<Animation<Rect>>,
     opacity_animation: Option<Animation<f32>>,
     background_color_animation: Option<Animation<Color>>,
@@ -37,6 +38,7 @@ struct Layer {
     child_perspective_animation: Option<Animation<Perspective>>,
     shadow_animation: Option<Animation<Shadow>>,
     child_light_animation: Option<Animation<Light>>,
+    corner_radius_animation: Option<Animation<f32>>,
     parent: Option<u32>,
     children: Vec<u32>,
 }
@@ -54,6 +56,7 @@ impl Default for Layer {
             backface_visible: true,
             shadow: Shadow::default(),
             child_light: None,
+            corner_radius: 0.0,
             frame_animation: None,
             opacity_animation: None,
             background_color_animation: None,
@@ -62,6 +65,7 @@ impl Default for Layer {
             child_perspective_animation: None,
             shadow_animation: None,
             child_light_animation: None,
+            corner_radius_animation: None,
             parent: None,
             children: Vec::new(),
         }
@@ -110,6 +114,10 @@ impl Layer {
             self.child_light = light;
             self.child_light_animation = None;
         }
+        if let Some(radius) = properties.corner_radius {
+            self.corner_radius = radius;
+            self.corner_radius_animation = None;
+        }
     }
 
     fn is_animating(&self, now: f64) -> bool {
@@ -127,6 +135,9 @@ impl Layer {
             || self
                 .child_light_animation
                 .is_some_and(|a| a.is_running(now))
+            || self
+                .corner_radius_animation
+                .is_some_and(|a| a.is_running(now))
     }
 
     /// The light this layer gives its descendants, as displayed at `now`.
@@ -137,14 +148,33 @@ impl Layer {
 }
 
 /// Where a layer's content goes on screen: its own rectangle, from (0, 0) to
-/// (`width`, `height`) in the layer's coordinates, mapped by `transform` to
-/// homogeneous coordinates in logical pixels relative to the top-left corner
-/// of the drawing area.
+/// (`width`, `height`) in the layer's coordinates, with rounded corners,
+/// mapped by `transform` to homogeneous coordinates in logical pixels
+/// relative to the top-left corner of the drawing area.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quad {
     pub transform: Mat4,
     pub width: f32,
     pub height: f32,
+    /// Radius of the corners, at most half the shorter side.
+    pub corner_radius: f32,
+}
+
+impl Quad {
+    /// Whether the point (`x`, `y`) of the layer's coordinates lies in the
+    /// rounded rectangle. The left and top edges are inside, the right and
+    /// bottom edges are not.
+    pub fn contains(&self, x: f32, y: f32) -> bool {
+        if !(x >= 0.0 && x < self.width && y >= 0.0 && y < self.height) {
+            return false;
+        }
+        let r = self.corner_radius;
+        // The distance past the straight part of the edges, toward the
+        // nearest corner.
+        let dx = (r - x).max(x - (self.width - r)).max(0.0);
+        let dy = (r - y).max(y - (self.height - r)).max(0.0);
+        dx * dx + dy * dy <= r * r
+    }
 }
 
 /// Where the eye is, in the scene's 3D space.
@@ -471,6 +501,14 @@ impl Scene {
                     transform: to_screen,
                     width: frame.width,
                     height: frame.height,
+                    corner_radius: displayed(
+                        layer.corner_radius,
+                        &layer.corner_radius_animation,
+                        now,
+                    )
+                    .min(frame.width / 2.0)
+                    .min(frame.height / 2.0)
+                    .max(0.0),
                 },
                 opacity,
                 shows_content,
@@ -557,7 +595,8 @@ impl Scene {
     /// a subtree whose accumulated opacity is 0 is skipped. The point is
     /// mapped back onto each layer's plane through its transform and
     /// perspective. A frame contains its left and top edges but not its right
-    /// and bottom edges. Background color does not matter, but a layer that
+    /// and bottom edges, and not the parts its rounded corners cut off.
+    /// Background color does not matter, but a layer that
     /// faces away and hides its back is not hit.
     pub fn hit_test(&self, x: f32, y: f32, now: f64) -> Option<u32> {
         let mut hit = None;
@@ -569,16 +608,8 @@ impl Scene {
                 if !placed.shows_content {
                     return;
                 }
-                let Quad {
-                    transform,
-                    width,
-                    height,
-                } = placed.quad;
-                if let Some((lx, ly)) = transform.unproject(x, y)
-                    && lx >= 0.0
-                    && lx < width
-                    && ly >= 0.0
-                    && ly < height
+                if let Some((lx, ly)) = placed.quad.transform.unproject(x, y)
+                    && placed.quad.contains(lx, ly)
                 {
                     hit = Some(placed.id);
                 }
@@ -807,6 +838,7 @@ impl Txn<'_> {
         animate_property!(transform, transform_animation);
         animate_property!(child_perspective, child_perspective_animation);
         animate_property!(shadow, shadow_animation);
+        animate_property!(corner_radius, corner_radius_animation);
         if let Some(target) = to.child_light {
             // Lights animate only between two lights.
             let start_value = match from.child_light {
@@ -1705,5 +1737,74 @@ mod tests {
         // A light along the layer's plane does not reach its face.
         scene.apply(&tx(vec![set_props(1, away)]), 0.0).unwrap();
         assert_eq!(highlights(&scene, 0.0)[2], None);
+    }
+
+    fn rounded(radius: f32) -> v1::LayerProperties {
+        v1::LayerProperties {
+            corner_radius: Some(radius),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn rounded_corners_are_not_hit() {
+        let mut scene = small_tree();
+        // The root is 100 by 100 at (10, 10) with children near its top-left
+        // corner; move them away so that they do not cover it.
+        scene
+            .apply(
+                &tx(vec![
+                    set_props(1, rounded(20.0)),
+                    set_layer(2, rect(50.0, 50.0, 5.0, 5.0), None),
+                    set_layer(3, rect(60.0, 60.0, 5.0, 5.0), None),
+                ]),
+                0.0,
+            )
+            .unwrap();
+        // Just inside the corner of the frame, but outside the arc.
+        assert_eq!(scene.hit_test(12.0, 12.0, 0.0), None);
+        // On the diagonal, inside the arc: the arc's center is at (30, 30)
+        // on the screen, so (17, 17) is about 18.4 from it.
+        assert_eq!(scene.hit_test(17.0, 17.0, 0.0), Some(1));
+        // Along the straight part of an edge.
+        assert_eq!(scene.hit_test(60.0, 10.0, 0.0), Some(1));
+    }
+
+    #[test]
+    fn corner_radius_is_limited_to_half_the_shorter_side() {
+        let mut scene = small_tree();
+        scene
+            .apply(&tx(vec![set_props(2, rounded(100.0))]), 0.0)
+            .unwrap();
+        let mut out = Vec::new();
+        scene.draw(0.0, &mut out);
+        let DrawCommand::Fill { quad, .. } = &out[1] else {
+            panic!("{out:?}");
+        };
+        assert_eq!(quad.corner_radius, 2.5);
+        assert_eq!(
+            scene.apply(&tx(vec![set_props(2, rounded(-1.0))]), 0.0),
+            Err(Error::OutOfRange("corner_radius"))
+        );
+    }
+
+    #[test]
+    fn corner_radius_animates() {
+        let mut scene = small_tree();
+        let animate = v1::Operation {
+            kind: Some(Kind::Animate(v1::Animate {
+                layer_id: 1,
+                to: Some(rounded(40.0)),
+                duration_ms: 100,
+                ..Default::default()
+            })),
+        };
+        scene.apply(&tx(vec![animate]), 0.0).unwrap();
+        let mut out = Vec::new();
+        assert!(scene.draw(50.0, &mut out));
+        let DrawCommand::Fill { quad, .. } = &out[0] else {
+            panic!("{out:?}");
+        };
+        assert!(quad.corner_radius > 0.0 && quad.corner_radius < 40.0);
     }
 }
