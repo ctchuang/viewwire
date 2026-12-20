@@ -19,7 +19,8 @@ Priorities: `(P1)` next, `(P2)` later.
 
 - [ ] Clipping: a layer clips its children to its frame, following its
   rounded corners. Needs a design decision, since layers are drawn in tree
-  order without offscreen buffers (perhaps with a stencil buffer). (P1)
+  order, and only subtree effects use offscreen buffers (perhaps with a
+  stencil buffer). (P1)
 - [ ] Images for prototyping: sent over the session as binary data and
   referenced by ID. Temporary, until images are downloaded over HTTP. (P2)
 - [ ] Images, video, and other large content downloaded by the viewer with

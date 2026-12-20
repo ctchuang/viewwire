@@ -89,10 +89,12 @@ a component above 1 shows 1 instead, after blending.
   position. The point that rotation and scaling keep fixed is part of the
   transform (its anchor), since only a transform needs it.
 - **Opacity multiplies down the tree.** A layer is drawn with its own opacity
-  times that of its ancestors, so the viewer never needs to render a subtree
-  to an offscreen buffer. The visible consequence is that overlapping children
-  of a translucent parent show through each other. Changing this later would
-  change how existing content looks.
+  times that of its ancestors, so an ordinary subtree is drawn in one pass,
+  without an offscreen buffer. The visible consequence is that overlapping
+  children of a translucent parent show through each other. Changing this
+  later would change how existing content looks. Only a layer with a
+  [subtree effect](#subtree-effects) is drawn offscreen, and its opacity
+  then applies to the subtree as a whole.
 
 ### Text
 
@@ -170,7 +172,8 @@ to back, one turned half a turn, make a card with two faces.
 - **Nothing is flattened.** Transforms and perspective multiply down the
   tree, so a layer's children stay in 3D with it, and the faces of a card
   turn with the card. Flattening a subtree would need an offscreen buffer,
-  which the protocol avoids, as with opacity.
+  which ordinary layers avoid, as with opacity. A subtree effect does
+  flatten its subtree into an image.
 - **Drawing order is still tree order.** There is no depth buffer and no
   sorting: the app orders children back to front. Depth testing and
   translucency do not mix well, and an explicit order is predictable.
