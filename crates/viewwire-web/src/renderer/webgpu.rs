@@ -477,10 +477,8 @@ fn watch_for_loss(device: &GpuDevice) {
     let lost = device.lost();
     js_sys::futures::spawn_local(async move {
         if let Ok(info) = lost.await {
-            warn(&format!(
-                "the WebGPU device was lost; reload the page to draw again: {}",
-                info.message()
-            ));
+            warn(&format!("the WebGPU device was lost: {}", info.message()));
+            crate::gpu_lost("WebGPU");
         }
     });
 }

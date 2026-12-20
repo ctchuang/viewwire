@@ -472,8 +472,25 @@ fn now() -> f64 {
         .unwrap_or(0.0)
 }
 
+thread_local! {
+    /// Whether the GPU was lost, after which only a reload draws again.
+    static GPU_LOST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Shows `text` in the page's status line, unless the GPU was lost: that
+/// message stays, since nothing is drawn until the page is reloaded.
 fn set_status(text: &str) {
-    set_text(STATUS_ID, text);
+    if !GPU_LOST.get() {
+        set_text(STATUS_ID, text);
+    }
+}
+
+/// Reports that the renderer lost its GPU device or context, which happens
+/// when the GPU is reset, and says how to draw again.
+pub(crate) fn gpu_lost(renderer: &str) {
+    warn(&format!("the {renderer} renderer lost the GPU"));
+    set_status("The GPU was reset; reload the page to draw again");
+    GPU_LOST.set(true);
 }
 
 /// Sets the text of the page's element with ID `id`, if it has one.
