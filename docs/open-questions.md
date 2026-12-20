@@ -234,3 +234,62 @@ ambient capability, small and auditable, portable.
 - How does the app learn what the viewer did on its own, if it needs to?
 - Would declarative press feedback (option 2) remove the round trip from
   button presses too?
+
+## 5. How does the app ask the viewer what it has?
+
+**Raised:** 2026-12-21
+
+### Question
+
+Some facts only the viewer knows: which fonts it has and how large text
+set in them is, its largest texture, whether it shows HDR, what input it
+has (touch, mouse, keyboard), and which protocol features it supports.
+Viewers differ, a browser from a Mac viewer, and so does one viewer on
+different devices. How does the app learn these facts? The intended
+direction is one general mechanism: the app sends a query, and the viewer
+answers it, so a new kind of fact is a new kind of query rather than a new
+mechanism.
+
+The first need is layout: widgets cannot size a label to its text without
+knowing how wide the text is ([widgets.md](widgets.md#open-questions)).
+
+### Why this is hard
+
+- **Answers come a round trip later.** An app that lays out its first
+  screen before the answers arrive either guesses and lays out again, so
+  the screen changes after it is shown, or waits, so the first screen comes
+  later. Facts that nearly every app needs could come unasked when the
+  connection opens, as the viewport does now.
+- **Answers are untrusted input (principle 6).** The app must check and
+  bound every answer. A viewer that lies can spoil only its own display.
+- **Privacy.** A list of installed fonts helps identify a device, which is
+  why browsers limit font enumeration. Asking whether the viewer has a
+  given font reveals less than asking for all of them, and the viewer may
+  decline to answer.
+- **What to ask for text.** The viewer can measure whole strings, which is
+  exact, including kerning and complex scripts, but needs a round trip for
+  each new string; or it can send a font's metrics, such as the advance of
+  each character, once, so the app measures any string itself, exactly for
+  simple scripts and approximately otherwise.
+- **Bounded cost.** A query must not make the viewer do unbounded work, so
+  each kind has limits, such as the number of strings measured at once
+  (design decision 10).
+- **Version negotiation** (TODO) is the same exchange: the viewer's
+  features are answers sent when the connection opens.
+
+### Options
+
+1. **A handshake only.** The viewer sends a fixed set of facts once, when
+   the connection opens.
+2. **Queries.** The app sends a query with an ID and one of a fixed list of
+   kinds, and the viewer answers with the same ID.
+3. **Both.** The viewer sends the facts every app needs when the
+   connection opens, and the app queries for the rest, such as fonts and
+   text sizes.
+
+### Related questions
+
+- Should the viewer tell the app when a fact changes, such as when the
+  window moves to a display without HDR?
+- Should the app be able to send fonts after all (open question 2), so
+  that a font it needs is one the viewer has?

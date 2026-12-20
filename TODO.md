@@ -65,6 +65,10 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 
 - [ ] Version negotiation: both ends exchange the protocol version and the
   features they support when a connection opens. (P1)
+- [ ] Queries: the app asks the viewer about itself, first which fonts it
+  has and how large text is, for widget layout; later limits such as its
+  largest texture. Decide open question 5 first; version negotiation may
+  be the same exchange. (P1)
 - [ ] Define what happens on reconnection: whether the app starts over or
   resumes the session. (P1)
 - [ ] Decide whether the app should be told when an animation finishes.
