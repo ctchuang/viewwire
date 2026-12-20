@@ -28,6 +28,9 @@ use remote_images::{IMAGES, RemoteImages};
 /// How long to wait for the viewer to report its viewport before building
 /// the app's first UI anyway.
 const VIEWPORT_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long a message may wait for the viewer to take it before the
+/// session ends.
+const SEND_TIMEOUT: Duration = Duration::from_secs(30);
 
 const USAGE: &str = "\
 Usage: viewwire-demo-server [--listen ADDRESS] [--web-dir PATH]
@@ -150,6 +153,8 @@ async fn run_session(mut socket: WebSocket, mut session: Session) {
             interval = session.tick_interval();
             ticker = interval.map(|interval| {
                 let mut ticker = tokio::time::interval(interval);
+                // After a slow send, tick once, not once per missed tick.
+                ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                 ticker.reset();
                 ticker
             });
@@ -192,10 +197,17 @@ fn handle(session: &mut Session, message: Message) -> bool {
     }
 }
 
-/// Sends whatever the app changed.
+/// Sends whatever the app changed. Fails if the viewer has not taken the
+/// message within [`SEND_TIMEOUT`], so that a viewer that stops reading
+/// does not hold its session forever.
 async fn flush(socket: &mut WebSocket, session: &mut Session) -> Result<(), axum::Error> {
     match session.take_message() {
-        Some(bytes) => socket.send(Message::Binary(bytes.into())).await,
+        Some(bytes) => {
+            let send = socket.send(Message::Binary(bytes.into()));
+            tokio::time::timeout(SEND_TIMEOUT, send)
+                .await
+                .unwrap_or_else(|_| Err(axum::Error::new("the viewer stopped reading")))
+        }
         None => Ok(()),
     }
 }
