@@ -596,6 +596,11 @@ impl Ui {
         false
     }
 
+    /// The layer's parent, if it has one.
+    pub(crate) fn parent(&self, id: LayerId) -> Option<LayerId> {
+        self.nodes.get(&id).and_then(|node| node.parent)
+    }
+
     pub fn exists(&self, id: LayerId) -> bool {
         self.nodes.contains_key(&id)
     }

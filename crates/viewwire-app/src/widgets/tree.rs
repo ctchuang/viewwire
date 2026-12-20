@@ -5,6 +5,10 @@ use std::collections::HashMap;
 use std::fmt;
 use std::marker::PhantomData;
 
+mod input;
+
+pub use input::{EventCx, Response, WidgetPointer};
+
 use super::{Constraints, Size, Sizing, Style};
 use crate::{LayerId, Props, Rect, Transition, Ui, rect};
 
@@ -27,6 +31,25 @@ pub trait Widget<M>: Any + Send {
     /// Places the children within `size`, the size that `measure` gave,
     /// through `cx`.
     fn place(&mut self, cx: &mut LayoutCx<'_, M>, size: Size);
+
+    /// Handles a press or a movement offered to the widget, or any event of
+    /// a pointer it captured. Returns what it did with it.
+    fn pointer(&mut self, _cx: &mut EventCx<'_, M>, _event: &WidgetPointer) -> Response {
+        Response::Ignored
+    }
+
+    /// Called when a pointer that is not down enters or leaves the widget,
+    /// or one of its descendants.
+    fn hover(&mut self, _cx: &mut EventCx<'_, M>, _inside: bool) {}
+
+    /// Sees each press within the widget, and each movement of a pointer a
+    /// descendant captured, before the descendant does. Returning true takes
+    /// the pointer: the descendant gets a cancellation, and this widget the
+    /// pointer's further events. For widgets that drag, such as a scroll
+    /// view.
+    fn intercept(&mut self, _cx: &mut EventCx<'_, M>, _event: &WidgetPointer) -> bool {
+        false
+    }
 }
 
 /// Identifies a widget in its tree. IDs are never reused.
@@ -101,6 +124,14 @@ pub struct Widgets<M> {
     next_id: u32,
     nodes: HashMap<WidgetId, Node<M>>,
     root: Option<WidgetId>,
+    /// The widget of each root layer.
+    layers: HashMap<LayerId, WidgetId>,
+    /// The widget that captured each pointer.
+    captures: HashMap<u32, WidgetId>,
+    /// The widgets each pointer that is not down is over, deepest first.
+    hovered: HashMap<u32, Vec<WidgetId>>,
+    /// Messages sent while handling the current event.
+    messages: Vec<M>,
 }
 
 impl<M: 'static> Default for Widgets<M> {
@@ -115,6 +146,10 @@ impl<M: 'static> Widgets<M> {
             next_id: 1,
             nodes: HashMap::new(),
             root: None,
+            layers: HashMap::new(),
+            captures: HashMap::new(),
+            hovered: HashMap::new(),
+            messages: Vec::new(),
         }
     }
 
@@ -124,6 +159,7 @@ impl<M: 'static> Widgets<M> {
         widget.mount(ui, layer);
         let id = WidgetId(self.next_id);
         self.next_id = self.next_id.checked_add(1).expect("widget IDs exhausted");
+        self.layers.insert(layer, id);
         self.nodes.insert(
             id,
             Node {
@@ -223,8 +259,15 @@ impl<M: 'static> Widgets<M> {
         let mut pending = vec![id];
         while let Some(id) = pending.pop() {
             if let Some(node) = self.nodes.remove(&id) {
+                self.layers.remove(&node.layer);
                 pending.extend(node.children);
             }
+        }
+        // Pointers on removed widgets are forgotten.
+        let nodes = &self.nodes;
+        self.captures.retain(|_, id| nodes.contains_key(id));
+        for chain in self.hovered.values_mut() {
+            chain.retain(|id| nodes.contains_key(id));
         }
         ui.remove(layer);
     }

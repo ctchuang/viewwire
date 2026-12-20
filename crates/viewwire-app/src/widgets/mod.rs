@@ -28,7 +28,9 @@ pub use layout::{Align, Constraints, Insets, Length, Size, Sizing};
 pub use particles::Particles;
 pub use stack::Stack;
 pub use style::Style;
-pub use tree::{LayoutCx, Widget, WidgetId, WidgetMut, WidgetRef, Widgets};
+pub use tree::{
+    EventCx, LayoutCx, Response, Widget, WidgetId, WidgetMut, WidgetPointer, WidgetRef, Widgets,
+};
 
 #[cfg(test)]
 mod tests;
