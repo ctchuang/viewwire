@@ -306,8 +306,11 @@ message Shadow {
 // where `normal` is the unit normal of the side of the layer that faces the
 // viewer and `direction` is the unit vector toward the light. Perspective
 // does not affect the normal. The red, green, and blue components of the
-// layer's background and text colors are multiplied by the factor and
-// clamped to 1; alpha and shadows are not affected. With the default
+// layer's background color, gradient stops, and text color are multiplied
+// by the factor and clamped to 1, or to the unlit component if that is
+// above 1 (an HDR color), so light never makes a color brighter than SDR
+// white or than it already is. A background image is multiplied by the
+// factor, at most 1. Alpha and shadows are not affected. With the default
 // ambient and diffuse, a layer facing a light that shines straight at it,
 // such as direction (0, 0, 1), keeps its colors.
 //
