@@ -24,6 +24,14 @@ dbg_macro = "warn"
 todo = "warn"
 unimplemented = "warn"
 
+# The demo server decodes and resizes large images, which unoptimized image
+# code takes minutes to do.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
 [profile.release]
 # Keeps the WebAssembly viewer small. Also applies to native binaries,
 # which is harmless at this stage.

@@ -2,11 +2,13 @@
 //!
 //! Serves the static viewer files and, on the same port, a WebSocket at
 //! `/ws`. Each WebSocket connection runs its own instance of the launcher,
-//! a home screen that opens the example apps.
+//! a home screen that opens the example apps. Images the apps show that are
+//! published elsewhere are downloaded and served by [`remote_images`].
 
 mod calculator;
 mod cards;
 mod launcher;
+mod remote_images;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -18,8 +20,10 @@ use axum::http::{HeaderValue, header};
 use axum::response::Response;
 use axum::routing::get;
 use tower_http::services::ServeDir;
-use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::set_header::SetResponseHeader;
 use viewwire_app::Session;
+
+use remote_images::{IMAGES, RemoteImages};
 
 /// How long to wait for the viewer to report its viewport before building
 /// the app's first UI anyway.
@@ -83,14 +87,18 @@ async fn main() {
     }
 
     // During development the viewer is rebuilt often, so the browser must
-    // not serve stale files from its cache.
+    // not serve stale files from its cache. Remote images may be cached.
+    let static_files = SetResponseHeader::overriding(
+        ServeDir::new(&config.web_dir),
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-cache"),
+    );
+    let remote_images = RemoteImages::new(IMAGES);
+    remote_images.prefetch(IMAGES);
     let app = Router::new()
         .route("/ws", get(upgrade))
-        .fallback_service(ServeDir::new(&config.web_dir))
-        .layer(SetResponseHeaderLayer::overriding(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static("no-cache"),
-        ));
+        .merge(remote_images.routes(IMAGES))
+        .fallback_service(static_files);
 
     let listener = match tokio::net::TcpListener::bind(config.listen).await {
         Ok(listener) => listener,
