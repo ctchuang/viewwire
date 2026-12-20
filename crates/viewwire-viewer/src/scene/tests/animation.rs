@@ -199,3 +199,93 @@ fn gradient_keyframes_must_match_the_target() {
         Err(Error::AnimatedGradientMismatch(2))
     );
 }
+
+/// The opacity of layer 2, at (11, 11) on screen; 0 when it is not drawn,
+/// as a layer whose opacity is 0 is not.
+fn alpha(scene: &Scene, now: f64) -> f32 {
+    draw(scene, now)
+        .iter()
+        .find(|(rect, _)| (rect.x, rect.y) == (11.0, 11.0))
+        .map_or(0.0, |(_, color)| color.alpha)
+}
+
+fn close(a: f32, b: f32) -> bool {
+    (a - b).abs() < 1e-4
+}
+
+#[test]
+fn a_delayed_animation_holds_its_start_and_keeps_drawing() {
+    let mut scene = small_tree();
+    let fade = animate_props(
+        2,
+        opacity(0.0),
+        v1::Animate {
+            delay_ms: 100,
+            ..Default::default()
+        },
+    );
+    scene.apply(&tx(vec![fade]), 0.0).unwrap();
+    assert_eq!(alpha(&scene, 50.0), 1.0);
+    assert!(scene.draw(50.0, &mut Vec::new()), "waiting is animating");
+    assert!(close(alpha(&scene, 150.0), 0.5));
+    assert_eq!(alpha(&scene, 200.0), 0.0);
+    assert!(!scene.draw(200.0, &mut Vec::new()));
+}
+
+#[test]
+fn a_delayed_animation_starts_from_what_was_shown_when_it_came() {
+    let mut scene = small_tree();
+    let fade = animate_props(2, opacity(0.0), v1::Animate::default());
+    scene.apply(&tx(vec![fade]), 0.0).unwrap();
+    // Halfway, at 0.5, a delayed animation back to 1 replaces it (rules 2
+    // and 3): it holds 0.5 through its delay.
+    let back = animate_props(
+        2,
+        opacity(1.0),
+        v1::Animate {
+            delay_ms: 100,
+            ..Default::default()
+        },
+    );
+    scene.apply(&tx(vec![back]), 50.0).unwrap();
+    assert!(close(alpha(&scene, 100.0), 0.5));
+    assert!(close(alpha(&scene, 200.0), 0.75));
+}
+
+#[test]
+fn no_duration_after_a_delay_jumps_when_the_delay_ends() {
+    let mut scene = small_tree();
+    let jump = v1::Operation {
+        kind: Some(Kind::Animate(v1::Animate {
+            layer_id: 2,
+            to: Some(opacity(0.0)),
+            delay_ms: 100,
+            duration_ms: 0,
+            ..Default::default()
+        })),
+    };
+    scene.apply(&tx(vec![jump]), 0.0).unwrap();
+    assert_eq!(alpha(&scene, 99.0), 1.0);
+    assert_eq!(alpha(&scene, 100.0), 0.0);
+}
+
+#[test]
+fn a_plain_animation_replaces_a_timeline_from_what_it_shows() {
+    let mut scene = small_tree();
+    let timeline = animate_props(
+        2,
+        opacity(0.0),
+        v1::Animate {
+            keyframes: vec![keyframe(0.5, opacity(0.2))],
+            ..Default::default()
+        },
+    );
+    scene.apply(&tx(vec![timeline]), 0.0).unwrap();
+    // A quarter in, halfway from 1 to the keyframe's 0.2.
+    assert!(close(alpha(&scene, 25.0), 0.6));
+    let back = animate_props(2, opacity(1.0), v1::Animate::default());
+    scene.apply(&tx(vec![back]), 25.0).unwrap();
+    assert!(close(alpha(&scene, 25.0), 0.6));
+    assert!(close(alpha(&scene, 75.0), 0.8));
+    assert_eq!(alpha(&scene, 125.0), 1.0);
+}
