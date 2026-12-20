@@ -69,7 +69,7 @@ struct VertexInput {
     // Radius of the corners of the frame and of the shadow's rectangle.
     @location(6) corner_radius: f32,
     // 0: fill, 1: text, 2: shadow, 3: linear gradient, 4: radial gradient,
-    // 5: offscreen image through a lens.
+    // 5: offscreen image through a lens, 6: downloaded picture.
     @location(7) kind: f32,
     @location(8) color: vec4<f32>,
     // The highlight: the vector toward the eye (not normalized), the unit
