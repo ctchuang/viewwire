@@ -19,11 +19,13 @@ const RELEASE: Transition = Transition::new(250, easing::EASE_OUT);
 /// Changing style, for example to show a selected state.
 const RESTYLE: Transition = Transition::new(150, easing::EASE_IN_OUT);
 
-/// A rectangular button with centered text, drawn by a single layer.
+/// A rectangular button with centered text, drawn by a single layer that
+/// the app places itself. It predates the widget tree, and goes once the
+/// calculator uses the tree's button.
 ///
 /// A click is a press and a release of the same pointer, both inside the
 /// button. Releasing outside, or a cancelled pointer, does not click.
-pub struct Button {
+pub struct LayerButton {
     layer: LayerId,
     style: ButtonStyle,
     frame: Rect,
@@ -31,8 +33,8 @@ pub struct Button {
     pressed_by: Option<u32>,
 }
 
-impl Button {
-    pub fn new(ui: &mut Ui, text: &str, style: ButtonStyle, font: Font) -> Button {
+impl LayerButton {
+    pub fn new(ui: &mut Ui, text: &str, style: ButtonStyle, font: Font) -> LayerButton {
         let text = Text::new(text)
             .font(font)
             .align(HorizontalAlignment::Center);
@@ -42,7 +44,7 @@ impl Button {
                 .text(text)
                 .text_color(style.text),
         );
-        Button {
+        LayerButton {
             layer,
             style,
             frame: Rect::default(),
@@ -140,8 +142,8 @@ mod tests {
 
     /// A button inside a parent, and a child layer placed over it by the
     /// app, which is what the viewer reports when a press lands on it.
-    fn button(ui: &mut Ui) -> (Button, LayerId) {
-        let button = Button::new(ui, "7", style(), Font::default());
+    fn button(ui: &mut Ui) -> (LayerButton, LayerId) {
+        let button = LayerButton::new(ui, "7", style(), Font::default());
         let overlay = ui.create_layer(Props::new());
         ui.set_children(button.layer(), &[overlay]);
         (button, overlay)

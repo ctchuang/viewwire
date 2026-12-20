@@ -4,7 +4,7 @@
 mod engine;
 
 use engine::{Engine, Key, Operator};
-use viewwire_app::widgets::{Button, ButtonStyle, Cell, GridLayout};
+use viewwire_app::widgets::{ButtonStyle, Cell, GridLayout, LayerButton};
 use viewwire_app::{
     App, Font, HorizontalAlignment, LayerId, PointerEvent, Props, Text, Ui, hex, rect,
 };
@@ -139,7 +139,7 @@ struct View {
     display: LayerId,
     /// The text the display shows.
     display_text: String,
-    keys: Vec<(Key, Button)>,
+    keys: Vec<(Key, LayerButton)>,
 }
 
 impl Calculator {
@@ -229,7 +229,7 @@ impl App for Calculator {
         let mut keys = Vec::with_capacity(KEYS.len());
         let mut children = vec![screen];
         for (key, text, cell) in KEYS {
-            let mut button = Button::new(ui, text, style_for(key), key_font());
+            let mut button = LayerButton::new(ui, text, style_for(key), key_font());
             let frame = GRID.frame(grid_area, cell);
             button.set_frame(ui, frame);
             // Round keys, and pill-shaped wide ones.

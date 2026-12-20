@@ -9,21 +9,21 @@
 //! Widgets run entirely in the app. The viewer only ever sees the layers they
 //! create, so adding a widget never requires a viewer change.
 //!
-//! [`Button`], [`GridLayout`], and [`Particles`] predate the tree and work
+//! [`LayerButton`], [`GridLayout`], and [`Particles`] predate the tree and work
 //! on layers directly; they move into it as it grows.
 
-mod button;
 mod grid;
 mod label;
+mod layer_button;
 mod layout;
 mod particles;
 mod stack;
 mod style;
 mod tree;
 
-pub use button::{Button, ButtonStyle};
 pub use grid::{Cell, GridLayout};
 pub use label::Label;
+pub use layer_button::{ButtonStyle, LayerButton};
 pub use layout::{Align, Constraints, Insets, Length, Size, Sizing};
 pub use particles::Particles;
 pub use stack::Stack;
