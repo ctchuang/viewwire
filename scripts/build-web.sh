@@ -7,6 +7,20 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
+# A mismatched CLI fails only after the build, with an unclear schema error.
+wanted=$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' crates/viewwire-web/Cargo.toml)
+if ! command -v wasm-bindgen > /dev/null; then
+    echo "wasm-bindgen is not installed. Install it with:" >&2
+    echo "  cargo install --locked wasm-bindgen-cli --version $wanted" >&2
+    exit 1
+fi
+found=$(wasm-bindgen --version | cut -d' ' -f2)
+if [ "$found" != "$wanted" ]; then
+    echo "wasm-bindgen $found is installed, but the crate needs $wanted. Install it with:" >&2
+    echo "  cargo install --locked wasm-bindgen-cli --version $wanted" >&2
+    exit 1
+fi
+
 cargo build -p viewwire-web --target wasm32-unknown-unknown --release
 wasm-bindgen \
     --target web \
