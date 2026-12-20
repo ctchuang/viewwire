@@ -23,6 +23,13 @@ pub trait Widget<M>: Any + Send {
     /// time to give the layer the widget's content.
     fn mount(&mut self, _ui: &mut Ui, _layer: LayerId) {}
 
+    /// Whether the widget takes a share of the space left over along a row
+    /// or a column, as if it filled that axis, while fitting its content
+    /// across. A spacer does.
+    fn flexible(&self) -> bool {
+        false
+    }
+
     /// Returns the widget's size within `constraints`, measuring its
     /// children through `cx` as it needs. A size outside the constraints is
     /// brought within them.
@@ -104,6 +111,8 @@ struct Node<M> {
     parent: Option<WidgetId>,
     children: Vec<WidgetId>,
     sizing: Sizing,
+    /// What [`Widget::flexible`] returned.
+    flexible: bool,
     /// Whether the widget changed since it was last laid out. Every
     /// ancestor of a dirty widget is dirty too.
     dirty: bool,
@@ -160,9 +169,11 @@ impl<M: 'static> Widgets<M> {
         let id = WidgetId(self.next_id);
         self.next_id = self.next_id.checked_add(1).expect("widget IDs exhausted");
         self.layers.insert(layer, id);
+        let flexible = widget.flexible();
         self.nodes.insert(
             id,
             Node {
+                flexible,
                 widget: Some(Box::new(widget)),
                 layer,
                 parent: None,
@@ -441,6 +452,19 @@ impl<M: 'static> LayoutCx<'_, M> {
     pub fn measure(&mut self, child: WidgetId, constraints: Constraints) -> Size {
         self.check_child(child);
         self.tree.measure(self.ui, child, constraints)
+    }
+
+    /// A child's sizing.
+    pub fn sizing(&self, child: WidgetId) -> Sizing {
+        self.check_child(child);
+        self.tree.node(child).sizing
+    }
+
+    /// Whether a child takes a share of the space left over in a row or a
+    /// column; see [`Widget::flexible`].
+    pub fn is_flexible(&self, child: WidgetId) -> bool {
+        self.check_child(child);
+        self.tree.node(child).flexible
     }
 
     /// The size a child was last measured at.
