@@ -524,8 +524,8 @@ message SetRoot {
 //
 // Interpolation is linear and per component: x, y, width, and height for a
 // frame; red, green, blue, and alpha for a color; each component of a
-// transform, shadow, light, or gradient. Text, backface_visible, and
-// blend_mode cannot be animated.
+// transform, shadow, light, or gradient. Text, backface_visible, blend_mode,
+// and background_image cannot be animated.
 //
 // Time is measured on the viewer's clock, starting when the transaction is
 // applied.
@@ -537,11 +537,11 @@ message Animate {
   LayerProperties to = 2;
 
   // Optional explicit start values. A property present here but absent from
-  // `to` is ignored.
+  // `to` is ignored, but must still be valid.
   LayerProperties from = 3;
 
   // Length of the animation in milliseconds. A duration of 0 applies the
-  // target values immediately.
+  // target values when the delay ends, which is immediately without one.
   uint32 duration_ms = 4;
 
   // Time to wait before the animation starts, in milliseconds. During the

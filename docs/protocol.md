@@ -491,9 +491,10 @@ The rules:
 Interpolation is linear and per component: x, y, width, and height for a
 frame; red, green, blue, and alpha for a color; each component of a
 transform, shadow, light, or gradient. `text`, `backface_visible`,
-`blend_mode`, and `background_image` cannot be animated; `text_color`, `child_perspective`,
-`shadow`, `child_light`, `corner_radius`, `background_gradient`, and
-`subtree_effect` can, though a light only between two lights, a gradient
+`blend_mode`, and `background_image` cannot be animated; `text_color`,
+`child_perspective`, `shadow`, `child_light`, `corner_radius`,
+`background_gradient`, and `subtree_effect` can, though a light only
+between two lights, a gradient
 only between two of the same form, and an effect only between two of the
 same kind.
 
