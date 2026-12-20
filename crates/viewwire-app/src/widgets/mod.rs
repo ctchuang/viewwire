@@ -5,8 +5,8 @@
 //! Every widget owns a root layer, so the widget tree is part of the scene
 //! graph, and has a [`Style`] for the look of that layer. Pointer events go
 //! to widgets through [`Widgets::pointer`], and widgets answer with the
-//! app's messages. [`Stack`] and [`Label`] are the first widgets, and
-//! [`Press`] is the behavior of anything that can be tapped; `docs/widgets.md` has the design.
+//! app's messages. [`Stack`], [`Label`], and [`Button`] are the first
+//! widgets; `docs/widgets.md` has the design.
 //!
 //! Widgets run entirely in the app. The viewer only ever sees the layers they
 //! create, so adding a widget never requires a viewer change.
@@ -14,6 +14,7 @@
 //! [`LayerButton`], [`GridLayout`], and [`Particles`] predate the tree and work
 //! on layers directly; they move into it as it grows.
 
+mod button;
 mod grid;
 mod label;
 mod layer_button;
@@ -24,6 +25,7 @@ mod stack;
 mod style;
 mod tree;
 
+pub use button::Button;
 pub use grid::{Cell, GridLayout};
 pub use label::Label;
 pub use layer_button::{ButtonStyle, LayerButton};

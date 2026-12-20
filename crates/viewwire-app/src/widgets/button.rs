@@ -1,0 +1,143 @@
+use super::label::estimate;
+use super::{
+    ButtonStyle, Constraints, EventCx, Insets, LayoutCx, Press, PressChange, Response, Size, Style,
+    Widget, WidgetMut, WidgetPointer,
+};
+use crate::{Font, HorizontalAlignment, LayerId, Props, Text, Transition, Ui, easing};
+
+/// Darkens quickly on press so the response feels immediate.
+const PRESS: Transition = Transition::new(50, easing::EASE_OUT);
+/// Fades back more slowly on release.
+const RELEASE: Transition = Transition::new(250, easing::EASE_OUT);
+/// Changing style, for example to show a selected state.
+const RESTYLE: Transition = Transition::new(150, easing::EASE_IN_OUT);
+/// Space between the text and the edges, unless set otherwise.
+const PADDING: Insets = Insets::symmetric(16.0, 8.0);
+
+/// Shows centered text, and sends a message when tapped.
+///
+/// The whole button is one layer, so a screen of buttons stays light. Its
+/// shape comes from its style, such as a corner radius.
+pub struct Button<M> {
+    text: String,
+    font: Font,
+    style: ButtonStyle,
+    padding: Insets,
+    on_tap: Option<M>,
+    press: Press,
+}
+
+impl<M> Button<M> {
+    pub fn new(text: &str, style: ButtonStyle) -> Button<M> {
+        Button {
+            text: text.to_owned(),
+            font: Font::default(),
+            style,
+            padding: PADDING,
+            on_tap: None,
+            press: Press::new(),
+        }
+    }
+
+    pub fn font(mut self, font: Font) -> Button<M> {
+        self.font = font;
+        self
+    }
+
+    pub fn padding(mut self, padding: Insets) -> Button<M> {
+        self.padding = padding;
+        self
+    }
+
+    /// The message the button sends when tapped.
+    pub fn on_tap(mut self, message: M) -> Button<M> {
+        self.on_tap = Some(message);
+        self
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn is_pressed(&self) -> bool {
+        self.press.is_pressed()
+    }
+
+    fn content(&self) -> Text {
+        Text::new(&self.text)
+            .font(self.font.clone())
+            .align(HorizontalAlignment::Center)
+    }
+
+    fn background(&self) -> Style {
+        let color = if self.is_pressed() {
+            self.style.pressed_background
+        } else {
+            self.style.background
+        };
+        Style::new().background_color(color)
+    }
+}
+
+impl<M: Clone + Send + 'static> Widget<M> for Button<M> {
+    fn mount(&mut self, ui: &mut Ui, layer: LayerId) {
+        let props = Props::from(self.background())
+            .text(self.content())
+            .text_color(self.style.text);
+        ui.set(layer, props);
+    }
+
+    fn measure(&mut self, _cx: &mut LayoutCx<'_, M>, _constraints: Constraints) -> Size {
+        let text = estimate(&self.text, &self.font);
+        Size::new(
+            text.width + self.padding.horizontal(),
+            text.height + self.padding.vertical(),
+        )
+    }
+
+    fn place(&mut self, _cx: &mut LayoutCx<'_, M>, _size: Size) {}
+
+    fn pointer(&mut self, cx: &mut EventCx<'_, M>, event: &WidgetPointer) -> Response {
+        match self.press.pointer(event) {
+            Some(PressChange::Pressed) => {
+                cx.animate(self.background(), PRESS);
+                Response::Capture
+            }
+            Some(PressChange::Released { tapped }) => {
+                cx.animate(self.background(), RELEASE);
+                if tapped && let Some(message) = &self.on_tap {
+                    cx.send(message.clone());
+                }
+                Response::Handled
+            }
+            None if self.is_pressed() => Response::Handled,
+            None => Response::Ignored,
+        }
+    }
+}
+
+impl<M: Clone + Send + 'static> WidgetMut<'_, Button<M>, M> {
+    /// Changes the colors with a short animation.
+    pub fn set_style(&mut self, style: ButtonStyle) {
+        if self.widget().style == style {
+            return;
+        }
+        self.widget().style = style;
+        let props = Props::from(self.widget().background()).text_color(style.text);
+        let layer = self.layer();
+        self.ui().animate(layer, props, RESTYLE);
+    }
+
+    pub fn set_text(&mut self, text: &str) {
+        if self.widget().text != text {
+            self.widget().text = text.to_owned();
+            let content = self.widget().content();
+            let layer = self.layer();
+            self.ui().set(layer, Props::new().text(content));
+            self.request_layout();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

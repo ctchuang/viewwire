@@ -57,14 +57,15 @@ impl Label {
             .font(self.font.clone())
             .align(self.alignment)
     }
+}
 
-    fn estimated_size(&self) -> Size {
-        let characters = self.text.chars().count() as f32;
-        Size::new(
-            (characters * self.font.size * AVERAGE_ADVANCE).ceil(),
-            (self.font.size * LINE_HEIGHT).ceil(),
-        )
-    }
+/// The estimated size of one line of `text` in `font`.
+pub(crate) fn estimate(text: &str, font: &Font) -> Size {
+    let characters = text.chars().count() as f32;
+    Size::new(
+        (characters * font.size * AVERAGE_ADVANCE).ceil(),
+        (font.size * LINE_HEIGHT).ceil(),
+    )
 }
 
 impl<M: 'static> Widget<M> for Label {
@@ -76,7 +77,7 @@ impl<M: 'static> Widget<M> for Label {
     }
 
     fn measure(&mut self, _cx: &mut LayoutCx<'_, M>, _constraints: Constraints) -> Size {
-        self.estimated_size()
+        estimate(&self.text, &self.font)
     }
 
     fn place(&mut self, _cx: &mut LayoutCx<'_, M>, _size: Size) {}
