@@ -30,7 +30,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use viewwire_app::widgets::Particles;
+use viewwire_app::widgets::{AppAdapter, Particles};
 use viewwire_app::{
     App, BlendMode, Color, CubicBezier, Embedded, Font, Gradient, HorizontalAlignment, Keyframes,
     LayerId, PointerEvent, PointerPhase, Props, Rect, SubtreeEffect, Text, Transform, Transition,
@@ -101,7 +101,7 @@ const ENTRIES: [Entry; 2] = [
         name: "Calculator",
         glyph: "=",
         color: 0xff9f0a,
-        create: || Box::new(calculator::Calculator::new()),
+        create: || Box::new(AppAdapter::new(calculator::Calculator::new())),
     },
     Entry {
         name: "Cards",
