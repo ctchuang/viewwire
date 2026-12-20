@@ -1,10 +1,16 @@
 //! Glowing particles that drift and breathe, for a background.
 //!
 //! Each particle is two layers: the outer one drifts back and forth, and the
-//! inner one, a radial gradient blended additively, breathes by growing,
-//! shrinking, and fading. Both animations repeat forever on the viewer, with
-//! periods and delays that differ from particle to particle, so the app sends
-//! nothing after setting them up, and the motion never visibly repeats.
+//! inner one, a radial gradient blended additively, breathes: it fades as it
+//! grows and brightens as it shrinks, like a glow spreading its light. Both
+//! animations repeat forever on the viewer, with periods and delays that
+//! differ from particle to particle, so the app sends nothing after setting
+//! them up, and the motion never visibly repeats.
+//!
+//! The particles can also burst: each grows, fades, and flies off the
+//! area along a curve of its own, and later gathers back.
+
+use std::cell::Cell;
 
 use crate::{
     BlendMode, Color, Gradient, LayerId, Props, Transform, Transition, Ui, brighter, easing, rect,
@@ -20,12 +26,21 @@ const CORE_INTENSITY: f32 = 3.0;
 const HALO_SCALE: f32 = 8.0;
 /// A breath, from bright to dim, in milliseconds.
 const BREATH_MS: (f32, f32) = (1600.0, 4000.0);
-/// How small and faint a particle gets at the bottom of a breath.
-const DIM_SCALE: f32 = 0.3;
+/// How small a particle is at the bright end of a breath; at the faint end
+/// it has its full size.
+const BRIGHT_SCALE: f32 = 0.3;
+/// How faint a particle gets at the large end of a breath.
 const DIM_OPACITY: (f32, f32) = (0.05, 0.2);
 /// How far a particle drifts, and how long it takes, in milliseconds.
 const DRIFT: f32 = 120.0;
 const DRIFT_MS: (f32, f32) = (6000.0, 12000.0);
+/// How long a burst takes each particle to leave the area, in milliseconds.
+pub const BURST_MS: (f32, f32) = (450.0, 750.0);
+/// How much larger a particle grows as it bursts away.
+const BURST_SCALE: f32 = 3.0;
+/// How far a particle's path bends sideways, as a fraction of the distance
+/// it flies, at most.
+const BURST_BEND: f32 = 0.5;
 
 /// A pseudo-random sequence (xorshift), so the particles are the same every
 /// time without a dependency.
@@ -49,6 +64,14 @@ impl Random {
 struct Particle {
     /// Drifts; holds the glow.
     drift: LayerId,
+    /// Breathes.
+    glow: LayerId,
+    breath: Transition,
+    dim_opacity: f32,
+    /// How long it takes to burst away, and how far its path bends, as a
+    /// fraction of the distance, to the left if negative.
+    burst_ms: u32,
+    bend: f32,
     /// Where the particle rests, as a fraction of the area.
     place: (f32, f32),
     size: f32,
@@ -61,6 +84,27 @@ struct Particle {
 pub struct Particles {
     layer: LayerId,
     particles: Vec<Particle>,
+    /// The size of the area, from the last layout.
+    area: Cell<(f32, f32)>,
+}
+
+impl Particle {
+    /// Starts breathing from the bright end, small and opaque.
+    fn breathe(&self, ui: &mut Ui) {
+        ui.set(
+            self.glow,
+            Props::new()
+                .transform(Transform::new().scale(BRIGHT_SCALE, BRIGHT_SCALE))
+                .opacity(1.0),
+        );
+        ui.animate(
+            self.glow,
+            Props::new()
+                .transform(Transform::IDENTITY)
+                .opacity(self.dim_opacity),
+            self.breath,
+        );
+    }
 }
 
 impl Particles {
@@ -99,27 +143,32 @@ impl Particles {
                 .delay(random.between((0.0, BREATH_MS.1)) as u32)
                 .forever()
                 .autoreverse();
-            ui.animate(
-                glow,
-                Props::new()
-                    .transform(Transform::new().scale(DIM_SCALE, DIM_SCALE))
-                    .opacity(random.between(DIM_OPACITY)),
-                breath,
-            );
+            let dim_opacity = random.between(DIM_OPACITY);
             let drift = ui.create_layer(Props::new());
             ui.set_children(drift, &[glow]);
             let angle = random.next() * std::f32::consts::TAU;
-            particles.push(Particle {
+            let particle = Particle {
                 drift,
+                glow,
+                breath,
+                dim_opacity,
+                burst_ms: random.between(BURST_MS) as u32,
+                bend: random.between((-BURST_BEND, BURST_BEND)),
                 place: (random.next(), random.next()),
                 size,
                 offset: (DRIFT * angle.cos(), DRIFT * angle.sin()),
                 drift_ms: random.between(DRIFT_MS) as u32,
-            });
+            };
+            particle.breathe(ui);
+            particles.push(particle);
         }
         let drifts: Vec<LayerId> = particles.iter().map(|particle| particle.drift).collect();
         ui.set_children(layer, &drifts);
-        Particles { layer, particles }
+        Particles {
+            layer,
+            particles,
+            area: Cell::new((0.0, 0.0)),
+        }
     }
 
     pub fn layer(&self) -> LayerId {
@@ -129,6 +178,7 @@ impl Particles {
     /// Spreads the particles over an area `width` by `height`, and starts
     /// them drifting from there.
     pub fn layout(&self, ui: &mut Ui, width: f32, height: f32) {
+        self.area.set((width, height));
         ui.set(
             self.layer,
             Props::new().frame(rect(0.0, 0.0, width, height)),
@@ -147,6 +197,72 @@ impl Particles {
                     .autoreverse(),
             );
         }
+    }
+}
+
+impl Particles {
+    /// Sends every particle flying off the area, away from its center: each
+    /// grows and fades as it goes, and its path bends to one side, because it
+    /// speeds up along the way out while its sideways drift slows down. Every
+    /// particle is gone after the longest of [`BURST_MS`], and the layer is
+    /// then hidden, so it costs nothing.
+    pub fn burst(&self, ui: &mut Ui) {
+        let (width, height) = self.area.get();
+        // Far enough to leave the area from anywhere in it.
+        let distance = width.hypot(height);
+        for particle in &self.particles {
+            let (x, y) = (particle.place.0 - 0.5, particle.place.1 - 0.5);
+            let length = x.hypot(y);
+            let (dx, dy) = if length > 1e-3 {
+                (x / length, y / length)
+            } else {
+                (1.0, 0.0)
+            };
+            let duration = particle.burst_ms;
+            // Out along the line from the center, speeding up.
+            ui.animate(
+                particle.drift,
+                Props::new().transform(Transform::new().translate(
+                    dx * distance,
+                    dy * distance,
+                    0.0,
+                )),
+                Transition::new(duration, easing::EASE_IN),
+            );
+            // Sideways, slowing down, while growing and fading.
+            let side = particle.bend * distance;
+            ui.animate(
+                particle.glow,
+                Props::new()
+                    .transform(
+                        Transform::new()
+                            .translate(-dy * side, dx * side, 0.0)
+                            .scale(BURST_SCALE, BURST_SCALE),
+                    )
+                    .opacity(0.0),
+                Transition::new(duration, easing::EASE_OUT),
+            );
+        }
+        ui.animate(
+            self.layer,
+            Props::new().opacity(0.0),
+            Transition::new(1, easing::LINEAR).delay(BURST_MS.1 as u32 + 10),
+        );
+    }
+
+    /// Brings the particles back to where they drift, breathing, and fades
+    /// them in over `fade_ms`.
+    pub fn gather(&self, ui: &mut Ui, fade_ms: u32) {
+        for particle in &self.particles {
+            ui.set(particle.drift, Props::new().transform(Transform::IDENTITY));
+            particle.breathe(ui);
+        }
+        ui.animate_from(
+            self.layer,
+            Props::new().opacity(0.0),
+            Props::new().opacity(1.0),
+            Transition::new(fade_ms, easing::EASE_OUT),
+        );
     }
 }
 
@@ -191,6 +307,70 @@ mod tests {
         let (animating, later) = glows(3_600_000.0);
         assert!(animating);
         assert!(start.iter().zip(&later).any(|(a, b)| a != b));
+    }
+
+    /// The size and opacity of each glow drawn at `now`, from its quad's
+    /// width and its core's alpha.
+    fn glows(scene: &Scene, now: f64) -> Vec<(f32, f32)> {
+        let mut out = Vec::new();
+        scene.draw(now, &mut out);
+        out.into_iter()
+            .filter_map(|command| match command {
+                DrawCommand::Gradient { quad, gradient, .. } => {
+                    let left = quad.transform.project(0.0, 0.0);
+                    let right = quad.transform.project(quad.width, 0.0);
+                    let width = right[0] / right[3] - left[0] / left[3];
+                    Some((width, gradient.stops()[0].color.alpha))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn scene_with(ui: &mut Ui, particles: &Particles) -> Scene {
+        ui.set_root(particles.layer());
+        particles.layout(ui, 800.0, 600.0);
+        let mut scene = Scene::new();
+        scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
+        scene
+    }
+
+    #[test]
+    fn a_breath_fades_as_it_grows() {
+        let mut ui = Ui::new();
+        let particles = Particles::new(&mut ui, 1, &PALETTE, 7);
+        let scene = scene_with(&mut ui, &particles);
+        let breath = particles.particles[0].breath;
+        let start = f64::from(breath.delay_ms);
+        let (small, bright) = glows(&scene, start)[0];
+        let (large, faint) = glows(&scene, start + f64::from(breath.duration_ms))[0];
+        assert!(large > 3.0 * small, "{small} {large}");
+        assert!(faint < bright / 4.0, "{bright} {faint}");
+    }
+
+    #[test]
+    fn particles_burst_away_and_gather_back() {
+        let mut ui = Ui::new();
+        let particles = Particles::new(&mut ui, 12, &PALETTE, 7);
+        let mut scene = scene_with(&mut ui, &particles);
+        particles.burst(&mut ui);
+        scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
+        // Halfway, they are larger and fainter than any breath leaves them.
+        let halfway = glows(&scene, f64::from(BURST_MS.0) / 2.0);
+        assert_eq!(halfway.len(), 12);
+        // Then they are gone, and nothing animates.
+        let after = f64::from(BURST_MS.1) + 20.0;
+        assert!(glows(&scene, after).is_empty());
+        assert!(!scene.draw(after, &mut Vec::new()));
+
+        particles.gather(&mut ui, 300);
+        scene.apply(&ui.take_transaction().unwrap(), after).unwrap();
+        let back = glows(&scene, after + 300.0);
+        assert_eq!(back.len(), 12);
+        assert!(
+            scene.draw(after + 300.0, &mut Vec::new()),
+            "breathing again"
+        );
     }
 
     #[test]
