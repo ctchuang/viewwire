@@ -7,8 +7,10 @@ mod button;
 mod grid;
 mod layout;
 mod particles;
+mod style;
 
 pub use button::{Button, ButtonStyle};
 pub use grid::{Cell, GridLayout};
 pub use layout::{Align, Constraints, Insets, Length, Size, Sizing};
 pub use particles::Particles;
+pub use style::Style;
