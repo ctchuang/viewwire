@@ -7,13 +7,14 @@
 //! through this server. Each image is downloaded once, when the server
 //! starts, and kept in memory; a request that comes before it is ready
 //! waits for it. If the download fails, requests get 502 Bad Gateway, the
-//! viewer draws the background color instead, and the next request tries
-//! again.
+//! viewer draws the background color instead, and the first request after
+//! [`RETRY_AFTER`] tries again; requests until then get the failure at once
+//! instead of each waiting for a download of its own.
 
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::http::{HeaderValue, StatusCode, header};
@@ -56,8 +57,19 @@ const CACHE_SECONDS: u32 = 24 * 60 * 60;
 /// what they are.
 const USER_AGENT: &str = "viewwire-demo-server (+https://github.com/ctchuang/viewwire)";
 
-/// Each image's bytes by path, once ready.
-type Ready = HashMap<&'static str, Mutex<Option<Arc<Vec<u8>>>>>;
+/// How long after a failed download requests get the failure without
+/// downloading again.
+const RETRY_AFTER: Duration = Duration::from_secs(30);
+
+/// Where an image stands.
+enum Slot {
+    NotTried,
+    Ready(Arc<Vec<u8>>),
+    Failed { error: String, at: Instant },
+}
+
+/// Each image by path.
+type Ready = HashMap<&'static str, Mutex<Slot>>;
 
 /// The images, downloaded on demand and kept once ready.
 #[derive(Clone)]
@@ -75,7 +87,7 @@ impl RemoteImages {
             .expect("an HTTP client");
         let ready = images
             .iter()
-            .map(|image| (image.path, Mutex::new(None)))
+            .map(|image| (image.path, Mutex::new(Slot::NotTried)))
             .collect();
         RemoteImages {
             client,
@@ -126,7 +138,8 @@ impl RemoteImages {
         }
     }
 
-    /// The image, ready to serve: downloaded and scaled the first time.
+    /// The image, ready to serve: downloaded and scaled the first time, and
+    /// again after a failure once [`RETRY_AFTER`] has passed.
     pub async fn get(&self, image: &'static RemoteImage) -> Result<Arc<Vec<u8>>, String> {
         let slot = self
             .ready
@@ -134,15 +147,22 @@ impl RemoteImages {
             .ok_or_else(|| format!("{} is not a known image", image.path))?;
         // Held while downloading, so that requests in the meantime wait
         // instead of downloading again.
-        let mut ready = slot.lock().await;
-        if let Some(bytes) = ready.as_ref() {
-            return Ok(bytes.clone());
+        let mut slot = slot.lock().await;
+        match &*slot {
+            Slot::Ready(bytes) => return Ok(bytes.clone()),
+            Slot::Failed { error, at } if at.elapsed() < RETRY_AFTER => return Err(error.clone()),
+            _ => {}
         }
-        let downloaded = self.download(image.source).await?;
-        let max_width = image.max_width;
-        let scaled = tokio::task::spawn_blocking(move || scale_down(&downloaded, max_width))
-            .await
-            .map_err(|error| format!("scaling failed: {error}"))??;
+        let scaled = match self.prepare(image).await {
+            Ok(scaled) => scaled,
+            Err(error) => {
+                *slot = Slot::Failed {
+                    error: error.clone(),
+                    at: Instant::now(),
+                };
+                return Err(error);
+            }
+        };
         println!(
             "Prepared {} from {} ({} bytes)",
             image.path,
@@ -150,8 +170,17 @@ impl RemoteImages {
             scaled.len()
         );
         let bytes = Arc::new(scaled);
-        *ready = Some(bytes.clone());
+        *slot = Slot::Ready(bytes.clone());
         Ok(bytes)
+    }
+
+    /// Downloads and scales the image.
+    async fn prepare(&self, image: &'static RemoteImage) -> Result<Vec<u8>, String> {
+        let downloaded = self.download(image.source).await?;
+        let max_width = image.max_width;
+        tokio::task::spawn_blocking(move || scale_down(&downloaded, max_width))
+            .await
+            .map_err(|error| format!("scaling failed: {error}"))?
     }
 
     async fn download(&self, url: &str) -> Result<Vec<u8>, String> {
@@ -274,15 +303,37 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_failed_download_is_tried_again() {
+    async fn a_failed_download_is_tried_again_only_after_a_while() {
+        // A server that fails every download, and counts them.
+        let downloads = Arc::new(AtomicUsize::new(0));
+        let counter = downloads.clone();
+        let failing = Router::new().route(
+            "/galaxy.jpg",
+            get(move || {
+                counter.fetch_add(1, Ordering::SeqCst);
+                async { StatusCode::SERVICE_UNAVAILABLE }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, failing).await });
+
+        let source: &'static str = Box::leak(format!("http://{address}/galaxy.jpg").into());
         let image: &'static RemoteImage = Box::leak(Box::new(RemoteImage {
-            path: "/images/missing.jpg",
-            // Nothing listens on port 9 of the loopback address.
-            source: "http://127.0.0.1:9/missing.jpg",
+            path: "/images/failing.jpg",
+            source,
             max_width: 200,
         }));
         let images = RemoteImages::new(&[image]);
         assert!(images.get(image).await.is_err());
-        assert!(images.ready[image.path].lock().await.is_none());
+        // Right after, the failure is answered without downloading.
+        assert!(images.get(image).await.is_err());
+        assert_eq!(downloads.load(Ordering::SeqCst), 1);
+        // Once the wait is over, the next request downloads again.
+        if let Slot::Failed { at, .. } = &mut *images.ready[image.path].lock().await {
+            *at -= RETRY_AFTER;
+        }
+        assert!(images.get(image).await.is_err());
+        assert_eq!(downloads.load(Ordering::SeqCst), 2);
     }
 }
