@@ -36,6 +36,11 @@ Consequences:
   rasterizer being present on the host.
 - An app is an ordinary server process. It can be containerized, sandboxed,
   and deployed like any other service.
+- An app is stateful, not RESTful: it keeps a session with each connected
+  viewer, holding that viewer's layer tree and app state for as long as
+  the viewer stays connected, idle or not. Every open viewer costs the
+  server memory and a connection, so capacity is planned per session, as
+  for a game server, not per request.
 
 ### Bundled apps are the second way to deploy
 

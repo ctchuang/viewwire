@@ -44,6 +44,19 @@ cargo run -p viewwire-demo-server -- --listen 0.0.0.0:8080
 ```
 
 Open `http://localhost:8080/`: a launcher with a calculator and 3D cards.
+The demos look best on an HDR display, in a browser that shows HDR
+through WebGPU, such as Chrome: highlights and glows can then be brighter
+than white. On other displays they are clipped to white; see
+[Troubleshooting](docs/troubleshooting.md#hdr-off) if HDR stays off.
+
+## Keep in mind
+
+ViewWire is not RESTful. An app keeps a live session with each viewer
+connected to it: the layer tree, the app's state, and the connection stay
+in the server's memory for as long as the viewer is open, even when the
+user does nothing. A server therefore needs resources for every open
+viewer, as for a game server or a remote desktop, and does not scale like
+a stateless web service that forgets each request once it has answered.
 
 ## Learn more
 
