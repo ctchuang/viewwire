@@ -73,3 +73,12 @@ New code needs tests. Widgets and apps can be tested against a real
 does and can hit-test presses.
 
 Record notable changes under `Unreleased` in [CHANGELOG.md](CHANGELOG.md).
+
+## Commits
+
+Keep each commit small, self-contained, and easy to read: most should
+change 100 to 300 lines, and only exceptional ones 500 to 1000. Do not
+squeeze many changes into one commit; split them along sensible lines, such
+as a protocol change, its viewer implementation, the app API, and a demo
+that uses it. Each commit must build and pass `./scripts/check.sh` on its
+own.
