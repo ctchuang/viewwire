@@ -288,3 +288,50 @@ mapping.
 - An HDR canvas uses twice the memory of an 8-bit one, so the web viewer
   uses it only on HDR displays. A window moved to a display with a
   different range keeps its canvas until the page is reloaded.
+
+## 6. Effects that read pixels apply to a layer's subtree, rendered offscreen
+
+**Status:** Accepted\
+**Date:** 2026-12-20
+
+### Context
+
+A glass dome over an app icon that magnifies it, and frosted glass that
+blurs what it covers, read the pixels of a group of layers. Layers are
+drawn one by one into the canvas, so no property can express them today.
+
+### Decision
+
+- A layer can have a subtree effect: its content and descendants are
+  rendered into an offscreen texture on the viewer, then drawn through the
+  effect. Pixels never leave the viewer.
+- The effect applies to the layer's own subtree, not to what was drawn
+  before it: the layer that distorts is the parent of what it distorts.
+- The effects are a fixed list with bounded parameters, starting with a
+  lens and a blur; apps cannot send shaders.
+- The details, including flattening, clipping, group opacity, and the
+  draw commands, are in [offscreen-subtrees.md](offscreen-subtrees.md).
+
+### Rationale
+
+- Applying to the subtree makes the result depend only on the tree, not on
+  drawing order or on unrelated layers behind it.
+- Rendering a group into a texture and compositing it is a common
+  technique in 3D UI, and the same mechanism later gives group opacity.
+- A fixed list keeps every viewer able to draw every app, and keeps the
+  cost of each effect known, as for gradients and shadows.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Backdrop effects on whatever was drawn before the layer | Depend on drawing order and on unrelated layers |
+| Shaders sent by the app | Security, portability, and protocol stability |
+
+### Consequences
+
+- An effect layer flattens its subtree into its plane and clips it to its
+  frame.
+- Each effect layer costs a texture and a pass on the viewer; a viewer may
+  skip effects when out of texture memory.
+- Renderers draw nested ranges of the draw list into textures.

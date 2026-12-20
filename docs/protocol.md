@@ -39,7 +39,7 @@ There are four operations:
 A layer is a rectangle in a tree. It is identified by a 32-bit ID chosen by
 the app; ID 0 is not a valid layer.
 
-A layer has thirteen visual properties, grouped in `LayerProperties`:
+A layer has fourteen visual properties, grouped in `LayerProperties`:
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
@@ -56,6 +56,7 @@ A layer has thirteen visual properties, grouped in `LayerProperties`:
 | `corner_radius` | float, 0 or more | 0 | Radius of the layer's rounded corners |
 | `background_gradient` | `Gradient` | None | A linear or radial gradient drawn over the background color |
 | `blend_mode` | `BlendMode` | Normal | How the layer's own content combines with what is beneath it |
+| `subtree_effect` | `SubtreeEffect` | None | Draws the layer and its descendants as one image, through an effect such as a lens |
 
 Every property is optional in the message. `SetLayer` uses this to send only
 what changed: a property that is absent takes its default when the layer is
@@ -336,13 +337,62 @@ and text), not to its children, and it cannot be animated.
 
 #### Design notes
 
-- **Own content only.** Blending a whole subtree as a group would need the
-  subtree rendered into an offscreen buffer first, which the protocol
-  avoids, as with opacity. Blending each layer's content directly onto what
+- **Own content only.** Blending a whole subtree as a group needs the
+  subtree rendered into an offscreen image first, which plain layers avoid,
+  as with opacity; a layer with a subtree effect (below) is blended as one
+  image. Blending each layer's content directly onto what
   is beneath it is one change of the blend function on a GPU.
 - **Only `add` so far.** Additive blending is what glows, sparks, and light
   effects need. Other modes, such as multiply or screen, can be added as new
   values.
+
+### Subtree effects
+
+A layer with `subtree_effect` is drawn as one image. The viewer renders the
+layer's background, gradient, and text, with normal blending, and all its
+descendants, as they would otherwise be drawn, into an offscreen image the
+size of the frame, in the layer's own coordinates. Then it draws the image
+through the effect, with the layer's transform, opacity, and blend mode.
+Pixels never leave the viewer.
+
+- **Flattened.** Descendants' 3D transforms, with the layer's
+  `child_perspective`, are projected into the image, so they no longer
+  interleave in depth with layers outside it; the image is transformed with
+  the layer as one quad.
+- **Clipped.** The image is cut off at the frame and its rounded corners.
+- **Group opacity.** The layer's opacity applies once to the whole image;
+  inside it, opacities multiply down from 1. The layer's blend mode applies
+  to the image.
+- **Shadow outside.** The layer's shadow is drawn as usual, outside the
+  image.
+- **Hit testing is unchanged.** Presses hit the layers where they are
+  without the effect, unclipped.
+- **Hidden whole.** If the layer has no area, or faces away and hides its
+  back, nothing of the subtree is drawn.
+
+The only effect so far is `lens`, a convex lens like a glass dome. A point
+of the frame at offset d from its center, at distance r from it in units of
+an ellipse with radii `radius_x` and `radius_y` (fractions of the width and
+height, 0 to 1, default 0.5), shows the image at d × (1 − strength ×
+(1 − r²)) inside the ellipse and at d outside it. `strength` is from 0 to
+0.9; the center is magnified 1 / (1 − strength) times. The mapping is
+continuous at the rim, so the lens has no visible edge of its own.
+
+An effect animates only between two effects of the same kind. A
+`SubtreeEffect` with no kind removes the effect.
+
+#### Design notes
+
+- **The subtree, not the backdrop.** The effect applies to the layer's own
+  descendants, not to whatever was drawn before it, so the result depends
+  on the tree alone, not on drawing order or on unrelated layers behind it.
+  The layer that distorts is the parent of what it distorts.
+- **A fixed list, not shaders.** Apps cannot send shader code: each effect
+  is defined here with bounded parameters, so every viewer can draw every
+  app.
+- **Costly on purpose only.** Each such layer costs an image as large as the
+  layer on screen and one more draw of it. Plain layers stay single-pass.
+  The full design is in [offscreen-subtrees.md](offscreen-subtrees.md).
 
 ## The layer tree
 
@@ -402,9 +452,10 @@ Interpolation is linear and per component: x, y, width, and height for a
 frame; red, green, blue, and alpha for a color; each component of a
 transform, shadow, light, or gradient. `text`, `backface_visible`, and
 `blend_mode` cannot be animated; `text_color`, `child_perspective`,
-`shadow`, `child_light`, `corner_radius`, and `background_gradient` can,
-though a light only between two lights and a gradient only between two of
-the same form.
+`shadow`, `child_light`, `corner_radius`, `background_gradient`, and
+`subtree_effect` can, though a light only between two lights, a gradient
+only between two of the same form, and an effect only between two of the
+same kind.
 
 An animation can repeat: `repeat_count` more times, or forever. With
 `autoreverse` each play goes from the start value to the target and back,
@@ -465,6 +516,9 @@ The following are invalid:
 - An `Animate` of `background_gradient` whose start or target is no
   gradient, or whose start and target differ in shape or number of stops
 - An `Animate` whose `to` or `from` contains `blend_mode`
+- A lens strength outside 0 to 0.9, or a lens radius outside 0 to 1
+- An `Animate` of `subtree_effect` whose start or target is no effect, or
+  whose start and target differ in kind
 - Text content longer than 4096 bytes
 - A font family name longer than 64 bytes or containing anything other than
   ASCII letters, digits, spaces, and hyphens
@@ -506,8 +560,10 @@ perspective onto the layer's own plane, so a tilted layer is hit exactly where
 it appears; a layer seen exactly edge-on, or one hiding its back, is not hit.
 A frame contains a point on its left or top edge but not on its right or
 bottom edge, and not in the parts that rounded corners cut off. The
-background color does not matter, so a fully transparent layer can be hit, and a layer can be hit outside its parent's
-frame because there is no clipping.
+background color does not matter, so a fully transparent layer can be hit,
+and a layer can be hit outside its parent's frame because there is no
+clipping. A subtree effect changes none of this: presses hit the layers
+where they are without it.
 
 The app receives the deepest layer and decides which of its ancestors should
 handle the event, for example the button that contains a label.
@@ -522,8 +578,9 @@ and `layer_id` can name a layer that was just removed or never existed.
 
 The following are deliberately left out of this first version:
 
-- Borders, clipping, per-corner radii, cast shadows, point lights, and
-  colored lights
+- Borders, clipping (other than by a subtree effect), per-corner radii,
+  cast shadows, point lights, and colored lights
+- Subtree effects other than the lens, such as blur
 - Conic gradients, gradients on text, and blend modes other than add
 - Images, custom drawing (see [open-questions.md](open-questions.md)), and
   multi-line or rich text

@@ -140,6 +140,7 @@ impl Props {
             corner_radius: self.corner_radius,
             background_gradient: self.background_gradient.as_ref().map(Gradient::to_message),
             blend_mode: self.blend_mode.map(|mode| mode as i32),
+            subtree_effect: None,
         }
     }
 }

@@ -159,6 +159,47 @@ message LayerProperties {
   // or `from` contains it is invalid.
   // Default: normal.
   optional BlendMode blend_mode = 13;
+
+  // Draws the layer and its descendants as one image, through an effect.
+  // The viewer renders the layer's background, gradient, and text (with
+  // normal blending), and all its descendants as they would otherwise be
+  // drawn, into an image the size of the frame, in the layer's own
+  // coordinates. Descendants' 3D transforms are projected into that image,
+  // so they do not interleave in depth with layers outside it, and whatever
+  // falls outside the frame and its rounded corners is cut off. The image is
+  // then drawn through the effect with the layer's transform, opacity
+  // (applied once to the whole image), and blend mode. The layer's shadow is
+  // drawn as usual, outside the image. Hit testing is not affected by the
+  // effect. Each such layer costs the viewer an image as large as the layer
+  // on screen and one more draw of it, so it is more expensive than a plain
+  // layer. Can be animated between two effects of the same kind: any other
+  // Animate of it is invalid, including one whose start or target is no
+  // effect.
+  // Default: none.
+  SubtreeEffect subtree_effect = 14;
+}
+
+// An effect on the image of a layer's subtree; see
+// LayerProperties.subtree_effect. No kind means no effect.
+message SubtreeEffect {
+  oneof kind {
+    LensEffect lens = 1;
+  }
+}
+
+// A convex lens, like a glass dome over the layer: it magnifies toward the
+// center of an ellipse centered on the frame and compresses toward its rim.
+// A point at offset d from the center, at distance r from it in units of the
+// ellipse's radii, shows the image at d * (1 - strength * (1 - r * r)) for
+// r below 1, and at d beyond. The mapping is continuous at the rim, so the
+// lens has no visible edge of its own.
+message LensEffect {
+  // Magnification at the center is 1 / (1 - strength). From 0 to 0.9.
+  float strength = 1;
+  // The ellipse's radii, in fractions of the frame's width and height. From
+  // 0 to 1. Default: 0.5, an ellipse touching the frame's edges.
+  optional float radius_x = 2;
+  optional float radius_y = 3;
 }
 
 // A value the viewer does not recognize is treated as normal.
