@@ -10,6 +10,12 @@ use crate::{App, LayerId, PointerEvent, Rect, Ui};
 /// becomes the slot's only child, and its viewport is the slot's size. The
 /// host passes on the events it wants the app to have, and [`Embedded::stop`]
 /// removes everything the app created.
+///
+/// The host must call [`Embedded::stop`] before it removes the slot or one
+/// of its ancestors: once the slot is gone, every other call panics.
+///
+/// The embedded app is trusted like its host: nothing stops it from
+/// changing the host's layers if it learns their IDs.
 pub struct Embedded {
     app: Box<dyn App>,
     slot: LayerId,
@@ -199,6 +205,21 @@ mod tests {
         host.sync();
         assert_eq!(host.ui.layer_count(), 2);
         assert_eq!(host.scene.layer_count(), 2);
+    }
+
+    #[test]
+    #[should_panic(expected = "does not exist")]
+    fn a_call_after_the_slot_is_removed_panics() {
+        let mut host = Host::new();
+        let mut embedded = Embedded::start(
+            Box::new(Panel::default()),
+            &mut host.ui,
+            host.slot,
+            rect(0.0, 40.0, 800.0, 560.0),
+        );
+        // The host forgot to stop the app first.
+        host.ui.remove(host.slot);
+        embedded.tick(&mut host.ui);
     }
 
     #[test]
