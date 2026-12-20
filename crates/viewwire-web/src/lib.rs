@@ -4,11 +4,13 @@
 //! applies the transactions it receives to a [`Scene`], and draws the scene
 //! into the canvas with ID `viewwire`, with WebGPU or WebGL 2, on every
 //! animation frame in which something changed. Reports the canvas size and
-//! pointer presses back to the app. The page's query string is passed on to
+//! pointer presses and movement back to the app, movement at most once per
+//! pointer for each frame. The page's query string is passed on to
 //! the WebSocket URL, so that the server can use it, for example to choose
 //! an app.
 
 mod debug;
+mod moves;
 mod renderer;
 
 use std::cell::RefCell;
@@ -26,12 +28,16 @@ use web_sys::{
 };
 
 use debug::{DebugInfo, FrameCounter, Traffic};
+use moves::PendingMoves;
 use renderer::Renderer;
 
 const CANVAS_ID: &str = "viewwire";
 const STATUS_ID: &str = "viewwire-status";
 const DEBUG_ID: &str = "viewwire-debug";
 const RECONNECT_DELAY_MS: i32 = 1000;
+/// While more than this many bytes wait to be sent, pointer movement is held
+/// back, so that a slow connection does not queue stale positions.
+const MOVE_BACKLOG_BYTES: u32 = 4096;
 
 #[wasm_bindgen(start)]
 pub fn start() {
@@ -71,6 +77,7 @@ async fn run() -> Result<(), JsValue> {
         connection: None,
         frame_counter: FrameCounter::default(),
         traffic: Traffic::default(),
+        moves: PendingMoves::default(),
     }));
 
     listen_for_pointers(&canvas, &viewer)?;
@@ -91,6 +98,8 @@ struct Viewer {
     connection: Option<Connection>,
     frame_counter: FrameCounter,
     traffic: Traffic,
+    /// Pointer movement not reported yet.
+    moves: PendingMoves,
 }
 
 impl Viewer {
@@ -136,12 +145,60 @@ impl Viewer {
         self.send(viewer_to_app::Body::Viewport(Viewport { width, height }));
     }
 
-    fn pointer(&self, phase: Phase, event: &PointerEvent) {
+    /// Reports a press or a pointer leaving, after any movement of the same
+    /// pointer that has not been reported yet.
+    fn pointer(&mut self, phase: Phase, event: &PointerEvent) {
+        let pointer_id = event.pointer_id() as u32;
         let (x, y) = (event.offset_x() as f32, event.offset_y() as f32);
+        let pending = self.moves.take(pointer_id);
+        if phase == Phase::Leave {
+            // The leave carries the last position, and nothing is under it.
+            self.send_pointer(phase, pointer_id, x, y, 0);
+            return;
+        }
+        if let Some((x, y)) = pending {
+            self.send_pointer_at(Phase::Move, pointer_id, x, y);
+        }
+        self.send_pointer_at(phase, pointer_id, x, y);
+    }
+
+    fn pointer_moved(&mut self, event: &PointerEvent) {
+        self.moves.moved(
+            event.pointer_id() as u32,
+            event.offset_x() as f32,
+            event.offset_y() as f32,
+        );
+    }
+
+    /// Reports the latest movement of each pointer, unless the connection is
+    /// backed up.
+    fn send_moves(&mut self) {
+        if self.moves.is_empty() {
+            return;
+        }
+        let backed_up = self
+            .connection
+            .as_ref()
+            .is_some_and(|connection| connection.socket.buffered_amount() > MOVE_BACKLOG_BYTES);
+        if backed_up {
+            return;
+        }
+        let moves: Vec<_> = self.moves.drain().collect();
+        for (pointer_id, x, y) in moves {
+            self.send_pointer_at(Phase::Move, pointer_id, x, y);
+        }
+    }
+
+    /// Reports a pointer event with the layer under the pointer.
+    fn send_pointer_at(&self, phase: Phase, pointer_id: u32, x: f32, y: f32) {
         let layer_id = self.scene.hit_test(x, y, now()).unwrap_or(0);
+        self.send_pointer(phase, pointer_id, x, y, layer_id);
+    }
+
+    fn send_pointer(&self, phase: Phase, pointer_id: u32, x: f32, y: f32, layer_id: u32) {
         self.send(viewer_to_app::Body::Pointer(PointerMessage {
             phase: phase.into(),
-            pointer_id: event.pointer_id() as u32,
+            pointer_id,
             x,
             y,
             layer_id,
@@ -154,6 +211,7 @@ impl Viewer {
         if resized {
             self.send_viewport();
         }
+        self.send_moves();
         let now = now();
         if self.dirty || self.animating || resized {
             self.draw_list.clear();
@@ -275,7 +333,7 @@ fn schedule_reconnect(viewer: Rc<RefCell<Viewer>>, url: String) {
     }
 }
 
-/// Reports pointer presses on the canvas to the app.
+/// Reports pointer presses, movement, and leaving on the canvas to the app.
 fn listen_for_pointers(
     canvas: &HtmlCanvasElement,
     viewer: &Rc<RefCell<Viewer>>,
@@ -300,12 +358,31 @@ fn listen_for_pointers(
                 // the pointer leaves it.
                 let _ = canvas_for_capture.set_pointer_capture(event.pointer_id());
             }
-            viewer.borrow().pointer(phase, &event);
+            viewer.borrow_mut().pointer(phase, &event);
         });
         canvas.add_event_listener_with_callback(event_name, handler.as_ref().unchecked_ref())?;
         // The listeners live as long as the page.
         handler.forget();
     }
+
+    // Movement is held until the next frame. A captured pointer, one that is
+    // down, keeps reporting movement outside the canvas and does not leave.
+    let on_move = {
+        let viewer = viewer.clone();
+        Closure::<dyn FnMut(PointerEvent)>::new(move |event: PointerEvent| {
+            viewer.borrow_mut().pointer_moved(&event);
+        })
+    };
+    canvas.add_event_listener_with_callback("pointermove", on_move.as_ref().unchecked_ref())?;
+    on_move.forget();
+    let on_leave = {
+        let viewer = viewer.clone();
+        Closure::<dyn FnMut(PointerEvent)>::new(move |event: PointerEvent| {
+            viewer.borrow_mut().pointer(Phase::Leave, &event);
+        })
+    };
+    canvas.add_event_listener_with_callback("pointerleave", on_leave.as_ref().unchecked_ref())?;
+    on_leave.forget();
     Ok(())
 }
 
