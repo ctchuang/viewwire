@@ -602,8 +602,18 @@ impl WebGl {
 }
 
 /// Uploads the rasterized text or the picture in `canvas` as a mipmapped
-/// texture.
+/// texture, or returns `None` if the GPU cannot hold one that large.
 fn upload_text(gl: &Gl, canvas: &HtmlCanvasElement, _size: TextSize) -> Option<WebGlTexture> {
+    // A texture larger than the limit is not an exception but a GL error,
+    // and the incomplete texture would be drawn as opaque black.
+    let max = gl
+        .get_parameter(Gl::MAX_TEXTURE_SIZE)
+        .ok()
+        .and_then(|value| value.as_f64())
+        .unwrap_or(2048.0);
+    if f64::from(canvas.width().max(canvas.height())) > max {
+        return None;
+    }
     let texture = gl.create_texture()?;
     gl.bind_texture(Gl::TEXTURE_2D, Some(&texture));
     for (parameter, value) in [
