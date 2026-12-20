@@ -9,6 +9,7 @@
 //! The [`widgets`] module builds common controls out of layers. An app can
 //! run other apps inside its own layers with [`Embedded`].
 
+mod checks;
 pub mod easing;
 mod effects;
 mod embed;

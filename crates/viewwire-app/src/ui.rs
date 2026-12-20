@@ -149,7 +149,7 @@ impl Props {
     }
 
     fn into_message(self) -> LayerProperties {
-        LayerProperties {
+        let message = LayerProperties {
             frame: self.frame,
             opacity: self.opacity,
             background_color: self.background_color,
@@ -165,7 +165,9 @@ impl Props {
             blend_mode: self.blend_mode.map(|mode| mode as i32),
             subtree_effect: self.subtree_effect.map(SubtreeEffect::to_message),
             background_image: self.background_image.map(|url| v1::Image { url }),
-        }
+        };
+        crate::checks::props(&message);
+        message
     }
 }
 
