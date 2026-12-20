@@ -21,11 +21,11 @@ Priorities: `(P1)` next, `(P2)` later.
   rounded corners. Needs a design decision, since layers are drawn in tree
   order, and only subtree effects use offscreen buffers (perhaps with a
   stencil buffer). (P1)
-- [ ] Images for prototyping: sent over the session as binary data and
-  referenced by ID. Temporary, until images are downloaded over HTTP. (P2)
-- [ ] Images, video, and other large content downloaded by the viewer with
-  HTTP GET, which is the intended final design: decide open question 2
-  first (allowed URLs, authentication, limits, formats). (P2)
+- [x] Background images downloaded by the viewer with HTTP GET from the
+  session's own origin (design decision 9). (P2)
+- [ ] The rest of large content over HTTP: private content, content IDs,
+  video, fonts, and reporting loads to the app, which open question 2
+  still leaves open. (P2)
 - [x] Timelines: animations through keyframes, for wobbles and bounces.
   (P1)
 - [x] Linear and radial gradient fills, additive blending, and repeating
