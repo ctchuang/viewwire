@@ -69,7 +69,11 @@ expected to become one.
   replaceable (principle 7).
 - **Large binary payloads are not modeled as protobuf structures.** Content
   such as images and glyph atlases travels in a `bytes` field or in a separate
-  binary message, and is referenced by ID.
+  binary message, and is referenced by ID.\
+  *Amended 2026-12-20:* sending large content over the session is meant only
+  for prototyping. The intended direction is for the viewer to download
+  large content, such as images and video, over HTTP; how is
+  [open question 2](open-questions.md#2-how-does-the-viewer-download-large-content-over-http).
 - **The build must not depend on a system-installed `protoc`.** Use a
   pure-Rust compiler such as `protox`, or check in the generated code.
 

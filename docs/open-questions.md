@@ -72,3 +72,68 @@ Properties any answer needs:
 - Plain text is sent as strings and shaped by the viewer, using its own
   fonts (see [protocol.md](protocol.md)). Should drawing content be able to
   include text too, and should apps ever be able to supply fonts?
+
+## 2. How does the viewer download large content over HTTP?
+
+**Raised:** 2026-12-20
+
+### Question
+
+Images, video, and other large content (blobs) should not travel in the
+session. The intended direction is for the viewer to download them over
+HTTP, while the session carries only references to them. Sending them as
+binary data in the session is acceptable for prototyping only. How should
+a layer refer to such content, and what may a viewer download?
+
+### Why HTTP
+
+- **Caching.** Browsers and proxies cache HTTP responses, and a CDN can
+  serve them close to the user. Content shared by many sessions is
+  downloaded once.
+- **The session stays light.** A large download would delay the
+  transactions queued behind it on the same connection, and with them the
+  UI's responsiveness.
+- **Streaming.** Range requests and adaptive streaming formats exist for
+  HTTP, which video needs.
+- **Platform decoders.** A browser decodes images and video from HTTP
+  responses with its own, hardened decoders.
+
+### Why this is hard
+
+- **Trust (principle 6).** If an app can make the viewer fetch any URL, it
+  can make the user's device contact third parties, which exposes the
+  user's address and allows tracking, and it can probe the user's local
+  network. The viewer needs a rule for which origins it may fetch from,
+  for example only the origin the session came from.
+- **Authentication.** Content may be private to the user. The viewer must
+  prove that it may fetch it, for example with short-lived URLs signed by
+  the app, without the app's credentials reaching the device.
+- **Bounded cost.** A viewer must limit how much it downloads, decodes,
+  and keeps in memory, and should accept only formats it can decode
+  safely.
+- **Transport independence (principle 7).** HTTP becomes a second channel
+  beside the session transport. It must stay replaceable, and a viewer
+  should know what to do when content cannot be downloaded.
+- **Video.** Playback adds state that the layer model does not have yet:
+  playing, paused, position, looping, audio, and how playback relates to
+  the viewer's animation clock.
+
+### Options
+
+1. **URLs in the protocol.** A layer names its content by URL, and the
+   viewer fetches only from allowed origins.
+2. **Content IDs resolved by the viewer.** A layer names content by an ID,
+   for example a hash of its bytes, and the viewer turns it into a URL on a
+   base the session gives it. Hashes make caching and deduplication exact,
+   and the viewer can check what it received.
+3. **Binary data in the session.** Simplest, needs no second channel, and
+   works on any transport. For prototyping only.
+
+### Related questions
+
+- Should font files come the same way? The protocol currently does not let
+  apps send fonts (see [protocol.md](protocol.md)), so that untrusted font
+  data never reaches the viewer's text engine.
+- Should drawing content (open question 1) be downloadable and shared by
+  many layers the same way?
+- Should the viewer tell the app when content has loaded or failed to load?

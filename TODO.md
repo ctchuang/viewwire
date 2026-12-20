@@ -3,8 +3,68 @@
 Planned work, grouped by area. `[x]` marks a done item, `[ ]` an open one.
 Priorities: `(P1)` next, `(P2)` later.
 
-## Transport
+## Input
+
+- [ ] Pointer movement events, for dragging, swiping, and scrolling. (P1)
+- [ ] Keyboard input: key down and up first; text input with an input
+  method editor later. (P1)
+- [ ] Hover and cursor shape. (P2)
+
+## Rendering
+
+- [ ] Clipping: a layer clips its children to its frame, following its
+  rounded corners. Needs a design decision, since layers are drawn in tree
+  order without offscreen buffers (perhaps with a stencil buffer). (P1)
+- [ ] Images for prototyping: sent over the session as binary data and
+  referenced by ID. Temporary, until images are downloaded over HTTP. (P2)
+- [ ] Images, video, and other large content downloaded by the viewer with
+  HTTP GET, which is the intended final design: decide open question 2
+  first (allowed URLs, authentication, limits, formats). (P2)
+- [ ] Custom drawing (paths, gradients, icons): decide open question 1
+  first. (P2)
+- [ ] Multi-line text, and text measurement reported to the app. (P2)
+- [ ] Borders. (P2)
+
+## Widgets and apps
+
+- [ ] Scroll view, after pointer movement and clipping. Momentum must run
+  on the viewer, so it may need a new protocol concept. (P1)
+- [ ] Launcher: grow an app out of its rounded icon with clipping, instead
+  of over a copy of the icon. (P2)
+
+## Protocol, before public release
+
+- [ ] Version negotiation: both ends exchange the protocol version and the
+  features they support when a connection opens. (P1)
+- [ ] Define what happens on reconnection: whether the app starts over or
+  resumes the session. (P1)
+- [ ] Decide whether the app should be told when an animation finishes.
+  (P2)
+
+## Transport and deployment
 
 - [ ] Support WSS (WebSocket Secure): serve the demo server over TLS, so
   the viewer can connect from an https page. The web viewer already uses
-  `wss:` when its page is served over https. (P2)
+  `wss:` when its page is served over https. Document deployment on public
+  ports (privileged ports, reverse proxy) along with it. (P2)
+
+## Native viewers and bundled apps
+
+- [ ] Mac viewer: a native viewer written in Swift with the macOS SDK,
+  rendering with Metal, implementing the protocol from the `.proto`
+  file. (P2)
+- [ ] Bundled app: an app shipped together with the Mac viewer and run on
+  the same Mac, still as two processes: the viewer and the headless app.
+  They connect over a Unix domain socket instead of a network port, so
+  nothing else on the network can reach the app. The socket is a byte
+  stream, so each message gets a length prefix. The socket lives in a
+  directory only the user can open, and each end can check the other's
+  user with `getpeereid`. (P2)
+
+## Quality
+
+- [ ] Screenshots of the web viewer from a headless browser, for visual
+  checks and regression tests. (P2)
+- [ ] Measure performance with many layers (message size, frame rate). (P2)
+- [ ] Accessibility: carry enough meaning in the layer tree for screen
+  readers. (P2)

@@ -20,6 +20,21 @@ Consequences:
 - An app is an ordinary server process. It can be containerized, sandboxed,
   and deployed like any other backend service.
 
+### Bundled apps are the second way to deploy
+
+Running the app in the cloud is the default and the main goal. An app can
+also be bundled with a native viewer and run on the user's device, for apps
+that must work offline or keep their data on the device.
+
+A bundled app keeps the split: the app is still a headless process of its
+own, separate from the viewer, and they speak the same protocol over a
+local channel such as a Unix domain socket instead of the network. The
+viewer stays generic, and the same app can run in the cloud without
+changes.
+
+What a bundled app gives up is the security of placement (principle 6):
+its code and data are on the device.
+
 ## 2. The device is only a viewer
 
 The client, called the viewer, runs on the user's device: a web browser, a
@@ -100,6 +115,10 @@ The trust boundary is the wire. The app must treat everything arriving from a
 viewer as untrusted input, and the viewer must treat the layer stream as data
 to draw, never as code to execute.
 
+These benefits need the app to run on a server. A bundled app (principle 1)
+keeps the trust boundary between the two processes, but not the protection
+of the app's code and data.
+
 ## 7. The transport is replaceable
 
 The first transport between app and viewer is WebSocket, because it works
@@ -132,5 +151,6 @@ devices. To keep that door open:
   software.
 - **Video or framebuffer streaming.** There is no fallback mode that sends
   encoded frames.
-- **Running application logic on the device.** The viewer does not execute
-  app-supplied code.
+- **Running application logic in the viewer.** The viewer does not execute
+  app-supplied code. A bundled app runs on the device, but as its own
+  process beside the viewer.
