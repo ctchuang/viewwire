@@ -152,6 +152,7 @@ impl Props {
             background_gradient: self.background_gradient.as_ref().map(Gradient::to_message),
             blend_mode: self.blend_mode.map(|mode| mode as i32),
             subtree_effect: self.subtree_effect.map(SubtreeEffect::to_message),
+            background_image: None,
         }
     }
 }

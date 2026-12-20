@@ -77,7 +77,12 @@ Properties any answer needs:
 
 ## 2. How does the viewer download large content over HTTP?
 
-**Raised:** 2026-12-20
+**Raised:** 2026-12-20\
+**Partly answered:** 2026-12-21, by
+[design decision 9](design-decisions.md): background images are named by
+their path on the session's origin and downloaded with HTTP GET. Private
+content, content IDs, video, fonts, and reporting loads to the app are
+still open.
 
 ### Question
 

@@ -153,8 +153,8 @@ message LayerProperties {
   // Default: none.
   Gradient background_gradient = 12;
 
-  // How the layer's own content (shadow, background color, gradient, and
-  // text) is combined with what is already drawn beneath it. Children are
+  // How the layer's own content (shadow, background color, image, gradient,
+  // and text) is combined with what is already drawn beneath it. Children are
   // not affected: each has its own. Cannot be animated: an Animate whose `to`
   // or `from` contains it is invalid.
   // Default: normal.
@@ -177,6 +177,26 @@ message LayerProperties {
   // effect.
   // Default: none.
   SubtreeEffect subtree_effect = 14;
+
+  // An image drawn over the background color and under the gradient,
+  // downloaded by the viewer over HTTP from the origin the session came
+  // from. It is scaled to cover the frame, keeping its aspect ratio,
+  // centered and cropped, and clipped to the rounded corners. Its colors
+  // are lit and take the layer's opacity like any other color. Nothing is
+  // drawn for it until it has loaded, or if it cannot be. Cannot be
+  // animated: an Animate whose `to` or `from` contains it is invalid.
+  // Default: none.
+  Image background_image = 15;
+}
+
+// An image that the viewer downloads; see LayerProperties.background_image.
+message Image {
+  // The image's path on the origin the session came from, such as
+  // "/images/background.jpg", with an optional query. It must start with a
+  // single "/" and contain only printable ASCII other than spaces and
+  // backslashes, up to 2048 bytes. Other origins cannot be named, so an app
+  // cannot make the viewer contact anyone else. Empty removes the image.
+  string url = 1;
 }
 
 // An effect on the image of a layer's subtree; see

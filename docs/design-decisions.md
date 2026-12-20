@@ -429,3 +429,50 @@ animation on a property replaces the one running on it.
 
 - The app library offers `Keyframes` and `Ui::animate_through`.
 - A spring can be added later as an easing, if keyframes are not enough.
+
+## 9. Images are downloaded over HTTP from the session's own origin
+
+**Status:** Accepted\
+**Date:** 2026-12-21
+
+### Context
+
+Glass shows only over something it can bend: over a dark, plain
+background, the launcher's lensed icons look flat until a light moves
+across them. A textured background needs an image, and the protocol had
+none. [Open question 2](open-questions.md) asks how a viewer should get
+large content without carrying it in the session.
+
+### Decision
+
+- A layer's `background_image` names an image by its path on the origin
+  the session came from. The viewer downloads it with HTTP GET and draws
+  it over the background color, scaled to cover the frame.
+- A path must start with a single `/`, so it cannot name another host.
+- Until the image has loaded, or if it cannot be, nothing is drawn for it,
+  and the app is not told.
+
+### Rationale
+
+- HTTP brings caching by browsers, proxies, and CDNs, and keeps large
+  downloads from holding up the session's transactions.
+- Allowing only the session's origin keeps the trust rule of principle 6:
+  an app cannot make the user's device contact third parties or the local
+  network. The app's server stays in control of what each path serves.
+- A path is the smallest reference that works: a viewer resolves it
+  against an origin it already knows.
+
+### Alternatives considered
+
+| Alternative | Why not yet |
+|---|---|
+| Any URL | Lets an app track users through third parties and probe their networks |
+| Content IDs, such as hashes, resolved on a base the session gives | Exact caching and checking, but needs a way to publish content by hash; can be added as another field |
+| Image bytes sent in the session | Large transactions delay everything behind them, and nothing is cached |
+
+### Consequences
+
+- An app that shows images needs its server to serve them over HTTP, as
+  the demo server does from `web/`.
+- Images private to a user need authentication, which is still open, as
+  are other kinds of content such as video.

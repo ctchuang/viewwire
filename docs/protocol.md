@@ -39,7 +39,7 @@ There are four operations:
 A layer is a rectangle in a tree. It is identified by a 32-bit ID chosen by
 the app; ID 0 is not a valid layer.
 
-A layer has fourteen visual properties, grouped in `LayerProperties`:
+A layer has fifteen visual properties, grouped in `LayerProperties`:
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
@@ -57,6 +57,7 @@ A layer has fourteen visual properties, grouped in `LayerProperties`:
 | `background_gradient` | `Gradient` | None | A linear or radial gradient drawn over the background color |
 | `blend_mode` | `BlendMode` | Normal | How the layer's own content combines with what is beneath it |
 | `subtree_effect` | `SubtreeEffect` | None | Draws the layer and its descendants as one image, through an effect such as a lens |
+| `background_image` | `Image` | None | An image the viewer downloads over HTTP, drawn over the background color |
 
 Every property is optional in the message. `SetLayer` uses this to send only
 what changed: a property that is absent takes its default when the layer is
@@ -325,6 +326,41 @@ stops.
   lights, the app first sets a gradient of the right form and then animates
   it.
 
+### Background images
+
+`background_image` names an image by its path on the origin the session
+came from, such as `/images/background.jpg`; the viewer downloads it over
+HTTP GET. The path starts with a single `/` and holds only printable ASCII
+other than spaces and backslashes, up to 2048 bytes, with an optional
+query. An empty path removes the image.
+
+The image is drawn over the background color and under the gradient,
+scaled to cover the frame while keeping its aspect ratio, centered, and
+cropped, and clipped to the frame's rounded corners. Its colors are lit and
+take the layer's opacity like any other color. Until it has loaded, and if
+it cannot be loaded or decoded, nothing is drawn for it: the background
+color shows. Viewers decode at least PNG and JPEG, and may refuse images
+larger than 4096 pixels on a side. The image cannot be animated, and setting
+it again to the same path does not download it again.
+
+#### Design notes
+
+- **Downloaded, not sent.** Images travel over HTTP beside the session,
+  not in it, so they are cached by the browser, proxies, and CDNs, and a
+  large download does not hold up the transactions behind it. See
+  [design decision 9](design-decisions.md) and
+  [open question 2](open-questions.md).
+- **Only the session's own origin.** A path cannot name another host, so an
+  app cannot make the viewer contact third parties, which would reveal the
+  user's address, or probe the user's local network. The app's server
+  decides what each path serves, and can proxy other content if it must.
+- **Cover is the only fit.** It fills a background without distortion at
+  any size. Other fits, such as contain or tiling, can be added as new
+  fields with cover as the default.
+- **Nothing is reported back yet.** The app does not learn whether an
+  image loaded. A layer should therefore have a background color that
+  works without it.
+
 ### Blend mode
 
 `blend_mode` is `normal` (the default) or `add`. With `add`, the red, green,
@@ -332,8 +368,8 @@ and blue of the layer's content, premultiplied by its alpha, are added to
 what is already drawn beneath it, as light adds up, and the sum is clamped
 to what the display can show (1 on SDR displays): black
 or transparent content changes nothing, and overlapping glows get brighter.
-It applies to the layer's own content (shadow, background color, gradient,
-and text), not to its children, and it cannot be animated.
+It applies to the layer's own content (shadow, background color, image,
+gradient, and text), not to its children, and it cannot be animated.
 
 #### Design notes
 
@@ -452,8 +488,8 @@ The rules:
 
 Interpolation is linear and per component: x, y, width, and height for a
 frame; red, green, blue, and alpha for a color; each component of a
-transform, shadow, light, or gradient. `text`, `backface_visible`, and
-`blend_mode` cannot be animated; `text_color`, `child_perspective`,
+transform, shadow, light, or gradient. `text`, `backface_visible`,
+`blend_mode`, and `background_image` cannot be animated; `text_color`, `child_perspective`,
 `shadow`, `child_light`, `corner_radius`, `background_gradient`, and
 `subtree_effect` can, though a light only between two lights, a gradient
 only between two of the same form, and an effect only between two of the
@@ -545,7 +581,11 @@ The following are invalid:
   exclusive, or a number of `keyframe_easings` other than zero or one more
   than the keyframes. A keyframe of `child_light`, `background_gradient`, or
   `subtree_effect` must also follow the rules for animating that property
-- An `Animate` whose `to` or `from` contains `blend_mode`
+- An `Animate` whose `to` or `from` contains `blend_mode` or
+  `background_image`
+- An image path that does not start with a single `/`, is longer than 2048
+  bytes, or contains anything other than printable ASCII without spaces and
+  backslashes
 - A lens strength outside 0 to 0.9, or a lens radius outside 0 to 1
 - An `Animate` of `subtree_effect` whose start or target is no effect, or
   whose start and target differ in kind
@@ -634,8 +674,9 @@ The following are deliberately left out of this first version:
   cast shadows, point lights, and colored lights
 - Subtree effects other than the lens, such as blur
 - Conic gradients, gradients on text, and blend modes other than add
-- Images, custom drawing (see [open-questions.md](open-questions.md)), and
-  multi-line or rich text
+- Images other than backgrounds, video, notification to the app when an
+  image loads, custom drawing (see [open-questions.md](open-questions.md)),
+  and multi-line or rich text
 - Text measurement reported to the app, and font files sent by the app
 - Notification to the app when an animation finishes
 - Scrolling, keyboard input, and pixel density
