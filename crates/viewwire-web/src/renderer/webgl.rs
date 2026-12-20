@@ -479,6 +479,11 @@ impl WebGl {
             }
         };
         let gl = &self.gl;
+        // The texture of the image drawn into may still be bound, from when
+        // it was made or drawn in an earlier frame; sampling it while
+        // drawing into it is a feedback loop, which WebGL refuses even for
+        // quads that do not sample. Each textured batch binds its own.
+        gl.bind_texture(Gl::TEXTURE_2D, None);
         gl.viewport(0, 0, width, height);
         gl.clear_color(0.0, 0.0, 0.0, 0.0);
         gl.clear(Gl::COLOR_BUFFER_BIT);
