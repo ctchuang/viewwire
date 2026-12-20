@@ -412,7 +412,8 @@ Pixels never leave the viewer.
 - **Hit testing is unchanged.** Presses hit the layers where they are
   without the effect, unclipped.
 - **Hidden whole.** If the layer has no area, or faces away and hides its
-  back, nothing of the subtree is drawn.
+  back, nothing of the subtree is drawn, and nothing of it is hit either:
+  what cannot be seen cannot be pressed.
 
 The only effect so far is `lens`, a convex lens like a glass dome. A point
 of the frame at offset d from its center, at distance r from it in units of
@@ -677,7 +678,7 @@ bottom edge, and not in the parts that rounded corners cut off. The
 background color does not matter, so a fully transparent layer can be hit,
 and a layer can be hit outside its parent's frame because there is no
 clipping. A subtree effect changes none of this: presses hit the layers
-where they are without it.
+where they are without it, unless it hides its whole subtree.
 
 The app receives the deepest layer and decides which of its ancestors should
 handle the event, for example the button that contains a label.

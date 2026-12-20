@@ -2903,19 +2903,28 @@ mod tests {
     #[test]
     fn an_effect_with_no_area_hides_its_subtree() {
         let mut scene = small_tree();
+        let no_area = rect(10.0, 10.0, 0.0, 100.0);
+        // Without an effect, a parent with no area still has visible
+        // children: layer 3 covers (12, 12) to (17, 17).
+        scene
+            .apply(&tx(vec![set_props(1, frame_only(no_area))]), 0.0)
+            .unwrap();
+        assert_eq!(scene.hit_test(13.0, 13.0, 0.0), Some(3));
         scene
             .apply(
                 &tx(vec![set_props(
                     1,
                     v1::LayerProperties {
-                        frame: Some(rect(10.0, 10.0, 0.0, 100.0)),
+                        frame: Some(no_area),
                         ..with_lens(0.25)
                     },
                 )]),
                 0.0,
             )
             .unwrap();
+        // With one, nothing of the subtree is drawn or hit.
         assert!(outline(&scene, 0.0).is_empty());
+        assert_eq!(scene.hit_test(13.0, 13.0, 0.0), None);
     }
 
     fn frame_only(frame: v1::Rect) -> v1::LayerProperties {

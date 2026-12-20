@@ -114,7 +114,8 @@ explains them.
    what the user sees and what a press hits differ near the rim; apps
    should keep such distortions small on pressable content.
 8. **Hidden whole.** A layer with an effect that has no area, or faces away
-   and hides its back, hides its whole subtree.
+   and hides its back, hides its whole subtree, which then cannot be hit
+   either: what cannot be seen cannot be pressed.
 
 ### Effects
 

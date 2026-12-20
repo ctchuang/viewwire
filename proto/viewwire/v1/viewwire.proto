@@ -171,8 +171,12 @@ message LayerProperties {
   // falls outside the frame and its rounded corners is cut off. The image is
   // then drawn through the effect with the layer's transform, opacity
   // (applied once to the whole image), and blend mode. The layer's shadow is
-  // drawn as usual, outside the image. Hit testing is not affected by the
-  // effect. Each such layer costs the viewer an image as large as the layer
+  // drawn as usual, outside the image. If the layer has no area, or its
+  // back faces the viewer and backface_visible is false, nothing of its
+  // subtree is drawn or hit. Otherwise hit testing is not affected by the
+  // effect: presses hit the layers where they would be without it,
+  // undistorted and not cut off. Each such layer costs the viewer an image
+  // as large as the layer
   // on screen and one more draw of it, so it is more expensive than a plain
   // layer. Can be animated between two effects of the same kind: any other
   // Animate of it is invalid, including one whose start or target is no
