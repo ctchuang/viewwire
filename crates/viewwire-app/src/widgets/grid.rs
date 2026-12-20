@@ -20,7 +20,16 @@ impl Cell {
         }
     }
 
+    /// Makes the cell span `rows` rows and `columns` columns.
+    ///
+    /// # Panics
+    ///
+    /// If either is 0.
     pub fn span(mut self, rows: u32, columns: u32) -> Cell {
+        assert!(
+            rows > 0 && columns > 0,
+            "a cell spans at least one row and column"
+        );
         self.row_span = rows;
         self.column_span = columns;
         self
@@ -45,13 +54,19 @@ impl GridLayout {
     }
 
     /// The frame of `cell` within `area`, in the same coordinates as `area`.
+    /// In an area too small for the gaps, rows and columns have no size.
     pub fn frame(&self, area: Rect, cell: Cell) -> Rect {
+        let ends_within = |start: u32, span: u32, count: u32| {
+            span > 0 && u64::from(start) + u64::from(span) <= u64::from(count)
+        };
         assert!(
-            cell.row + cell.row_span <= self.rows && cell.column + cell.column_span <= self.columns,
+            ends_within(cell.row, cell.row_span, self.rows)
+                && ends_within(cell.column, cell.column_span, self.columns),
             "cell {cell:?} is outside the grid"
         );
-        let track =
-            |extent: f32, count: u32| (extent - self.gap * (count - 1) as f32) / count as f32;
+        let track = |extent: f32, count: u32| {
+            ((extent - self.gap * (count - 1) as f32) / count as f32).max(0.0)
+        };
         let column_width = track(area.width, self.columns);
         let row_height = track(area.height, self.rows);
         let span = |size: f32, count: u32| size * count as f32 + self.gap * (count - 1) as f32;
@@ -89,6 +104,25 @@ mod tests {
             grid.frame(area, Cell::at(1, 0).span(1, 2)),
             rect(0.0, 110.0, 210.0, 100.0)
         );
+    }
+
+    #[test]
+    fn an_area_too_small_for_the_gaps_gives_no_negative_sizes() {
+        let grid = GridLayout::new(1, 3, 10.0);
+        let frame = grid.frame(rect(0.0, 0.0, 15.0, 5.0), Cell::at(0, 2));
+        assert_eq!((frame.width, frame.height), (0.0, 5.0));
+    }
+
+    #[test]
+    #[should_panic(expected = "at least one row")]
+    fn rejects_empty_spans() {
+        Cell::at(0, 0).span(0, 1);
+    }
+
+    #[test]
+    #[should_panic(expected = "outside the grid")]
+    fn rejects_cells_past_the_largest_index() {
+        GridLayout::new(2, 2, 0.0).frame(rect(0.0, 0.0, 10.0, 10.0), Cell::at(u32::MAX, 0));
     }
 
     #[test]
