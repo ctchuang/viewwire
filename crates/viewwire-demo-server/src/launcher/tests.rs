@@ -1,0 +1,593 @@
+use viewwire_viewer::{DrawCommand, Scene};
+
+use super::*;
+
+struct Harness {
+    app: Launcher,
+    ui: Ui,
+    scene: Scene,
+    now: f64,
+    /// Whether `sync` removes a closing app at once, as if its
+    /// animation had ended.
+    finish_closing: bool,
+}
+
+impl Harness {
+    fn new() -> Self {
+        let mut harness = Harness {
+            app: Launcher::new(),
+            ui: Ui::new(),
+            scene: Scene::new(),
+            now: 0.0,
+            finish_closing: true,
+        };
+        harness.app.start(&mut harness.ui);
+        harness.sync();
+        harness
+    }
+
+    /// Applies pending changes and lets animations finish.
+    fn sync(&mut self) {
+        if self.finish_closing {
+            self.end_closing();
+        }
+        self.apply();
+        self.now += 1000.0;
+    }
+
+    /// Applies pending changes without letting time pass.
+    fn apply(&mut self) {
+        if let Some(transaction) = self.ui.take_transaction() {
+            self.scene
+                .apply(&transaction, self.now)
+                .expect("viewer rejected transaction");
+        }
+    }
+
+    /// Lets the launcher see that a closing app's animation is over.
+    fn end_closing(&mut self) {
+        if let Some(closing) = &mut self.app.closing {
+            closing.until = Instant::now();
+            self.app.tick(&mut self.ui);
+        }
+    }
+
+    fn press(&mut self, (x, y): (f32, f32)) {
+        for phase in [PointerPhase::Down, PointerPhase::Up] {
+            let event = PointerEvent {
+                phase,
+                pointer_id: 1,
+                x,
+                y,
+                layer: self
+                    .scene
+                    .hit_test(x, y, self.now)
+                    .and_then(LayerId::from_wire),
+            };
+            self.app.pointer(&mut self.ui, &event);
+        }
+    }
+
+    /// The screen rectangles of the fills drawn in `color` at `time`.
+    fn fills(&self, color: u32, time: f64) -> Vec<[f32; 4]> {
+        let mut out = Vec::new();
+        self.scene.draw(time, &mut out);
+        let color = hex(color);
+        DrawCommand::flatten_offscreen(&out)
+            .iter()
+            .filter_map(|command| match command {
+                DrawCommand::Fill { quad, color: c, .. }
+                    if (c.red, c.green, c.blue) == (color.red, color.green, color.blue) =>
+                {
+                    let corner = |x, y| {
+                        let [x, y, _, w] = quad.transform.project(x, y);
+                        (x / w, y / w)
+                    };
+                    let (x0, y0) = corner(0.0, 0.0);
+                    let (x1, y1) = corner(quad.width, quad.height);
+                    Some([x0, y0, x1 - x0, y1 - y0])
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Reports pointer 1 moving to (`x`, `y`), or leaving there.
+    fn hover(&mut self, phase: PointerPhase, (x, y): (f32, f32)) {
+        let layer = match phase {
+            PointerPhase::Leave => None,
+            _ => self
+                .scene
+                .hit_test(x, y, self.now)
+                .and_then(LayerId::from_wire),
+        };
+        let event = PointerEvent {
+            phase,
+            pointer_id: 1,
+            x,
+            y,
+            layer,
+        };
+        self.app.pointer(&mut self.ui, &event);
+    }
+
+    fn tap_at(&mut self, point: (f32, f32)) {
+        self.press(point);
+        self.sync();
+    }
+
+    /// The centers on the screen of the drawn text with `content`.
+    fn find_text(&self, content: &str) -> Vec<(f32, f32)> {
+        let mut out = Vec::new();
+        self.scene.draw(self.now, &mut out);
+        DrawCommand::flatten_offscreen(&out)
+            .iter()
+            .filter_map(|command| match command {
+                DrawCommand::Text { quad, text, .. } if text.content == content => {
+                    let [x, y, _, w] = quad.transform.project(quad.width / 2.0, quad.height / 2.0);
+                    Some((x / w, y / w))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn tap_text(&mut self, content: &str) {
+        let found = self.find_text(content);
+        assert_eq!(found.len(), 1, "{content}: {found:?}");
+        self.tap_at(found[0]);
+    }
+}
+
+#[test]
+fn home_shows_an_icon_per_app() {
+    let harness = Harness::new();
+    assert_eq!(harness.find_text("Calculator").len(), 1);
+    assert_eq!(harness.find_text("Cards").len(), 1);
+    // The bar is hidden.
+    assert!(harness.find_text("‹ Home").is_empty());
+}
+
+#[test]
+fn tapping_an_icon_opens_the_app_and_home_returns() {
+    let mut harness = Harness::new();
+    let home_layers = harness.ui.layer_count();
+    harness.tap_text("=");
+    assert_eq!(harness.app.running(), Some("Calculator"));
+    // The icons are hidden; the bar shows the app's name.
+    assert!(harness.find_text("Cards").is_empty());
+    assert_eq!(harness.find_text("Calculator").len(), 1);
+
+    // The calculator works inside the launcher.
+    assert_eq!(harness.find_text("7").len(), 1);
+    harness.tap_text("7");
+    assert_eq!(harness.find_text("7").len(), 2, "the display shows 7");
+
+    harness.tap_text("‹ Home");
+    assert_eq!(harness.app.running(), None);
+    assert_eq!(harness.ui.layer_count(), home_layers);
+    assert_eq!(harness.scene.layer_count(), home_layers);
+    assert_eq!(harness.find_text("Cards").len(), 1);
+}
+
+#[test]
+fn apps_can_be_opened_one_after_another() {
+    let mut harness = Harness::new();
+    harness.tap_text("3D");
+    assert_eq!(harness.app.running(), Some("Cards"));
+    harness.tap_text("‹ Home");
+    harness.tap_text("=");
+    assert_eq!(harness.app.running(), Some("Calculator"));
+    assert_eq!(harness.scene.layer_count(), harness.ui.layer_count());
+}
+
+#[test]
+fn a_press_released_elsewhere_opens_nothing() {
+    let mut harness = Harness::new();
+    let icon = harness.find_text("=")[0];
+    let layer = harness
+        .scene
+        .hit_test(icon.0, icon.1, harness.now)
+        .and_then(LayerId::from_wire);
+    let down = PointerEvent {
+        phase: PointerPhase::Down,
+        pointer_id: 1,
+        x: icon.0,
+        y: icon.1,
+        layer,
+    };
+    harness.app.pointer(&mut harness.ui, &down);
+    let up = PointerEvent {
+        phase: PointerPhase::Up,
+        x: 1.0,
+        y: 1.0,
+        layer: None,
+        ..down
+    };
+    harness.app.pointer(&mut harness.ui, &up);
+    harness.sync();
+    assert_eq!(harness.app.running(), None);
+}
+
+fn close_to(a: [f32; 4], b: Rect) -> bool {
+    let b = [b.x, b.y, b.width, b.height];
+    a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01)
+}
+
+#[test]
+fn the_app_grows_out_of_its_icon() {
+    let mut harness = Harness::new();
+    let tile = harness.app.tile_rect(&harness.ui, 0);
+    let slot = Launcher::slot_frame(&harness.ui);
+    let icon_color = ENTRIES[0].color;
+    harness.press(harness.find_text("=")[0]);
+    harness.apply();
+    let start = harness.now;
+    // A copy of the icon covers it, and the app is not visible yet.
+    let fills = harness.fills(icon_color, start);
+    assert_eq!(fills.len(), 2, "{fills:?}");
+    assert!(fills.iter().all(|&fill| close_to(fill, tile)));
+    assert!(harness.find_text("7").is_empty());
+
+    // Halfway, the copy is between the icon and the slot.
+    let fills = harness.fills(icon_color, start + f64::from(OPEN_MS) / 2.0);
+    let growing = fills.iter().find(|fill| !close_to(**fill, tile)).unwrap();
+    assert!(growing[2] > tile.width && growing[2] < slot.width);
+
+    // At the end, it is gone and the app fills the slot.
+    harness.now += f64::from(OPEN_MS) + 1.0;
+    assert!(harness.fills(icon_color, harness.now).is_empty());
+    assert_eq!(harness.find_text("7").len(), 1);
+}
+
+#[test]
+fn the_app_shrinks_into_its_icon_before_it_is_removed() {
+    let mut harness = Harness::new();
+    harness.finish_closing = false;
+    let home_layers = harness.ui.layer_count();
+    let tile = harness.app.tile_rect(&harness.ui, 0);
+    harness.tap_text("=");
+    harness.press(harness.find_text("‹ Home")[0]);
+    harness.apply();
+    // The app stays while it shrinks, and is a tile again at the end.
+    assert!(harness.ui.layer_count() > home_layers);
+    assert_eq!(harness.app.tick_interval(), Some(CLOSING_TICK));
+    let end = harness.now + f64::from(CLOSE_MS);
+    let fills = harness.fills(ENTRIES[0].color, end);
+    assert!(!fills.is_empty());
+    assert!(fills.iter().all(|&fill| close_to(fill, tile)), "{fills:?}");
+    harness.now = end;
+
+    harness.end_closing();
+    harness.apply();
+    assert_eq!(harness.ui.layer_count(), home_layers);
+    assert_eq!(harness.scene.layer_count(), home_layers);
+    assert_eq!(harness.app.tick_interval(), None);
+    assert_eq!(harness.find_text("=").len(), 1, "only the icon's glyph");
+}
+
+#[test]
+fn opening_an_app_removes_one_still_closing() {
+    let mut harness = Harness::new();
+    harness.finish_closing = false;
+    let home_layers = harness.ui.layer_count();
+    harness.tap_text("=");
+    harness.tap_text("‹ Home");
+    assert!(harness.app.closing.is_some());
+    harness.tap_text("3D");
+    assert!(harness.app.closing.is_none());
+    assert_eq!(harness.app.running(), Some("Cards"));
+    // Only the cards remain, as if they had been opened first.
+    let mut fresh = Harness::new();
+    fresh.tap_text("3D");
+    assert_eq!(harness.ui.layer_count(), fresh.ui.layer_count());
+    assert_eq!(harness.scene.layer_count(), fresh.ui.layer_count());
+    harness.tap_text("‹ Home");
+    harness.end_closing();
+    harness.apply();
+    assert_eq!(harness.scene.layer_count(), home_layers);
+}
+
+#[test]
+fn fit_shrinks_one_rectangle_onto_another() {
+    let mut ui = Ui::new();
+    let mut scene = Scene::new();
+    let from = rect(0.0, 48.0, 800.0, 552.0);
+    let to = rect(61.6, 61.6, 88.0, 88.0);
+    let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 800.0, 600.0)));
+    let layer = ui.create_layer(Props::new().frame(from).transform(fit(from, to)));
+    ui.set_children(root, &[layer]);
+    ui.set_root(root);
+    scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
+    let hit = |x, y| scene.hit_test(x, y, 0.0) == Some(layer.get());
+    assert!(hit(to.x + 1.0, to.y + 1.0));
+    assert!(hit(to.x + to.width - 1.0, to.y + to.height - 1.0));
+    assert!(!hit(to.x - 1.0, to.y + 1.0));
+    assert!(!hit(to.x + to.width + 1.0, to.y + to.height - 1.0));
+}
+
+#[test]
+fn the_background_is_a_downloaded_galaxy_under_everything() {
+    let harness = Harness::new();
+    let mut out = Vec::new();
+    harness.scene.draw(harness.now, &mut out);
+    // The background color, then the galaxy over it, before anything
+    // else.
+    assert!(matches!(out[0], DrawCommand::Fill { .. }));
+    assert!(matches!(
+        &out[1],
+        DrawCommand::Image { url, .. } if &**url == BACKGROUND_IMAGE
+    ));
+    // The server serves it.
+    assert!(
+        crate::remote_images::IMAGES
+            .iter()
+            .any(|image| image.path == BACKGROUND_IMAGE)
+    );
+}
+
+#[test]
+fn particles_move_on_the_home_screen_and_rest_while_an_app_runs() {
+    let mut harness = Harness::new();
+    let mut out = Vec::new();
+    assert!(harness.scene.draw(harness.now, &mut out), "particles move");
+    let glows = out
+        .iter()
+        .filter(|command| matches!(command, DrawCommand::Gradient { .. }))
+        .count();
+    // The background's vignette and each icon's rim, reflection, and
+    // band of light are gradients too; the light the dome focuses is
+    // clear until a mouse lights it, so it is not drawn.
+    assert_eq!(glows, 1 + PARTICLE_COUNT + 3 * ENTRIES.len());
+    // The icons are drawn over them.
+    let first_glow = out
+        .iter()
+        .position(|command| matches!(command, DrawCommand::Gradient { .. }));
+    let first_icon = out.iter().position(
+        |command| matches!(command, DrawCommand::Text { text, .. } if text.content == "="),
+    );
+    assert!(first_glow < first_icon);
+
+    harness.tap_text("=");
+    // Once the app is open, nothing animates, so the viewer can rest.
+    assert!(!harness.scene.draw(harness.now, &mut Vec::new()));
+}
+
+#[test]
+fn icons_are_under_glass_that_shines_every_half_minute() {
+    let harness = Harness::new();
+    let mut out = Vec::new();
+    harness.scene.draw(harness.now, &mut out);
+    let lenses: Vec<f32> = out
+        .iter()
+        .filter_map(|command| match command {
+            DrawCommand::EndOffscreen {
+                effect: viewwire_viewer::SubtreeEffect::Lens(lens),
+                ..
+            } => Some(lens.strength),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lenses, [LENS_STRENGTH; ENTRIES.len()]);
+    // The first icon's band of light.
+    let shine = |time: f64| {
+        let mut out = Vec::new();
+        harness.scene.draw(time, &mut out);
+        out.into_iter()
+            .find_map(|command| match command {
+                DrawCommand::Gradient {
+                    gradient,
+                    blend: viewwire_viewer::BlendMode::Add,
+                    ..
+                } if gradient.stops().len() == 5 => Some(gradient.shape),
+                _ => None,
+            })
+            .expect("a band of light")
+    };
+    let start = harness.now;
+    let period = f64::from(SHINE_PERIOD_MS);
+    assert_ne!(shine(start), shine(start + 100.0), "the band moves");
+    // And comes back each period.
+    let close = |a: viewwire_viewer::GradientShape, b: viewwire_viewer::GradientShape| {
+        let (
+            viewwire_viewer::GradientShape::Linear { start: a, .. },
+            viewwire_viewer::GradientShape::Linear { start: b, .. },
+        ) = (a, b)
+        else {
+            panic!("linear");
+        };
+        (a[0] - b[0]).abs() < 1e-3
+    };
+    assert!(close(
+        shine(start + 100.0),
+        shine(start + 100.0 + 3.0 * period)
+    ));
+}
+
+#[test]
+fn the_pointer_lights_the_icon_under_it_more_strongly() {
+    let mut harness = Harness::new();
+    let tile = harness.app.tile_rect(&harness.ui, 0);
+    let at = |u: f32, v: f32| (tile.x + u * tile.width, tile.y + v * tile.height);
+    // Where the first icon's dome is brightest, and how bright and
+    // opaque it is there.
+    let highlight = |harness: &Harness, time: f64| {
+        let mut out = Vec::new();
+        harness.scene.draw(time, &mut out);
+        out.iter()
+            .find_map(|command| match command {
+                DrawCommand::Gradient { gradient, .. } => match gradient.shape {
+                    viewwire_viewer::GradientShape::Radial {
+                        center,
+                        radius: [0.95, 0.95],
+                    } => Some((center, gradient.stops()[0].color)),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .expect("the first icon's dome")
+    };
+    let (rest, color) = highlight(&harness, harness.now);
+    assert_eq!(rest, DOME_LIGHT);
+    let rest_color = color;
+
+    // With the pointer right of the center, the light comes from the
+    // right and is stronger.
+    harness.hover(PointerPhase::Move, at(0.9, 0.5));
+    harness.apply();
+    let (gliding, _) = highlight(&harness, harness.now + f64::from(HOVER_FOLLOW_MS) / 2.0);
+    harness.sync();
+    let (lit, color) = highlight(&harness, harness.now);
+    assert_eq!(lit, reflection(0.9, 0.5));
+    assert!(lit[0] > 0.5 && (lit[1] - 0.5).abs() < 1e-3);
+    assert!(
+        gliding[0] > DOME_LIGHT[0] && gliding[0] < lit[0],
+        "it glides"
+    );
+    assert!(color.red > rest_color.red && color.alpha > rest_color.alpha);
+    // The light the dome focuses gathers on the other side.
+    let mut out = Vec::new();
+    harness.scene.draw(harness.now, &mut out);
+    let caustic = out
+        .iter()
+        .find_map(|command| match command {
+            DrawCommand::Gradient { gradient, .. } => match gradient.shape {
+                viewwire_viewer::GradientShape::Radial {
+                    center,
+                    radius: [0.45, 0.45],
+                } => Some(center),
+                _ => None,
+            },
+            _ => None,
+        })
+        .expect("the first icon's focused light");
+    assert!(caustic[0] < 0.5 && (caustic[1] - 0.5).abs() < 1e-3);
+
+    // It settles when the pointer moves off the icon or leaves.
+    harness.hover(PointerPhase::Move, at(0.5, 1.1));
+    harness.sync();
+    assert_eq!(highlight(&harness, harness.now).0, DOME_LIGHT);
+    harness.hover(PointerPhase::Move, at(0.1, 0.9));
+    harness.sync();
+    let (lit, _) = highlight(&harness, harness.now);
+    assert!(lit[0] < 0.5 && lit[1] > 0.5, "from the bottom left");
+    harness.hover(PointerPhase::Leave, at(0.1, 0.9));
+    harness.sync();
+    assert_eq!(highlight(&harness, harness.now).0, DOME_LIGHT);
+}
+
+#[test]
+fn an_icon_wobbles_like_jelly_when_the_mouse_enters() {
+    let mut harness = Harness::new();
+    let tile = harness.app.tile_rect(&harness.ui, 0);
+    // The width of the first icon's face on screen at `time`.
+    let width = |harness: &Harness, time: f64| {
+        let mut out = Vec::new();
+        harness.scene.draw(time, &mut out);
+        let color = hex(ENTRIES[0].color);
+        DrawCommand::flatten_offscreen(&out)
+            .iter()
+            .find_map(|command| match command {
+                DrawCommand::Fill { quad, color: c, .. } if c.red == color.red => {
+                    let left = quad.transform.project(0.0, 0.0);
+                    let right = quad.transform.project(quad.width, 0.0);
+                    Some(right[0] / right[3] - left[0] / left[3])
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    // The time `offset` of the way through the wobble.
+    let at = |offset: f32| f64::from(offset) * f64::from(JELLY_MS);
+    harness.hover(PointerPhase::Move, (tile.x + 40.0, tile.y + 40.0));
+    harness.apply();
+    let start = harness.now;
+    // It passes through each keyframe's scale and ends at its size.
+    for (offset, scale) in JELLY_KEYFRAMES {
+        let seen = width(&harness, start + at(offset)) / tile.width;
+        assert!((seen - scale).abs() < 1e-3, "{offset}: {seen}");
+    }
+    assert!((width(&harness, start + at(1.0)) - tile.width).abs() < 1e-3);
+    // Moving within the icon does not start it again.
+    harness.now = start + at(0.5);
+    harness.hover(PointerPhase::Move, (tile.x + 50.0, tile.y + 50.0));
+    harness.apply();
+    let seen = width(&harness, start + at(JELLY_KEYFRAMES[2].0)) / tile.width;
+    assert!((seen - JELLY_KEYFRAMES[2].1).abs() < 1e-3, "{seen}");
+}
+
+#[test]
+fn icons_let_the_background_show_through() {
+    let mut harness = Harness::new();
+    // The opacity each icon's face is drawn with, glass included.
+    let opacities = |harness: &Harness| {
+        let mut out = Vec::new();
+        harness.scene.draw(harness.now, &mut out);
+        out.iter()
+            .filter_map(|command| match command {
+                DrawCommand::EndOffscreen { opacity, .. } => Some(*opacity),
+                _ => None,
+            })
+            .collect::<Vec<f32>>()
+    };
+    assert_eq!(opacities(&harness), [ICON_OPACITY; ENTRIES.len()]);
+    // A pressed icon is dimmer still, and comes back when released.
+    let tile = harness.app.tile_rect(&harness.ui, 0);
+    let (x, y) = (tile.x + 10.0, tile.y + 10.0);
+    let layer = harness
+        .scene
+        .hit_test(x, y, harness.now)
+        .and_then(LayerId::from_wire);
+    let event = |phase| PointerEvent {
+        phase,
+        pointer_id: 1,
+        x,
+        y,
+        layer,
+    };
+    harness
+        .app
+        .pointer(&mut harness.ui, &event(PointerPhase::Down));
+    harness.apply();
+    assert!((opacities(&harness)[0] - PRESSED_OPACITY * ICON_OPACITY).abs() < 1e-6);
+    harness
+        .app
+        .pointer(&mut harness.ui, &event(PointerPhase::Cancel));
+    harness.apply();
+    assert_eq!(opacities(&harness)[0], ICON_OPACITY);
+}
+
+#[test]
+fn a_dome_reflects_the_light_on_the_pointers_side() {
+    // A light straight above is reflected in the middle.
+    let middle = reflection(0.5, 0.5);
+    assert!((middle[0] - 0.5).abs() < 1e-6 && (middle[1] - 0.5).abs() < 1e-6);
+    // Further out, the light comes in at a lower angle and the highlight
+    // moves further, but stays on the dome.
+    let near = reflection(0.6, 0.5)[0];
+    let far = reflection(1.0, 0.5)[0];
+    assert!(0.5 < near && near < far && far < 1.0, "{near} {far}");
+    // Symmetric about the center.
+    let left = reflection(0.0, 0.5)[0];
+    assert!((left - (1.0 - far)).abs() < 1e-6);
+}
+
+#[test]
+fn icons_fill_rows_from_the_top_left() {
+    let pitch = TILE_SIZE + COLUMN_GAP;
+    // 800 wide fits five columns at fixed spacing.
+    let positions = grid_positions(800.0, 7);
+    assert_eq!(positions[0], (MARGIN, MARGIN));
+    assert!((positions[1].0 - positions[0].0 - pitch).abs() < 1e-3);
+    assert_eq!(positions[4].1, MARGIN);
+    assert!(positions[4].0 + TILE_SIZE <= 800.0 - MARGIN);
+    // The sixth icon starts the second row.
+    assert_eq!(positions[5].0, MARGIN);
+    assert!(positions[5].1 > MARGIN + TILE_SIZE + LABEL_HEIGHT);
+    // A wider screen keeps the spacing and fits more columns.
+    let wide = grid_positions(1600.0, 7);
+    assert_eq!(wide[1], positions[1]);
+    assert_eq!(wide[6].1, MARGIN);
+    // A narrow screen has one column.
+    assert!(grid_positions(150.0, 2).iter().all(|&(x, _)| x == MARGIN));
+}
