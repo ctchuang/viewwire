@@ -67,11 +67,22 @@ Coordinates are in logical pixels, which the viewer scales by the pixel
 density of the display. The origin is the top-left corner of the parent, with
 x increasing to the right and y increasing downward.
 
-Colors are in the sRGB color space with straight (non-premultiplied) alpha,
-each component from 0 to 1.
+Colors are in the sRGB color space with straight (non-premultiplied) alpha.
+Alpha is from 0 to 1. Red, green, and blue are from 0 to 16: up to 1 is the
+standard dynamic range (SDR), with 1 being SDR white, and above 1 is
+brighter, for high dynamic range (HDR) displays. This is extended-range
+sRGB: the values above 1 continue the sRGB curve. A viewer that cannot show
+a component above 1 shows 1 instead, after blending.
 
 ### Design notes
 
+- **HDR is brightness past 1, not a separate color type.** An app makes a
+  glow or a highlight brighter than white by going past 1, and the same
+  color still means something on an SDR display: it is clipped to 1 there.
+  Interpolation, opacity, and additive blending work on extended values as
+  on any other. See [design decision 5](design-decisions.md). Colors more
+  saturated than sRGB (wide gamut) are not expressible yet; that part of
+  [open question 3](open-questions.md) is still open.
 - **A single `frame` describes geometry.** There is no separate bounds and
   position. The point that rotation and scaling keep fixed is part of the
   transform (its anchor), since only a transform needs it.
@@ -187,7 +198,9 @@ factor = ambient + diffuse * max(0, dot(normal, direction))
 
 `normal` is the unit normal of the side of a layer that faces the viewer.
 Each lit layer is shaded flat: the red, green, and blue components of its
-background and text colors are multiplied by the factor and clamped to 1.
+background and text colors are multiplied by the factor and clamped to 1,
+or to the unlit component if that is above 1 (an HDR color), so light never
+makes a color brighter than SDR white or than it already is.
 With the default strengths of 0.5 each, a layer that faces the light keeps
 its colors, and one turned edge-on to it is drawn at half brightness. A light
 whose direction is all zeros means none.
@@ -206,7 +219,20 @@ center of that ancestor's frame, or, without one, infinitely far away in the
 +z direction of the screen. `shininess` (1 to 1000, default 32) makes the
 highlight smaller and sharper. A layer the light does not reach
 (`dot(normal, direction) <= 0`) gets none. The highlight is added to the red,
-green, and blue components after the factor, before clamping.
+green, and blue components after the factor, before the same clamping.
+
+`highlight_brightness` (1 to 16, default 1) makes the highlight brighter
+than SDR white on HDR displays: the highlight is multiplied by it, and the
+clamping is to it instead of to 1:
+
+```
+color = min(color + highlight * highlight_brightness,
+            max(color, highlight_brightness))
+```
+
+A viewer that cannot show colors brighter than SDR white uses 1, so on an
+SDR display the highlight looks exactly as without it. Clipping the brighter
+highlight there would instead turn a larger spot white.
 
 #### Design notes
 
@@ -302,7 +328,8 @@ stops.
 
 `blend_mode` is `normal` (the default) or `add`. With `add`, the red, green,
 and blue of the layer's content, premultiplied by its alpha, are added to
-what is already drawn beneath it and clamped to 1, as light adds up: black
+what is already drawn beneath it, as light adds up, and the sum is clamped
+to what the display can show (1 on SDR displays): black
 or transparent content changes nothing, and overlapping glows get brighter.
 It applies to the layer's own content (shadow, background color, gradient,
 and text), not to its children, and it cannot be animated.
@@ -419,7 +446,8 @@ The following are invalid:
 
 - A floating-point value that is NaN or infinite
 - A negative width or height
-- An opacity or color component outside the range 0 to 1
+- An opacity or alpha outside the range 0 to 1, or a red, green, or blue
+  component outside the range 0 to 16
 - An easing curve with x1 or x2 outside the range 0 to 1
 - A children list that names a layer that does not exist, names the same
   layer twice, or would make a layer its own ancestor

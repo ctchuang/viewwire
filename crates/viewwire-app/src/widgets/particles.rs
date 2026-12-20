@@ -7,11 +7,15 @@
 //! nothing after setting them up, and the motion never visibly repeats.
 
 use crate::{
-    BlendMode, Color, Gradient, LayerId, Props, Transform, Transition, Ui, easing, rect, rgba,
+    BlendMode, Color, Gradient, LayerId, Props, Transform, Transition, Ui, brighter, easing, rect,
+    rgba,
 };
 
 /// Diameter of a particle's bright core, in logical pixels.
 const CORE_SIZE: (f32, f32) = (6.0, 16.0);
+/// How much brighter than SDR white the center of a glow is. HDR displays
+/// show it; SDR displays clip it to white.
+const CORE_INTENSITY: f32 = 3.0;
 /// How much larger the halo is than the core.
 const HALO_SCALE: f32 = 8.0;
 /// A breath, from bright to dim, in milliseconds.
@@ -84,7 +88,7 @@ impl Particles {
                     .frame(rect(0.0, 0.0, size, size))
                     .background_gradient(
                         Gradient::radial([0.5, 0.5], [0.5, 0.5])
-                            .stop(0.0, rgba(1.0, 1.0, 1.0, 0.9))
+                            .stop(0.0, brighter(rgba(1.0, 1.0, 1.0, 0.9), CORE_INTENSITY))
                             .stop(0.12, tint(0.8))
                             .stop(0.35, tint(0.22))
                             .stop(1.0, tint(0.0)),

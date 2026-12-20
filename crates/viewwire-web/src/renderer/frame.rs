@@ -1,0 +1,652 @@
+//! Turning draw commands into what a GPU draws: vertices, batches of
+//! vertices drawn with one call, and the rows of gradient stops. Shared by
+//! the WebGL and WebGPU renderers, and free of browser APIs, so it is tested
+//! natively.
+//!
+//! Every layer is a quad whose corners are mapped by the layer's matrix to
+//! homogeneous coordinates; the GPU does the perspective divide, so texture
+//! coordinates are interpolated correctly on tilted layers. What the fragment
+//! shader does with a quad (fill, text, shadow, or gradient) and everything
+//! it needs for that travel as vertex attributes, except gradient stops,
+//! which are too many and go in a separate table.
+
+use viewwire_viewer::{
+    BlendMode, Color, DrawCommand, Font, Gradient, GradientShape, Highlight, HorizontalAlignment,
+    MAX_GRADIENT_STOPS, Quad, Rect, Text, VerticalAlignment,
+};
+
+/// Floats per vertex: homogeneous x, y, w; texture u, v; local x, y; frame
+/// width, height; shadow rectangle x, y, width, height (or a gradient's
+/// geometry); sigma (or a gradient's row); corner radius; kind; premultiplied
+/// red, green, blue, alpha; then the highlight: toward the eye x, y, z;
+/// normal x, y, z; light x, y, z; strength; shininess; brightness.
+pub const VERTEX_FLOATS: usize = 32;
+pub const VERTICES_PER_QUAD: usize = 6;
+/// Each vertex attribute: its offset in floats and its number of floats, in
+/// shader location order.
+pub const ATTRIBUTES: [(usize, usize); 13] = [
+    (0, 3),  // position
+    (3, 2),  // uv
+    (5, 2),  // local
+    (7, 2),  // box
+    (9, 4),  // rect
+    (13, 1), // sigma
+    (14, 1), // corner radius
+    (15, 1), // kind
+    (16, 4), // color
+    (20, 3), // toward eye
+    (23, 3), // normal
+    (26, 3), // light
+    (29, 3), // specular
+];
+/// How far a fill with rounded corners extends past its frame, in logical
+/// pixels, so that the fragment shader antialiases its straight edges too,
+/// instead of the edges of the triangles.
+const ROUNDED_FILL_MARGIN: f32 = 1.5;
+/// How far a shadow's blur reaches past its rectangle, in standard
+/// deviations; the rest of the Gaussian is invisible.
+const SHADOW_REACH: f32 = 3.0;
+/// Groups of four floats per gradient row: two of stop positions, then one
+/// premultiplied color per stop.
+pub const GRADIENT_TEXELS: usize = 2 + MAX_GRADIENT_STOPS;
+/// Floats per gradient row.
+pub const GRADIENT_FLOATS: usize = 4 * GRADIENT_TEXELS;
+/// Most gradients drawn in one frame: the smallest maximum texture height
+/// WebGL 2 allows. Gradients beyond it are not drawn.
+pub const MAX_GRADIENTS: usize = 2048;
+
+/// What the fragment shader does with a quad, beyond its color.
+#[derive(Clone, Copy)]
+enum Kind {
+    Fill,
+    /// Text clipped to the frame.
+    Text,
+    /// A blurred rectangle, hidden under the frame.
+    Shadow {
+        rect: Rect,
+        sigma: f32,
+    },
+    /// A gradient whose stops are in `row` of the gradient table.
+    Gradient {
+        shape: GradientShape,
+        row: usize,
+    },
+}
+
+/// The size of a rasterized line of text, in device pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextSize {
+    pub width: u32,
+    pub height: u32,
+    /// Advance width of the text.
+    pub advance: f32,
+    /// Empty space left of the text origin, so that glyphs that overhang
+    /// their advance are not cut off.
+    pub padding: f32,
+}
+
+/// Where text textures come from: a renderer rasterizes and caches them.
+pub trait TextSource {
+    /// Makes sure the text known as `key` is rasterized, and returns its
+    /// size, or `None` if it has no visible size.
+    fn text(&mut self, key: &str, content: &str, css_font: &str) -> Option<TextSize>;
+}
+
+/// A range of the vertices drawn with one draw call.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Batch {
+    Fills {
+        first: usize,
+        count: usize,
+        blend: BlendMode,
+    },
+    /// One quad of text, drawn with its texture.
+    Text {
+        first: usize,
+        key: String,
+        blend: BlendMode,
+    },
+}
+
+impl Batch {
+    pub fn blend(&self) -> BlendMode {
+        match self {
+            Batch::Fills { blend, .. } | Batch::Text { blend, .. } => *blend,
+        }
+    }
+}
+
+/// Everything a renderer uploads and draws for one frame.
+#[derive(Default)]
+pub struct Frame {
+    pub vertices: Vec<f32>,
+    pub batches: Vec<Batch>,
+    /// Gradient rows of [`GRADIENT_FLOATS`] floats, always at least one, so
+    /// that the table is never empty.
+    pub gradients: Vec<f32>,
+    /// The highest highlight brightness drawn: 1 where colors brighter than
+    /// SDR white cannot be shown, so that highlights keep their SDR look.
+    max_highlight_brightness: f32,
+}
+
+impl Frame {
+    /// Fills the frame from `commands`, at `scale` device pixels per logical
+    /// pixel, getting text from `texts`. `hdr` says whether colors brighter
+    /// than SDR white are shown.
+    pub fn build(
+        &mut self,
+        commands: &[DrawCommand],
+        scale: f32,
+        hdr: bool,
+        texts: &mut impl TextSource,
+    ) {
+        self.max_highlight_brightness = if hdr { f32::INFINITY } else { 1.0 };
+        self.vertices.clear();
+        self.batches.clear();
+        self.gradients.clear();
+        for command in commands {
+            match command {
+                DrawCommand::Fill {
+                    quad,
+                    color,
+                    highlight,
+                    blend,
+                } => {
+                    let area = fill_area(quad);
+                    self.push_untextured(quad, area, Kind::Fill, *color, highlight, *blend);
+                }
+                DrawCommand::Gradient {
+                    quad,
+                    gradient,
+                    highlight,
+                    blend,
+                } => {
+                    let row = self.gradients.len() / GRADIENT_FLOATS;
+                    if row >= MAX_GRADIENTS {
+                        continue;
+                    }
+                    push_gradient(&mut self.gradients, gradient);
+                    let kind = Kind::Gradient {
+                        shape: gradient.shape,
+                        row,
+                    };
+                    let area = fill_area(quad);
+                    // The color comes from the gradient table.
+                    let color = Color::default();
+                    self.push_untextured(quad, area, kind, color, highlight, *blend);
+                }
+                DrawCommand::Shadow {
+                    quad,
+                    rect,
+                    sigma,
+                    color,
+                    blend,
+                } => {
+                    let reach = SHADOW_REACH * sigma;
+                    let area = [
+                        rect.x - reach,
+                        rect.y - reach,
+                        rect.x + rect.width + reach,
+                        rect.y + rect.height + reach,
+                    ];
+                    let kind = Kind::Shadow {
+                        rect: *rect,
+                        sigma: *sigma,
+                    };
+                    self.push_untextured(quad, area, kind, *color, &None, *blend);
+                }
+                DrawCommand::Text {
+                    quad,
+                    text,
+                    color,
+                    highlight,
+                    blend,
+                } => self.push_text(quad, text, *color, highlight, *blend, scale, texts),
+            }
+        }
+        if self.gradients.is_empty() {
+            self.gradients.resize(GRADIENT_FLOATS, 0.0);
+        }
+    }
+
+    /// `highlight` with its brightness at most what this frame shows.
+    fn capped(&self, highlight: &Option<Highlight>) -> Option<Highlight> {
+        highlight.map(|highlight| Highlight {
+            brightness: highlight.brightness.min(self.max_highlight_brightness),
+            ..highlight
+        })
+    }
+
+    /// The number of gradient rows.
+    pub fn gradient_rows(&self) -> usize {
+        self.gradients.len() / GRADIENT_FLOATS
+    }
+
+    /// Adds a quad without a texture, extending the current batch if it is
+    /// untextured too and blends the same way.
+    fn push_untextured(
+        &mut self,
+        quad: &Quad,
+        area: [f32; 4],
+        kind: Kind,
+        color: Color,
+        highlight: &Option<Highlight>,
+        blend: BlendMode,
+    ) {
+        let first = self.vertices.len() / VERTEX_FLOATS;
+        let highlight = self.capped(highlight);
+        push_quad(
+            &mut self.vertices,
+            quad,
+            area,
+            [0.0; 4],
+            kind,
+            color,
+            highlight.as_ref(),
+        );
+        match self.batches.last_mut() {
+            Some(Batch::Fills {
+                count,
+                blend: batch_blend,
+                ..
+            }) if *batch_blend == blend => *count += VERTICES_PER_QUAD,
+            _ => self.batches.push(Batch::Fills {
+                first,
+                count: VERTICES_PER_QUAD,
+                blend,
+            }),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn push_text(
+        &mut self,
+        quad: &Quad,
+        text: &Text,
+        color: Color,
+        highlight: &Option<Highlight>,
+        blend: BlendMode,
+        scale: f32,
+        texts: &mut impl TextSource,
+    ) {
+        let css_font = css_font(&text.font, scale);
+        let key = format!("{scale}\u{0}{css_font}\u{0}{}", text.content);
+        let Some(size) = texts.text(&key, &text.content, &css_font) else {
+            return;
+        };
+
+        // Place the texture in the layer's coordinates, in logical pixels.
+        let width = size.width as f32 / scale;
+        let height = size.height as f32 / scale;
+        let advance = size.advance / scale;
+        let padding = size.padding / scale;
+        let origin = match text.horizontal_alignment {
+            HorizontalAlignment::Left => 0.0,
+            HorizontalAlignment::Center => (quad.width - advance) / 2.0,
+            HorizontalAlignment::Right => quad.width - advance,
+        };
+        let mut x = origin - padding;
+        let mut y = match text.vertical_alignment {
+            VerticalAlignment::Top => 0.0,
+            VerticalAlignment::Middle => (quad.height - height) / 2.0,
+            VerticalAlignment::Bottom => quad.height - height,
+        };
+        // On a layer that is only moved, snap to whole device pixels so that
+        // texels map exactly onto the screen and the text stays sharp.
+        if let Some((tx, ty)) = quad.transform.as_translation() {
+            x = ((tx + x) * scale).round() / scale - tx;
+            y = ((ty + y) * scale).round() / scale - ty;
+        }
+
+        let first = self.vertices.len() / VERTEX_FLOATS;
+        let highlight = self.capped(highlight);
+        push_quad(
+            &mut self.vertices,
+            quad,
+            [x, y, x + width, y + height],
+            [0.0, 0.0, 1.0, 1.0],
+            Kind::Text,
+            color,
+            highlight.as_ref(),
+        );
+        self.batches.push(Batch::Text { first, key, blend });
+    }
+}
+
+/// The area a fill covers, in the quad's coordinates: its frame, extended
+/// with rounded corners so that the shader antialiases the straight edges.
+fn fill_area(quad: &Quad) -> [f32; 4] {
+    let m = if quad.corner_radius > 0.0 {
+        ROUNDED_FILL_MARGIN
+    } else {
+        0.0
+    };
+    [-m, -m, quad.width + m, quad.height + m]
+}
+
+/// Appends a gradient row for `gradient`: its stop positions, then its
+/// premultiplied colors, with unused stops repeating the last.
+fn push_gradient(data: &mut Vec<f32>, gradient: &Gradient) {
+    let stops = gradient.stops();
+    let last = stops[stops.len() - 1];
+    let stop = |i: usize| stops.get(i).copied().unwrap_or(last);
+    data.extend((0..MAX_GRADIENT_STOPS).map(|i| stop(i).position));
+    for i in 0..MAX_GRADIENT_STOPS {
+        let color = stop(i).color;
+        let a = color.alpha;
+        data.extend_from_slice(&[color.red * a, color.green * a, color.blue * a, a]);
+    }
+}
+
+/// Appends two triangles covering `area` (left, top, right, bottom in the
+/// layer's coordinates) of `quad`, with texture coordinates `uv` (left, top,
+/// right, bottom).
+fn push_quad(
+    vertices: &mut Vec<f32>,
+    quad: &Quad,
+    area: [f32; 4],
+    uv: [f32; 4],
+    kind: Kind,
+    color: Color,
+    highlight: Option<&Highlight>,
+) {
+    // The rectangle, sigma, and kind as the shader sees them.
+    let (rect, sigma, kind) = match kind {
+        Kind::Fill => ([0.0; 4], 0.0, 0.0),
+        Kind::Text => ([0.0; 4], 0.0, 1.0),
+        Kind::Shadow { rect, sigma } => ([rect.x, rect.y, rect.width, rect.height], sigma, 2.0),
+        Kind::Gradient { shape, row } => match shape {
+            GradientShape::Linear { start, end } => {
+                ([start[0], start[1], end[0], end[1]], row as f32, 3.0)
+            }
+            GradientShape::Radial { center, radius } => (
+                [center[0], center[1], radius[0], radius[1]],
+                row as f32,
+                4.0,
+            ),
+        },
+    };
+    let a = color.alpha;
+    let rgba = [color.red * a, color.green * a, color.blue * a, a];
+    let [left, top, right, bottom] = area;
+    let [u0, v0, u1, v1] = uv;
+    for (x, y, u, v) in [
+        (left, top, u0, v0),
+        (right, top, u1, v0),
+        (left, bottom, u0, v1),
+        (left, bottom, u0, v1),
+        (right, top, u1, v0),
+        (right, bottom, u1, v1),
+    ] {
+        let [px, py, _, pw] = quad.transform.project(x, y);
+        vertices.extend_from_slice(&[px, py, pw, u, v, x, y, quad.width, quad.height]);
+        vertices.extend_from_slice(&rect);
+        vertices.extend_from_slice(&[sigma, quad.corner_radius, kind]);
+        vertices.extend_from_slice(&rgba);
+        match highlight {
+            Some(highlight) => {
+                vertices.extend_from_slice(&highlight.toward_eye(x, y));
+                vertices.extend_from_slice(&highlight.normal);
+                vertices.extend_from_slice(&highlight.light);
+                vertices.extend_from_slice(&[
+                    highlight.strength,
+                    highlight.shininess,
+                    highlight.brightness,
+                ]);
+            }
+            None => vertices.extend_from_slice(&[0.0; 12]),
+        }
+    }
+}
+
+/// The CSS font shorthand for `font` at `scale` device pixels per logical
+/// pixel. The viewer core guarantees that the family name contains only
+/// letters, digits, spaces, and hyphens, so quoting it is safe.
+pub fn css_font(font: &Font, scale: f32) -> String {
+    let style = if font.italic { "italic" } else { "normal" };
+    let size = font.size * scale;
+    let family = match font.family.as_str() {
+        generic @ ("sans-serif" | "serif" | "monospace") => generic.to_owned(),
+        name => format!("\"{name}\", sans-serif"),
+    };
+    format!("{style} {} {size}px {family}", font.weight)
+}
+
+#[cfg(test)]
+mod tests {
+    use viewwire_protocol::v1;
+    use viewwire_viewer::Scene;
+
+    use super::*;
+
+    /// Text of a fixed size, recording what was asked for.
+    #[derive(Default)]
+    struct FixedText {
+        asked: Vec<String>,
+    }
+
+    impl TextSource for FixedText {
+        fn text(&mut self, key: &str, _content: &str, _css_font: &str) -> Option<TextSize> {
+            self.asked.push(key.to_owned());
+            Some(TextSize {
+                width: 40,
+                height: 20,
+                advance: 38.0,
+                padding: 1.0,
+            })
+        }
+    }
+
+    fn layer(id: u32, properties: v1::LayerProperties) -> v1::Operation {
+        v1::Operation {
+            kind: Some(v1::operation::Kind::SetLayer(v1::SetLayer {
+                id,
+                properties: Some(v1::LayerProperties {
+                    frame: Some(v1::Rect {
+                        x: 0.0,
+                        y: 0.0,
+                        width: 100.0,
+                        height: 50.0,
+                    }),
+                    ..properties
+                }),
+                children: None,
+            })),
+        }
+    }
+
+    fn white() -> Option<v1::Color> {
+        Some(v1::Color {
+            red: 1.0,
+            green: 1.0,
+            blue: 1.0,
+            alpha: 1.0,
+        })
+    }
+
+    /// A frame for a root with children laid out by `children`.
+    fn frame_of(children: Vec<v1::LayerProperties>) -> (Frame, FixedText) {
+        frame_with(children, v1::LayerProperties::default(), false)
+    }
+
+    /// A frame for a root with `root` properties, children laid out by
+    /// `children`, drawn with or without HDR.
+    fn frame_with(
+        children: Vec<v1::LayerProperties>,
+        root: v1::LayerProperties,
+        hdr: bool,
+    ) -> (Frame, FixedText) {
+        let ids: Vec<u32> = (2..2 + children.len() as u32).collect();
+        let mut operations: Vec<v1::Operation> = children
+            .into_iter()
+            .zip(&ids)
+            .map(|(properties, &id)| layer(id, properties))
+            .collect();
+        operations.push(v1::Operation {
+            kind: Some(v1::operation::Kind::SetLayer(v1::SetLayer {
+                id: 1,
+                properties: Some(root),
+                children: Some(v1::LayerList { ids }),
+            })),
+        });
+        operations.push(v1::Operation {
+            kind: Some(v1::operation::Kind::SetRoot(v1::SetRoot { id: 1 })),
+        });
+        let mut scene = Scene::new();
+        scene
+            .apply(&v1::Transaction { operations }, 0.0)
+            .expect("valid scene");
+        let mut commands = Vec::new();
+        scene.draw(0.0, &mut commands);
+        let mut frame = Frame::default();
+        let mut texts = FixedText::default();
+        frame.build(&commands, 2.0, hdr, &mut texts);
+        (frame, texts)
+    }
+
+    fn fill(blend: v1::BlendMode) -> v1::LayerProperties {
+        v1::LayerProperties {
+            background_color: white(),
+            blend_mode: Some(blend as i32),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn fills_share_a_batch_until_the_blend_mode_changes() {
+        let (frame, _) = frame_of(vec![
+            fill(v1::BlendMode::Normal),
+            fill(v1::BlendMode::Normal),
+            fill(v1::BlendMode::Add),
+            fill(v1::BlendMode::Normal),
+        ]);
+        let blends: Vec<(usize, BlendMode)> = frame
+            .batches
+            .iter()
+            .map(|batch| match batch {
+                Batch::Fills { count, blend, .. } => (count / VERTICES_PER_QUAD, *blend),
+                Batch::Text { .. } => panic!("no text"),
+            })
+            .collect();
+        assert_eq!(
+            blends,
+            [
+                (2, BlendMode::Normal),
+                (1, BlendMode::Add),
+                (1, BlendMode::Normal)
+            ]
+        );
+        assert_eq!(frame.vertices.len(), 4 * VERTICES_PER_QUAD * VERTEX_FLOATS);
+        // No gradient, but the table has a row.
+        assert_eq!(frame.gradient_rows(), 1);
+    }
+
+    #[test]
+    fn gradients_get_rows_with_padded_premultiplied_stops() {
+        let gradient = v1::LayerProperties {
+            background_gradient: Some(v1::Gradient {
+                shape: Some(v1::gradient::Shape::Radial(v1::RadialGradient {
+                    center_x: 0.5,
+                    center_y: 0.5,
+                    radius_x: 0.5,
+                    radius_y: 0.5,
+                })),
+                stops: vec![
+                    v1::GradientStop {
+                        position: 0.0,
+                        color: white(),
+                    },
+                    v1::GradientStop {
+                        position: 0.6,
+                        color: Some(v1::Color {
+                            red: 1.0,
+                            green: 0.0,
+                            blue: 0.0,
+                            alpha: 0.5,
+                        }),
+                    },
+                ],
+            }),
+            ..Default::default()
+        };
+        let (frame, _) = frame_of(vec![gradient.clone(), gradient]);
+        assert_eq!(frame.gradient_rows(), 2);
+        let row = &frame.gradients[GRADIENT_FLOATS..];
+        // Positions, the last repeated into the unused stops.
+        assert_eq!(&row[..3], &[0.0, 0.6, 0.6]);
+        assert_eq!(row[7], 0.6);
+        // The second stop's color, premultiplied, and repeated after it.
+        assert_eq!(&row[12..16], &[0.5, 0.0, 0.0, 0.5]);
+        assert_eq!(&row[GRADIENT_FLOATS - 4..], &[0.5, 0.0, 0.0, 0.5]);
+        // The second quad points at row 1, as a radial gradient (kind 4).
+        let second = &frame.vertices[VERTICES_PER_QUAD * VERTEX_FLOATS..];
+        assert_eq!(second[13], 1.0);
+        assert_eq!(second[15], 4.0);
+    }
+
+    #[test]
+    fn text_is_placed_in_logical_pixels_and_snapped() {
+        let text = v1::LayerProperties {
+            text: Some(v1::Text {
+                content: "Hi".to_owned(),
+                horizontal_alignment: v1::HorizontalAlignment::Center as i32,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let (frame, texts) = frame_of(vec![text]);
+        assert_eq!(texts.asked.len(), 1);
+        assert!(texts.asked[0].ends_with("Hi"));
+        let [Batch::Text { first: 0, .. }] = frame.batches[..] else {
+            panic!("{:?}", frame.batches);
+        };
+        // At scale 2 the 40 by 20 texture is 20 by 10 logical pixels,
+        // centered with its padding of half a pixel left of the advance.
+        let local = |vertex: usize| {
+            let v = &frame.vertices[vertex * VERTEX_FLOATS..];
+            (v[5], v[6])
+        };
+        assert_eq!(local(0), (40.0, 20.0));
+        assert_eq!(local(5), (60.0, 30.0));
+    }
+
+    #[test]
+    fn highlights_are_brighter_than_sdr_white_only_with_hdr() {
+        let lit_root = v1::LayerProperties {
+            child_light: Some(v1::Light {
+                direction_z: 1.0,
+                specular: Some(1.0),
+                highlight_brightness: Some(4.0),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let card = v1::LayerProperties {
+            background_color: white(),
+            ..Default::default()
+        };
+        let brightness = |hdr| {
+            let (frame, _) = frame_with(vec![card.clone()], lit_root.clone(), hdr);
+            // Strength, shininess, and brightness are the last three floats.
+            let vertex = &frame.vertices[..VERTEX_FLOATS];
+            assert_eq!(vertex[29], 1.0, "a highlight is drawn");
+            vertex[31]
+        };
+        assert_eq!(brightness(true), 4.0);
+        assert_eq!(brightness(false), 1.0);
+    }
+
+    #[test]
+    fn css_font_quotes_family_names() {
+        let font = Font {
+            family: "Inter".to_owned(),
+            size: 10.0,
+            weight: 700,
+            italic: true,
+        };
+        assert_eq!(
+            css_font(&font, 2.0),
+            "italic 700 20px \"Inter\", sans-serif"
+        );
+    }
+}

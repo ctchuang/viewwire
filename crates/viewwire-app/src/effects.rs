@@ -51,6 +51,9 @@ pub struct Light {
     pub specular: f32,
     /// 1 to 1000: higher values give a smaller, sharper highlight.
     pub shininess: f32,
+    /// 1 to 16: how bright the highlight gets, as a multiple of SDR white,
+    /// on HDR displays. SDR displays use 1.
+    pub highlight_brightness: f32,
 }
 
 impl Light {
@@ -61,6 +64,7 @@ impl Light {
         ambient: 0.5,
         specular: 0.0,
         shininess: 32.0,
+        highlight_brightness: 1.0,
     };
 
     /// A light from `direction` with the default strengths, which keep the
@@ -89,6 +93,13 @@ impl Light {
         self
     }
 
+    /// Lets the highlight get `brightness` times as bright as SDR white on
+    /// HDR displays.
+    pub fn highlight_brightness(mut self, brightness: f32) -> Light {
+        self.highlight_brightness = brightness;
+        self
+    }
+
     pub(crate) fn to_message(self) -> v1::Light {
         let [direction_x, direction_y, direction_z] = self.direction;
         v1::Light {
@@ -99,6 +110,7 @@ impl Light {
             ambient: Some(self.ambient),
             specular: Some(self.specular),
             shininess: Some(self.shininess),
+            highlight_brightness: Some(self.highlight_brightness),
         }
     }
 }

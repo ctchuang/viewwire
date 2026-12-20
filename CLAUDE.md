@@ -24,7 +24,10 @@ backend.
 ## Implementation
 
 - Rust, with WebAssembly as a target for the web viewer.
-- The web viewer (WebGL) is the first viewer to implement.
+- The web viewer is the first viewer to implement. It renders with WebGPU
+  and falls back to WebGL 2; the two renderers use ports of the same shader
+  and must draw the same pixels. web-sys exposes WebGPU only with
+  `--cfg=web_sys_unstable_apis`, which `.cargo/config.toml` sets.
 - WebSocket is the first transport. Keep the protocol transport-agnostic.
 - The protocol is defined in proto3 and encoded as Protocol Buffers (`prost`).
   The schema is in `proto/viewwire/v1/viewwire.proto` and its design is
@@ -40,7 +43,7 @@ backend.
 |---|---|
 | `crates/viewwire-protocol` | Rust types generated from the `.proto` file at build time (`prost` with `protox`, no system `protoc`) |
 | `crates/viewwire-viewer` | Platform-independent viewer core: layer tree, transaction validation, animation; no GPU or network code |
-| `crates/viewwire-web` | Web viewer, compiled to WebAssembly: WebGL 2 renderer (text rasterized by a 2D canvas), WebSocket connection, pointer input |
+| `crates/viewwire-web` | Web viewer, compiled to WebAssembly: WebGPU and WebGL 2 renderers sharing vertex building (text rasterized by a 2D canvas), WebSocket connection, pointer input |
 | `crates/viewwire-app` | App-side framework: `Ui`, transport-independent `Session`, `App` trait, embedding apps in apps (`Embedded`), text and fonts, and widgets (button, grid layout, particles) |
 | `crates/viewwire-demo-server` | Test server: serves `web/` and runs a launcher with the example apps (calculator, 3D cards) over WebSocket at `/ws` on the same port |
 | `web/` | `index.html`; `web/pkg/` is generated and not committed |

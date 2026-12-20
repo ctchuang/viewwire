@@ -62,14 +62,26 @@ impl TryFrom<&v1::Rect> for Rect {
     }
 }
 
+/// The largest red, green, or blue component: 1 is SDR white, and above 1
+/// is brighter, for HDR displays.
+pub const MAX_COLOR_COMPONENT: f32 = 16.0;
+
+fn color_component(value: f32, what: &'static str) -> Result<f32, Error> {
+    if (0.0..=MAX_COLOR_COMPONENT).contains(&finite(value, what)?) {
+        Ok(value)
+    } else {
+        Err(Error::OutOfRange(what))
+    }
+}
+
 impl TryFrom<&v1::Color> for Color {
     type Error = Error;
 
     fn try_from(color: &v1::Color) -> Result<Self, Error> {
         Ok(Color {
-            red: unit(color.red, "red")?,
-            green: unit(color.green, "green")?,
-            blue: unit(color.blue, "blue")?,
+            red: color_component(color.red, "red")?,
+            green: color_component(color.green, "green")?,
+            blue: color_component(color.blue, "blue")?,
             alpha: unit(color.alpha, "alpha")?,
         })
     }
@@ -193,6 +205,8 @@ pub struct Light {
     pub specular: f32,
     /// Exponent of the highlight.
     pub shininess: f32,
+    /// How bright the highlight gets, as a multiple of SDR white.
+    pub highlight_brightness: f32,
 }
 
 impl Light {
@@ -201,6 +215,7 @@ impl Light {
     pub const DEFAULT_AMBIENT: f32 = 0.5;
     pub const DEFAULT_SPECULAR: f32 = 0.0;
     pub const DEFAULT_SHININESS: f32 = 32.0;
+    pub const DEFAULT_HIGHLIGHT_BRIGHTNESS: f32 = 1.0;
 }
 
 /// Largest allowed highlight exponent.
@@ -232,6 +247,15 @@ pub(crate) fn light_from_message(light: &v1::Light) -> Result<Option<Light>, Err
     if !(1.0..=MAX_SHININESS).contains(&shininess) {
         return Err(Error::OutOfRange("light shininess"));
     }
+    let highlight_brightness = finite(
+        light
+            .highlight_brightness
+            .unwrap_or(Light::DEFAULT_HIGHLIGHT_BRIGHTNESS),
+        "light highlight_brightness",
+    )?;
+    if !(1.0..=MAX_COLOR_COMPONENT).contains(&highlight_brightness) {
+        return Err(Error::OutOfRange("light highlight_brightness"));
+    }
     if direction == [0.0; 3] {
         return Ok(None);
     }
@@ -241,6 +265,7 @@ pub(crate) fn light_from_message(light: &v1::Light) -> Result<Option<Light>, Err
         ambient,
         specular,
         shininess,
+        highlight_brightness,
     }))
 }
 
@@ -555,6 +580,7 @@ impl Lerp for Light {
             ambient: self.ambient.lerp(to.ambient, t),
             specular: self.specular.lerp(to.specular, t),
             shininess: self.shininess.lerp(to.shininess, t),
+            highlight_brightness: self.highlight_brightness.lerp(to.highlight_brightness, t),
         }
     }
 }
@@ -743,15 +769,34 @@ mod tests {
         assert_eq!(Rect::try_from(&nan), Err(Error::NonFinite("x")));
     }
 
+    fn color(red: f32, green: f32, blue: f32, alpha: f32) -> v1::Color {
+        v1::Color {
+            red,
+            green,
+            blue,
+            alpha,
+        }
+    }
+
+    #[test]
+    fn accepts_colors_brighter_than_sdr_white() {
+        let bright = color(4.0, MAX_COLOR_COMPONENT, 1.0, 1.0);
+        assert_eq!(
+            Color::try_from(&bright).map(|c| (c.red, c.green)),
+            Ok((4.0, 16.0))
+        );
+    }
+
     #[test]
     fn rejects_color_components_out_of_range() {
-        let color = v1::Color {
-            red: 1.5,
-            green: 0.0,
-            blue: 0.0,
-            alpha: 1.0,
-        };
-        assert_eq!(Color::try_from(&color), Err(Error::OutOfRange("red")));
+        let cases = [
+            (color(16.5, 0.0, 0.0, 1.0), "red"),
+            (color(0.0, -0.1, 0.0, 1.0), "green"),
+            (color(0.0, 0.0, 0.0, 1.5), "alpha"),
+        ];
+        for (color, what) in cases {
+            assert_eq!(Color::try_from(&color), Err(Error::OutOfRange(what)));
+        }
     }
 
     fn text(content: &str, font: Option<v1::Font>) -> v1::Text {
@@ -808,6 +853,7 @@ mod tests {
                 ambient: 0.5,
                 specular: 0.0,
                 shininess: 32.0,
+                highlight_brightness: 1.0,
             }))
         );
         let too_bright = v1::Light {
@@ -833,6 +879,24 @@ mod tests {
         assert_eq!(
             light_from_message(&too_dull),
             Err(Error::OutOfRange("light shininess"))
+        );
+        for brightness in [0.5, 16.5] {
+            let out_of_range = v1::Light {
+                highlight_brightness: Some(brightness),
+                ..light
+            };
+            assert_eq!(
+                light_from_message(&out_of_range),
+                Err(Error::OutOfRange("light highlight_brightness"))
+            );
+        }
+        let hdr = v1::Light {
+            highlight_brightness: Some(4.0),
+            ..light
+        };
+        assert_eq!(
+            light_from_message(&hdr).map(|light| light.map(|l| l.highlight_brightness)),
+            Ok(Some(4.0))
         );
     }
 

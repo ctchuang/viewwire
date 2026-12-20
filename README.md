@@ -1,8 +1,12 @@
 # ViewWire
 
-A remote UI framework. The app runs headless on a server and sends its UI to
-the user's device as a tree of layers. The device draws the layers and sends
-input back. No pixels or video cross the network.
+A experimental remote UI framework. The app runs headless on a server
+and sends its UI to the user's device as a tree of layers. The device
+draws the layers and sends input back. No video streaming /
+compression cross the network.
+
+Think of it as X11 blended with modern elements, such as GPU
+acceleration, 120fps animation, HDR, anti-aliasing, etc.
 
 ```mermaid
 flowchart LR
@@ -22,10 +26,10 @@ flowchart LR
 
 - **Sharp and light.** The device renders at its native resolution, so text
   stays crisp, and a change costs a few bytes instead of a video frame.
-- **Smooth on any network.** The app sends an animation once; the device
-  plays it on its own clock.
-- **Secure by placement.** Code, data, and credentials stay on the server.
-  The device only ever holds what is on screen.
+- **Smooth on any network.** The app sends animation data once; the
+  device plays it on its own clock.
+- **Secure.** Code, data, and credentials stay on the server.  The
+  device only renders the output on screen.
 
 More in [docs/philosophy.md](docs/philosophy.md).
 
@@ -47,6 +51,7 @@ Open `http://localhost:8080/`: a launcher with a calculator and 3D cards.
   [`proto/viewwire/v1/viewwire.proto`](proto/viewwire/v1/viewwire.proto)
 - [Design decisions](docs/design-decisions.md) and
   [open questions](docs/open-questions.md)
+- [Troubleshooting](docs/troubleshooting.md)
 - [Changelog](CHANGELOG.md)
 
 Early development: the protocol may still change incompatibly.

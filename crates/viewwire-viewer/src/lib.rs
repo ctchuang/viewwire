@@ -22,5 +22,5 @@ pub use matrix::Mat4;
 pub use scene::{DrawCommand, Eye, Highlight, Quad, Scene};
 pub use value::{
     BlendMode, Color, Font, Gradient, GradientShape, GradientStop, HorizontalAlignment, Light,
-    MAX_GRADIENT_STOPS, Rect, Shadow, Text, Transform, VerticalAlignment,
+    MAX_COLOR_COMPONENT, MAX_GRADIENT_STOPS, Rect, Shadow, Text, Transform, VerticalAlignment,
 };

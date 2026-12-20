@@ -262,8 +262,10 @@ message Shadow {
 // the eye is infinitely far away and `toward_eye` is (0, 0, 1) in the
 // coordinates of the root's parent. So with perspective the highlight moves
 // across a layer as it turns. The highlight is 0 where dot(normal,
-// direction) <= 0. It is added to the red, green, and blue components after
-// they are multiplied by the factor, before clamping to 1.
+// direction) <= 0. It is multiplied by `highlight_brightness` and added to
+// the red, green, and blue components after they are multiplied by the
+// factor, before clamping to `highlight_brightness`, or to the component
+// itself if that is greater.
 message Light {
   // The direction toward the light, in the coordinates of the layer that
   // holds the light, with z toward the viewer. It need not be a unit vector.
@@ -286,6 +288,12 @@ message Light {
   // How tight the highlight is: higher values give a smaller, sharper spot.
   // From 1 to 1000. Default: 32.
   optional float shininess = 7;
+
+  // How bright the highlight gets, as a multiple of SDR white, for HDR
+  // displays. From 1 to 16. Default: 1. A viewer that cannot show colors
+  // brighter than SDR white uses 1, so that the highlight looks the same as
+  // without it instead of being clipped into a larger spot.
+  optional float highlight_brightness = 8;
 }
 
 // A 3D transform made of components, so that it can be animated without the
@@ -580,7 +588,10 @@ message Rect {
 }
 
 // A color in the sRGB color space with straight (non-premultiplied) alpha.
-// Each component is in the range 0 to 1; values outside that range are
+// Alpha is from 0 to 1. Red, green, and blue are from 0 to 16: up to 1 is
+// the standard (SDR) range, with 1 being SDR white, and above 1 is brighter
+// (extended-range sRGB, for HDR displays). A viewer that cannot show a
+// component above 1 shows 1 instead. Values outside these ranges are
 // invalid.
 message Color {
   float red = 1;

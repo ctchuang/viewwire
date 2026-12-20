@@ -9,6 +9,47 @@ a one-line summary.
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-20
+
+A WebGPU renderer, HDR colors and highlights, and a debug overlay.
+
+### Added
+
+- The web viewer renders with WebGPU when the browser supports it, and
+  with WebGL 2 otherwise. Both draw the same vertices with ports of the same
+  shader. `renderer=webgpu` or `renderer=webgl` in the page's query string
+  forces one. The console says which one draws.
+- A translucent debug overlay in the web page's bottom right corner shows
+  which renderer draws, why WebGPU is not used (for example, a page served
+  over plain HTTP is not a secure context, and browsers offer WebGPU only to
+  secure contexts), the viewport, and the frames drawn per second.
+- `docs/troubleshooting.md`: why WebGPU may not be used, how to get it on
+  a page served over plain HTTP, and why HDR may be off.
+- HDR in the protocol: red, green, and blue may go above 1, up to 16, for
+  colors brighter than SDR white; viewers that cannot show them clip to 1.
+  Light no longer clamps such colors to 1. The WebGPU renderer shows them on
+  HDR displays with a half-float canvas and extended tone mapping, and the
+  debug overlay says whether HDR is on and, if not, why. `brighter` in
+  `viewwire-app` scales a color's brightness.
+- A light's `highlight_brightness` lets its highlight get brighter than SDR
+  white on HDR displays; SDR displays draw the highlight as before.
+  `Light::highlight_brightness` in `viewwire-app`.
+- The centers of the launcher's particles are three times as bright as SDR
+  white, and the cards demo's highlight four times, so they shine on HDR
+  displays.
+
+### Fixed
+
+- The WebGL renderer multiplied gradient colors by their alpha twice, so
+  translucent gradients, such as the launcher's particle halos, were drawn
+  too faint.
+
+### Changed
+
+- CI caches the Rust build between runs, and builds the web viewer with the
+  wasm-bindgen CLI as well.
+- README: what ViewWire is, compared to X11.
+
 ## [0.1.4] - 2026-12-20
 
 Gradients, additive blending, repeating animations, and glowing particles
@@ -153,7 +194,8 @@ First version: the protocol, a viewer core, and a WebGL web viewer.
   WebSocket, reconnecting when the connection drops.
 - `viewwire-demo-server`: serves the viewer and runs an animation demo.
 
-[Unreleased]: https://github.com/ctchuang/viewwire/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/ctchuang/viewwire/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/ctchuang/viewwire/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/ctchuang/viewwire/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/ctchuang/viewwire/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/ctchuang/viewwire/compare/v0.1.1...v0.1.2

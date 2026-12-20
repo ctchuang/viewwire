@@ -85,13 +85,28 @@ pub const fn hex(rgb: u32) -> Color {
     }
 }
 
-/// Builds a color from straight-alpha components, each from 0 to 1.
+/// Builds a color from straight-alpha components. Alpha is from 0 to 1; red,
+/// green, and blue are from 0 to 1 for SDR colors, and up to 16 for colors
+/// brighter than SDR white on HDR displays.
 pub const fn rgba(red: f32, green: f32, blue: f32, alpha: f32) -> Color {
     Color {
         red,
         green,
         blue,
         alpha,
+    }
+}
+
+/// `color` made `intensity` times as bright, keeping its alpha. Above 1, the
+/// result is brighter than SDR: an HDR display shows it brighter, and an SDR
+/// display clips each component to 1, so a white or gray stays neutral there
+/// while a saturated color shifts toward white.
+pub const fn brighter(color: Color, intensity: f32) -> Color {
+    Color {
+        red: color.red * intensity,
+        green: color.green * intensity,
+        blue: color.blue * intensity,
+        alpha: color.alpha,
     }
 }
 
@@ -124,5 +139,29 @@ mod tests {
         assert!((color.green - 128.0 / 255.0).abs() < 1e-6);
         assert_eq!(color.blue, 0.0);
         assert_eq!(color.alpha, 1.0);
+    }
+
+    #[test]
+    fn brighter_scales_color_but_not_alpha() {
+        let color = brighter(rgba(1.0, 0.5, 0.25, 0.8), 3.0);
+        assert_eq!(
+            (color.red, color.green, color.blue, color.alpha),
+            (3.0, 1.5, 0.75, 0.8)
+        );
+    }
+
+    #[test]
+    fn the_viewer_accepts_colors_brighter_than_sdr_white() {
+        let mut ui = Ui::new();
+        let layer = ui.create_layer(
+            Props::new()
+                .frame(rect(0.0, 0.0, 10.0, 10.0))
+                .background_color(brighter(hex(0xffffff), 4.0)),
+        );
+        ui.set_root(layer);
+        let mut scene = viewwire_viewer::Scene::new();
+        scene
+            .apply(&ui.take_transaction().expect("changes"), 0.0)
+            .expect("valid");
     }
 }

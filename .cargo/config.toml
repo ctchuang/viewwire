@@ -1,0 +1,4 @@
+# web-sys exposes its WebGPU bindings only with this cfg, because they are
+# still marked unstable there. The web viewer's WebGPU renderer needs them.
+[build]
+rustflags = ["--cfg=web_sys_unstable_apis"]

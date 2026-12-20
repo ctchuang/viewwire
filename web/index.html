@@ -33,11 +33,30 @@
     #viewwire-status:empty {
       display: none;
     }
+    /* Filled in by the viewer: which renderer draws, and why. */
+    #viewwire-debug {
+      position: fixed;
+      right: 8px;
+      bottom: 8px;
+      max-width: min(420px, calc(100vw - 16px));
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.55);
+      color: #ddd;
+      font: 11px/1.4 ui-monospace, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      /* Presses go through to the app. */
+      pointer-events: none;
+    }
+    #viewwire-debug:empty {
+      display: none;
+    }
   </style>
 </head>
 <body>
   <canvas id="viewwire"></canvas>
   <div id="viewwire-status">Loading</div>
+  <div id="viewwire-debug"></div>
   <script type="module">
     import init from "./pkg/viewwire_web.js";
     init().catch((error) => {

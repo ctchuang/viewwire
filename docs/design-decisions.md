@@ -180,3 +180,111 @@ keep running. Gradients were listed under custom drawing in
   cheap on a GPU.
 - A scene with an animation that repeats forever never stops redrawing
   while it is shown; apps should hide what is off screen.
+
+## 4. The web viewer renders with WebGPU, and with WebGL 2 as a fallback
+
+**Status:** Accepted\
+**Date:** 2026-12-20
+
+### Context
+
+The web viewer rendered with WebGL 2 only. HDR output (see
+design decision 5) is only possible on the web
+with WebGPU, and WebGPU is the GPU API that browsers are developing. It is
+not available in every browser yet.
+
+### Decision
+
+- The web viewer has two renderers, WebGPU and WebGL 2. It uses WebGPU when
+  the browser offers it, and WebGL 2 otherwise. `renderer=webgpu` or
+  `renderer=webgl` in the page's query string forces one.
+- Both draw the same vertices and batches, built by code shared between
+  them, with the same text rasterized by a 2D canvas. Their shaders are
+  ports of each other, GLSL and WGSL, and must produce the same pixels.
+
+### Rationale
+
+- One set of draw commands, vertices, and batches keeps the renderers from
+  drifting apart; only the GPU calls differ.
+- Keeping WebGL 2 keeps the viewer working in browsers without WebGPU, and
+  gives a second implementation to compare against: comparing the two
+  found a bug in the WebGL renderer's gradients.
+- Choosing the renderer from the query string makes either one easy to test
+  in any browser.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| WebGPU only | Not yet in every browser |
+| `wgpu`, which targets both APIs from one Rust API | A large dependency and a much larger WebAssembly binary for the two code paths this viewer needs |
+| Translate one shader language into the other at build time | Another toolchain for about 300 lines of shader; the WGSL is validated in tests instead |
+
+### Consequences
+
+- Shader changes are made twice, in GLSL and in WGSL. Tests validate the
+  WGSL and check that it agrees with the vertex layout.
+- web-sys marks its WebGPU bindings unstable, so the workspace builds with
+  `--cfg=web_sys_unstable_apis`, and a web-sys update may change them.
+- The WebAssembly binary grows by about 100 KB.
+
+## 5. HDR colors are extended-range sRGB
+
+**Status:** Accepted\
+**Date:** 2026-12-20
+
+### Context
+
+[Open question 3](open-questions.md) asked how colors express brightness
+above the display's standard (SDR) white, for HDR displays, and wider
+gamuts. Glows and highlights look much better on HDR displays, and the web
+viewer's WebGPU renderer can show HDR in browsers with extended tone
+mapping.
+
+### Decision
+
+- Red, green, and blue may go above 1, up to 16. Up to 1 is SDR, 1 being
+  SDR white; above 1 is brighter. Alpha stays from 0 to 1, and negative
+  components stay invalid.
+- A viewer that cannot show a component above 1 shows 1, after blending.
+- Light does not make a component brighter than 1, or than it is unlit if
+  it is above 1 already.
+- A light's `highlight_brightness` (1 to 16, default 1) lets its highlight
+  get brighter than SDR white. A viewer that cannot show HDR uses 1 for it,
+  instead of clipping, because a highlight scaled up and then clipped would
+  turn a larger spot white: on SDR displays highlights look as before.
+- The web viewer shows HDR with WebGPU when the browser reports an HDR
+  display: a half-float canvas with extended tone mapping. Otherwise it
+  draws as before and clips.
+- Wide-gamut color is not decided; open question 3 keeps that part.
+
+### Rationale
+
+- One color type, no color space field: an app makes something brighter by
+  going past 1, and every existing color keeps its meaning.
+- The same scene works on every viewer. On SDR, clipping a white or gray
+  keeps it neutral, so the HDR parts of a design degrade to what SDR
+  displays showed before.
+- It is how platforms already express HDR: extended-range sRGB on macOS and
+  in the web's extended tone mapping.
+- Light clamped to SDR white keeps the look of lit layers on SDR displays
+  exactly as before, and does not dim HDR colors.
+- 16 is far above what displays show today (a few times SDR white) and well
+  within half floats.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| A brightness field next to each color | Two values to animate and interpolate for one color |
+| A color space per color or per session | More than HDR needs; left to the wide-gamut question |
+| Tone mapping on SDR displays instead of clipping | Changes every SDR color near white; clipping leaves SDR colors exact |
+
+### Consequences
+
+- A saturated color above 1 shifts toward white on SDR displays, as its
+  components clip one by one. Apps should make neutral parts, such as the
+  core of a glow, brighter than 1, rather than saturated ones.
+- An HDR canvas uses twice the memory of an 8-bit one, so the web viewer
+  uses it only on HDR displays. A window moved to a display with a
+  different range keeps its canvas until the page is reloaded.

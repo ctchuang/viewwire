@@ -2,11 +2,13 @@
 //!
 //! Connects to the app over a WebSocket at `/ws` on the page's own host,
 //! applies the transactions it receives to a [`Scene`], and draws the scene
-//! into the canvas with ID `viewwire` on every animation frame in which
-//! something changed. Reports the canvas size and pointer presses back to
-//! the app. The page's query string is passed on to the WebSocket URL, so
-//! that the server can use it, for example to choose an app.
+//! into the canvas with ID `viewwire`, with WebGPU or WebGL 2, on every
+//! animation frame in which something changed. Reports the canvas size and
+//! pointer presses back to the app. The page's query string is passed on to
+//! the WebSocket URL, so that the server can use it, for example to choose
+//! an app.
 
+mod debug;
 mod renderer;
 
 use std::cell::RefCell;
@@ -23,16 +25,31 @@ use web_sys::{
     BinaryType, CloseEvent, HtmlCanvasElement, MessageEvent, PointerEvent, WebSocket, Window,
 };
 
+use debug::{DebugInfo, FrameCounter};
 use renderer::Renderer;
 
 const CANVAS_ID: &str = "viewwire";
 const STATUS_ID: &str = "viewwire-status";
+const DEBUG_ID: &str = "viewwire-debug";
 const RECONNECT_DELAY_MS: i32 = 1000;
 
 #[wasm_bindgen(start)]
-pub fn start() -> Result<(), JsValue> {
+pub fn start() {
     console_error_panic_hook::set_once();
+    // Setting up WebGPU waits for the browser, so the viewer starts
+    // asynchronously.
+    js_sys::futures::spawn_local(async {
+        if let Err(error) = run().await {
+            set_status(&format!(
+                "Cannot start the viewer: {}",
+                renderer::describe(&error)
+            ));
+            web_sys::console::error_1(&error);
+        }
+    });
+}
 
+async fn run() -> Result<(), JsValue> {
     let window = web_sys::window().ok_or("no window")?;
     let canvas: HtmlCanvasElement = window
         .document()
@@ -41,13 +58,18 @@ pub fn start() -> Result<(), JsValue> {
         .ok_or("no canvas element with ID viewwire")?
         .dyn_into()?;
 
+    let choice = renderer_choice(&window);
+    let renderer = Renderer::new(canvas.clone(), choice.as_deref()).await?;
+    web_sys::console::info_1(&format!("ViewWire: drawing with {}", renderer.api()).into());
+
     let viewer = Rc::new(RefCell::new(Viewer {
-        renderer: Renderer::new(canvas.clone())?,
+        renderer,
         scene: Scene::new(),
         draw_list: Vec::new(),
         dirty: true,
         animating: false,
         connection: None,
+        frame_counter: FrameCounter::default(),
     }));
 
     listen_for_pointers(&canvas, &viewer)?;
@@ -66,6 +88,7 @@ struct Viewer {
     /// drawn too.
     animating: bool,
     connection: Option<Connection>,
+    frame_counter: FrameCounter,
 }
 
 impl Viewer {
@@ -127,13 +150,29 @@ impl Viewer {
         if resized {
             self.send_viewport();
         }
-        if !(self.dirty || self.animating || resized) {
-            return;
+        let now = now();
+        if self.dirty || self.animating || resized {
+            self.draw_list.clear();
+            self.animating = self.scene.draw(now, &mut self.draw_list);
+            self.renderer.render(&self.draw_list);
+            self.dirty = false;
+            self.frame_counter.drawn();
         }
-        self.draw_list.clear();
-        self.animating = self.scene.draw(now(), &mut self.draw_list);
-        self.renderer.render(&self.draw_list);
-        self.dirty = false;
+        if let Some(frames_per_second) = self.frame_counter.report(now) {
+            self.show_debug_info(window.device_pixel_ratio(), frames_per_second);
+        }
+    }
+
+    fn show_debug_info(&self, device_pixel_ratio: f64, frames_per_second: u32) {
+        let info = DebugInfo {
+            api: self.renderer.api(),
+            fallback_reason: self.renderer.fallback_reason().map(str::to_owned),
+            hdr: self.renderer.hdr(),
+            logical_size: self.renderer.logical_size(),
+            device_pixel_ratio,
+            frames_per_second,
+        };
+        set_text(DEBUG_ID, &info.text());
     }
 }
 
@@ -303,6 +342,14 @@ fn websocket_url(window: &Window) -> Result<String, JsValue> {
     ))
 }
 
+/// The renderer that the page's query string asks for with `renderer=`.
+fn renderer_choice(window: &Window) -> Option<String> {
+    let search = window.location().search().ok()?;
+    web_sys::UrlSearchParams::new_with_str(&search)
+        .ok()?
+        .get("renderer")
+}
+
 /// Milliseconds on the viewer's clock.
 fn now() -> f64 {
     web_sys::window()
@@ -312,9 +359,14 @@ fn now() -> f64 {
 }
 
 fn set_status(text: &str) {
+    set_text(STATUS_ID, text);
+}
+
+/// Sets the text of the page's element with ID `id`, if it has one.
+fn set_text(id: &str, text: &str) {
     let element = web_sys::window()
         .and_then(|window| window.document())
-        .and_then(|document| document.get_element_by_id(STATUS_ID));
+        .and_then(|document| document.get_element_by_id(id));
     if let Some(element) = element {
         element.set_text_content(Some(text));
     }

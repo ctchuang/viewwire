@@ -62,8 +62,8 @@ The viewer runs on the user's device: a web browser, a Mac, a mobile OS. It has 
 The viewer holds no application logic and no application data beyond what is
 needed to draw the current UI. One viewer can display any ViewWire app.
 
-The web viewer comes first. It renders with WebGL and is the reference
-implementation. Native viewers for other platforms follow later.
+The web viewer comes first. It renders with WebGPU, or WebGL where WebGPU
+is not available, and is the reference implementation. Native viewers for other platforms follow later.
 
 ## 3. Send layers, not pixels
 

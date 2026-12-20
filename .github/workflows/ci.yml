@@ -18,5 +18,20 @@ jobs:
           rustup toolchain install stable --profile minimal \
             --component clippy,rustfmt --target wasm32-unknown-unknown
           rustup default stable
+      # Caches dependencies and build output between runs, keyed on
+      # Cargo.lock and the toolchain.
+      - uses: Swatinem/rust-cache@v2
       - name: Check
         run: ./scripts/check.sh
+      # The wasm-bindgen CLI must match the wasm-bindgen crate exactly.
+      - name: Find the wasm-bindgen version
+        id: wasm-bindgen
+        run: |
+          version=$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' crates/viewwire-web/Cargo.toml)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
+      - name: Build the web viewer
+        run: ./scripts/build-web.sh

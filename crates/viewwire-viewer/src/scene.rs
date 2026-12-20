@@ -228,6 +228,10 @@ pub struct Highlight {
     /// Greater than 0.
     pub strength: f32,
     pub shininess: f32,
+    /// How bright the highlight gets, as a multiple of SDR white: the
+    /// highlight is multiplied by it, and colors are clamped to it. A
+    /// renderer that cannot show colors brighter than SDR white uses 1.
+    pub brightness: f32,
 }
 
 impl Highlight {
@@ -244,8 +248,9 @@ impl Highlight {
         }
     }
 
-    /// The highlight at the point (`x`, `y`) of the layer, to be added to the
-    /// red, green, and blue components.
+    /// The highlight at the point (`x`, `y`) of the layer, before it is
+    /// multiplied by the brightness and added to the red, green, and blue
+    /// components.
     pub fn at(&self, x: f32, y: f32) -> f32 {
         let Some(toward_eye) = normalize(self.toward_eye(x, y)) else {
             return 0.0;
@@ -324,6 +329,7 @@ struct SceneLight {
     ambient: f32,
     specular: f32,
     shininess: f32,
+    highlight_brightness: f32,
 }
 
 impl SceneLight {
@@ -342,6 +348,7 @@ impl SceneLight {
             ambient: light.ambient,
             specular: light.specular,
             shininess: light.shininess,
+            highlight_brightness: light.highlight_brightness,
         })
     }
 
@@ -364,6 +371,7 @@ impl SceneLight {
             eye,
             strength: self.specular,
             shininess: self.shininess,
+            brightness: self.highlight_brightness,
         });
         (self.ambient + self.diffuse * facing.max(0.0), highlight)
     }
@@ -390,15 +398,18 @@ fn normalize(v: [f32; 3]) -> Option<[f32; 3]> {
     (length > 1e-6).then(|| v.map(|c| c / length))
 }
 
-/// Multiplies the red, green, and blue components by `factor`, clamped to 1.
+/// Multiplies the red, green, and blue components by `factor`. Light does
+/// not make a component brighter than SDR white, or than it is unlit if it
+/// is brighter than that already (an HDR color).
 fn lit(color: Color, factor: f32) -> Color {
     if factor == 1.0 {
         return color;
     }
+    let light = |component: f32| (component * factor).min(component.max(1.0));
     Color {
-        red: (color.red * factor).min(1.0),
-        green: (color.green * factor).min(1.0),
-        blue: (color.blue * factor).min(1.0),
+        red: light(color.red),
+        green: light(color.green),
+        blue: light(color.blue),
         alpha: color.alpha,
     }
 }
@@ -2107,5 +2118,20 @@ mod tests {
             .apply(&tx(vec![set_props(2, opacity(1.0))]), 0.0)
             .unwrap();
         assert!(!scene.draw(1e9, &mut out));
+    }
+
+    #[test]
+    fn light_brightens_up_to_sdr_white_but_keeps_hdr_colors() {
+        let color = |red, green| Color {
+            red,
+            green,
+            blue: 0.5,
+            alpha: 1.0,
+        };
+        let brightened = lit(color(0.9, 3.0), 1.5);
+        assert_eq!((brightened.red, brightened.green), (1.0, 3.0));
+        assert_eq!(brightened.blue, 0.75);
+        let dimmed = lit(color(0.9, 3.0), 0.5);
+        assert_eq!((dimmed.red, dimmed.green), (0.45, 1.5));
     }
 }

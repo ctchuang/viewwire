@@ -140,50 +140,48 @@ a layer refer to such content, and what may a viewer download?
   many layers the same way?
 - Should the viewer tell the app when content has loaded or failed to load?
 
-## 3. How does the protocol express HDR and wide-gamut color?
+## 3. How does the protocol express wide-gamut color?
 
 **Raised:** 2026-12-20
 
 ### Question
 
-Colors in the protocol are sRGB with components from 0 to 1, so nothing can
-be brighter than the display's standard (SDR) white, and nothing more
-saturated than sRGB. Many displays can show more: high dynamic range (HDR)
-for highlights brighter than white, and wide gamuts such as Display P3 for
-more saturated colors. How should colors carry that, and what should a
-viewer on a standard display do with it?
+Colors in the protocol are sRGB, so nothing can be more saturated than
+sRGB, though many displays can show wider gamuts such as Display P3. How
+should colors carry that, and what should a viewer on an sRGB display do
+with it?
+
+Brightness above SDR white (HDR), which this question first covered too,
+is decided:
+[design decision 5](design-decisions.md#5-hdr-colors-are-extended-range-srgb)
+lets red, green, and blue go above 1.
 
 ### Why now
 
-Values outside 0 to 1 are invalid today. Once the protocol is public,
+Negative components are invalid today. Once the protocol is public,
 allowing them, or adding a color space, must stay backward compatible, and
 an older viewer must still show something reasonable.
 
 ### Considerations
 
-- **Two separate things.** HDR is about brightness above SDR white; wide
-  gamut is about saturation. A viewer may support one and not the other.
-- **Extended range.** One option lets components exceed 1, meaning brighter
-  than SDR white (extended-range sRGB, as macOS and the web's extended tone
-  mapping use). Additive glows and specular highlights then add up past
-  white naturally.
-- **SDR displays.** A viewer that cannot show HDR must map such colors down,
-  by clipping or by tone mapping. The protocol should say which, or leave
-  it to the viewer.
+- **Extended range already exists upward.** Extended-range sRGB, which HDR
+  uses, also expresses colors outside the sRGB gamut, with components below
+  0. That would need no new field, but such values are hard to write by
+  hand.
+- **Narrow displays.** A viewer on an sRGB display must map such colors
+  into its gamut: by clipping, or by a gamut mapping that keeps hue.
 - **Interpolation and blending.** Animations and gradients interpolate
-  color components, and additive blending adds them, so the color space
-  they work in affects how everything looks, not only the extreme values.
-- **Viewer support is uneven.** On the web, HDR output currently needs
-  WebGPU and works in Chromium-based browsers; WebGL can use Display P3 but
-  not HDR output. Native viewers, such as a Mac viewer with Metal, support
-  both well.
+  color components, so the color space they work in affects how everything
+  looks, not only the extreme values.
+- **Viewer support.** WebGL can draw in Display P3
+  (`drawingBufferColorSpace`), and WebGPU canvases can be configured for it;
+  native viewers, such as a Mac viewer with Metal, support wide gamuts well.
 
 ### Options
 
-1. **Extended-range sRGB.** Keep sRGB primaries and allow components above
-   1 (and perhaps below 0 for colors outside the sRGB gamut). One color
-   type, no color space field.
+1. **Extended-range sRGB, downward too.** Allow components below 0 for
+   colors outside the sRGB gamut. One color type, no color space field.
 2. **A color space per color.** Each color names its space (sRGB, Display
-   P3, and so on), with an optional brightness above SDR white.
+   P3, and so on).
 3. **A color space per session.** The app declares once which space all its
    colors use, and the viewer converts.
