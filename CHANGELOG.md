@@ -9,6 +9,26 @@ a one-line summary.
 
 ## [Unreleased]
 
+### Added
+
+- Widgets, which apps are built from instead of layers
+  (`docs/widgets.md`). `Widgets` holds an app's widgets as a tree that is
+  part of the scene graph, lays them out in one pass, passes pointer
+  events to them with capture, interception, and hover, and returns the
+  messages they send. The first widgets are `Stack`, `Row`, `Column`,
+  `Grid`, `Spacer`, `Label`, `Image`, and `Button`, and every widget has a
+  `Style`. An app made of widgets implements `WidgetApp`, which
+  `AppAdapter` runs as an `App`.
+
+### Changed
+
+- The calculator is built from widgets, and names no layer.
+
+### Removed
+
+- The layer-based `widgets::Button`; the widget tree's `Button` replaces
+  it.
+
 ## [0.1.7] - 2026-12-21
 
 Hardening from a review of the whole codebase: the viewer bounds and

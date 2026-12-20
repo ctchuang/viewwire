@@ -1,6 +1,6 @@
 # Widgets
 
-**Status:** Proposed\
+**Status:** Accepted; steps 1 to 4 implemented\
 **Date:** 2026-12-21
 
 This document designs the widgets of `viewwire-app`: the objects an app
@@ -333,9 +333,11 @@ Each step is a series of small commits with tests against a real viewer
 `Scene`, as now:
 
 1. `Widgets`, `WidgetRef`, `Style`, layout with `Stack` and `Label`.
-2. Capture, hover, `Press`, messages, and `Button`.
-3. `Row`, `Column`, `Grid`, `Spacer`, and `Image`.
-4. `WidgetApp` and its adapter; port the calculator.
+   (Done.)
+2. Capture, hover, `Press`, messages, and `Button`. (Done.)
+3. `Row`, `Column`, `Grid`, `Spacer`, and `Image`. (Done.)
+4. `WidgetApp` and its adapter, `AppAdapter`; port the calculator.
+   (Done.)
 5. `Layers`; port the cards.
 6. `AppView` and `Particles`; port the launcher.
 7. A design decision recording this design; docs and changelog.
