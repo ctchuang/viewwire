@@ -139,6 +139,8 @@ struct Running {
 
 /// An app shrinking back into its icon.
 struct Closing {
+    /// Which entry is closing.
+    index: usize,
     app: Embedded,
     /// When the animation is over and the app can be removed. The viewer
     /// does not report finished animations, so this is the launcher's own
@@ -182,6 +184,14 @@ impl Launcher {
 
     fn icon_at(&self, ui: &Ui, layer: Option<LayerId>) -> Option<usize> {
         let layer = layer?;
+        // A closing app and the copy of its icon cover the icon until they
+        // are removed, and a press there is meant for the icon.
+        if let Some(closing) = &self.closing {
+            let covers = [self.zoom.unwrap(), self.slot.unwrap()];
+            if covers.iter().any(|&cover| ui.is_within(layer, cover)) {
+                return Some(closing.index);
+            }
+        }
         self.icons
             .iter()
             .position(|icon| ui.is_within(layer, icon.layer))
@@ -372,6 +382,7 @@ impl Launcher {
             Transition::new(CLOSE_MS / 3, easing::EASE_IN),
         );
         self.closing = Some(Closing {
+            index: running.index,
             app: running.app,
             until: Instant::now() + Duration::from_millis(CLOSE_MS.into()),
         });

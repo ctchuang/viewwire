@@ -289,6 +289,24 @@ fn opening_an_app_removes_one_still_closing() {
 }
 
 #[test]
+fn an_icon_still_covered_by_its_closing_app_opens_it_again() {
+    let mut harness = Harness::new();
+    harness.finish_closing = false;
+    harness.tap_text("=");
+    harness.tap_text("‹ Home");
+    // The animations are over, but the launcher has not removed the app
+    // yet: its copy of the icon still lies over the icon.
+    assert!(harness.app.closing.is_some());
+    let tile = harness.app.tile_rect(&harness.ui, 0);
+    let center = (tile.x + tile.width / 2.0, tile.y + tile.height / 2.0);
+    let hit = harness.scene.hit_test(center.0, center.1, harness.now);
+    assert_ne!(hit, Some(harness.app.icons[0].layer.get()));
+    harness.press(center);
+    harness.sync();
+    assert_eq!(harness.app.running(), Some("Calculator"));
+}
+
+#[test]
 fn fit_shrinks_one_rectangle_onto_another() {
     let mut ui = Ui::new();
     let mut scene = Scene::new();
