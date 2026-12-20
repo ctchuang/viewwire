@@ -11,6 +11,7 @@
 
 mod debug;
 mod moves;
+mod presses;
 mod renderer;
 
 use std::cell::RefCell;
@@ -29,6 +30,7 @@ use web_sys::{
 
 use debug::{DebugInfo, FrameCounter, Traffic};
 use moves::PendingMoves;
+use presses::{Press, Presses, primary_down};
 use renderer::Renderer;
 
 const CANVAS_ID: &str = "viewwire";
@@ -78,6 +80,7 @@ async fn run() -> Result<(), JsValue> {
         frame_counter: FrameCounter::default(),
         traffic: Traffic::default(),
         moves: PendingMoves::default(),
+        presses: Presses::default(),
     }));
 
     listen_for_pointers(&canvas, &viewer)?;
@@ -100,6 +103,8 @@ struct Viewer {
     traffic: Traffic,
     /// Pointer movement not reported yet.
     moves: PendingMoves,
+    /// Pointers whose primary button is down.
+    presses: Presses,
 }
 
 impl Viewer {
@@ -160,6 +165,37 @@ impl Viewer {
             self.send_pointer_at(Phase::Move, pointer_id, x, y);
         }
         self.send_pointer_at(phase, pointer_id, x, y);
+    }
+
+    /// Reports a press or release of the primary button if `event` shows
+    /// one, and otherwise holds a movement for the next frame. Returns
+    /// whether the button went down.
+    fn pointer_buttons(&mut self, event: &PointerEvent) -> bool {
+        let pointer_id = event.pointer_id() as u32;
+        match self
+            .presses
+            .update(pointer_id, primary_down(event.buttons()))
+        {
+            Some(Press::Down) => {
+                self.pointer(Phase::Down, event);
+                true
+            }
+            Some(Press::Up) => {
+                self.pointer(Phase::Up, event);
+                false
+            }
+            None => {
+                if event.type_() == "pointermove" {
+                    self.pointer_moved(event);
+                }
+                false
+            }
+        }
+    }
+
+    fn pointer_cancelled(&mut self, event: &PointerEvent) {
+        self.presses.cancel(event.pointer_id() as u32);
+        self.pointer(Phase::Cancel, event);
     }
 
     fn pointer_moved(&mut self, event: &PointerEvent) {
@@ -340,43 +376,34 @@ fn listen_for_pointers(
     canvas: &HtmlCanvasElement,
     viewer: &Rc<RefCell<Viewer>>,
 ) -> Result<(), JsValue> {
-    let handlers: [(&str, Phase); 3] = [
-        ("pointerdown", Phase::Down),
-        ("pointerup", Phase::Up),
-        ("pointercancel", Phase::Cancel),
-    ];
-    for (event_name, phase) in handlers {
+    // Only the primary button presses: the left mouse button, or a touch or
+    // pen contact. Any of these events can press or release it, since a
+    // button changed while another is held comes as a move. Other movement
+    // is held until the next frame. A captured pointer, one that is down,
+    // keeps reporting movement outside the canvas and does not leave.
+    for event_name in ["pointerdown", "pointerup", "pointermove"] {
         let viewer = viewer.clone();
         let canvas_for_capture = canvas.clone();
         let handler = Closure::<dyn FnMut(PointerEvent)>::new(move |event: PointerEvent| {
-            // Only the primary mouse button presses; touch and pen report
-            // button 0 too. Cancel events carry no button.
-            if phase != Phase::Cancel && event.button() != 0 {
-                return;
-            }
-            if phase == Phase::Down {
+            if viewer.borrow_mut().pointer_buttons(&event) {
                 event.prevent_default();
-                // Keeps the up or cancel event coming to the canvas even if
-                // the pointer leaves it.
+                // Keeps the release coming to the canvas even if the pointer
+                // leaves it.
                 let _ = canvas_for_capture.set_pointer_capture(event.pointer_id());
             }
-            viewer.borrow_mut().pointer(phase, &event);
         });
         canvas.add_event_listener_with_callback(event_name, handler.as_ref().unchecked_ref())?;
         // The listeners live as long as the page.
         handler.forget();
     }
-
-    // Movement is held until the next frame. A captured pointer, one that is
-    // down, keeps reporting movement outside the canvas and does not leave.
-    let on_move = {
+    let on_cancel = {
         let viewer = viewer.clone();
         Closure::<dyn FnMut(PointerEvent)>::new(move |event: PointerEvent| {
-            viewer.borrow_mut().pointer_moved(&event);
+            viewer.borrow_mut().pointer_cancelled(&event);
         })
     };
-    canvas.add_event_listener_with_callback("pointermove", on_move.as_ref().unchecked_ref())?;
-    on_move.forget();
+    canvas.add_event_listener_with_callback("pointercancel", on_cancel.as_ref().unchecked_ref())?;
+    on_cancel.forget();
     let on_leave = {
         let viewer = viewer.clone();
         Closure::<dyn FnMut(PointerEvent)>::new(move |event: PointerEvent| {
