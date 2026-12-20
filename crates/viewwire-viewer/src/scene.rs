@@ -1100,17 +1100,21 @@ impl Txn<'_> {
                 self.layer_mut(id)?.parent = None;
             }
         }
+        // Children that move here leave their old parents' lists, each list
+        // filtered once however many of its children move.
+        let mut old_parents = HashSet::new();
         for &child in children {
             let old_parent = self.layer(child)?.parent;
             if old_parent == Some(parent) {
                 continue;
             }
-            if let Some(old_parent) = old_parent {
-                self.layer_mut(old_parent)?
-                    .children
-                    .retain(|&id| id != child);
-            }
+            old_parents.extend(old_parent);
             self.layer_mut(child)?.parent = Some(parent);
+        }
+        for old_parent in old_parents {
+            self.layer_mut(old_parent)?
+                .children
+                .retain(|id| !listed.contains(id));
         }
         Ok(())
     }
@@ -1518,6 +1522,28 @@ mod tests {
             scene.apply(&tx(vec![empty(MAX_LAYERS as u32 + 1)]), 0.0),
             Err(Error::TooManyLayers)
         );
+    }
+
+    #[test]
+    fn a_listed_child_moves_from_its_old_parent() {
+        let mut scene = small_tree();
+        scene
+            .apply(
+                &tx(vec![
+                    set_layer(4, rect(0.0, 0.0, 1.0, 1.0), None),
+                    set_layer(5, rect(0.0, 0.0, 1.0, 1.0), None),
+                    set_layer(1, rect(10.0, 10.0, 100.0, 100.0), Some(vec![2, 4, 3, 5])),
+                    set_layer(6, rect(0.0, 0.0, 1.0, 1.0), Some(vec![5, 2, 3])),
+                ]),
+                0.0,
+            )
+            .unwrap();
+        assert_eq!(scene.layers[&1].children, [4]);
+        assert_eq!(scene.layers[&6].children, [5, 2, 3]);
+        for id in [2, 3, 5] {
+            assert_eq!(scene.layers[&id].parent, Some(6));
+        }
+        assert_eq!(scene.layers[&4].parent, Some(1));
     }
 
     #[test]
