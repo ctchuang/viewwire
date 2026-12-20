@@ -14,9 +14,10 @@ it is marked as superseded and linked to the decision that replaces it.
 
 ### Context
 
-The app and the viewer exchange messages that describe a layer tree, changes
-to it, animations, and user input. The protocol needs a schema language (IDL)
-to define those messages and an encoding to put them on the wire.
+The app and the viewer exchange messages that describe a scene graph (i.e.,
+a tree of layers), changes to it, animations, and user input. The protocol
+needs a schema language (IDL) to define those messages and an encoding to
+put them on the wire.
 
 The choice is constrained by the philosophy:
 
@@ -95,7 +96,7 @@ expected to become one.
 
 A launcher shows a home screen and opens apps. Later it should animate
 between them, for example by growing an app out of its icon, which needs the
-home screen and the app on screen at the same time, in one layer tree.
+home screen and the app on screen at the same time, in one scene graph.
 
 ### Decision
 
@@ -108,7 +109,7 @@ coordinates, and removes every layer the app created when it stops it.
 
 ### Rationale
 
-- The viewer still sees one app and one layer tree, so the protocol needs
+- The viewer still sees one app and one scene graph, so the protocol needs
   no notion of apps, and transitions between apps are ordinary animations
   of the host's layers.
 - Apps need no changes to be embedded: an app written for the whole viewer

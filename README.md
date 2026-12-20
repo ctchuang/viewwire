@@ -1,9 +1,9 @@
 # ViewWire
 
 An experimental remote UI framework. The app runs headless on a server
-and sends its UI to the user's device as a tree of layers. The device
-draws the layers and sends input back. No video is streamed or
-compressed across the network.
+and sends its UI to the user's device as a scene graph (i.e., a tree of
+layers). The device draws the layers and sends input back. No video is
+streamed or compressed across the network.
 
 Think of it as X11 blended with modern elements, such as GPU
 acceleration, 120fps animation, HDR, anti-aliasing, etc.
@@ -12,7 +12,7 @@ acceleration, 120fps animation, HDR, anti-aliasing, etc.
 flowchart LR
     subgraph server["Server (headless)"]
         direction TB
-        logic["App logic"] --> widgets["Widgets and layout"] --> tree["Layer tree"]
+        logic["App logic"] --> widgets["Widgets and layout"] --> tree["Scene graph"]
     end
     subgraph device["User's device"]
         direction TB
@@ -52,7 +52,7 @@ than white. On other displays they are clipped to white; see
 ## Keep in mind
 
 ViewWire is not RESTful. An app keeps a live session with each viewer
-connected to it: the layer tree, the app's state, and the connection stay
+connected to it: the scene graph, the app's state, and the connection stay
 in the server's memory for as long as the viewer is open, even when the
 user does nothing. A server therefore needs resources for every open
 viewer, as for a game server or a remote desktop, and does not scale like

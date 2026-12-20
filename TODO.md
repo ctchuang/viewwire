@@ -91,5 +91,5 @@ Priorities: `(P1)` next, `(P2)` later.
 - [ ] Screenshots of the web viewer from a headless browser, for visual
   checks and regression tests. (P2)
 - [ ] Measure performance with many layers (message size, frame rate). (P2)
-- [ ] Accessibility: carry enough meaning in the layer tree for screen
+- [ ] Accessibility: carry enough meaning in the scene graph for screen
   readers. (P2)

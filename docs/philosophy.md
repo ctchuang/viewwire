@@ -13,9 +13,10 @@ These names are used throughout the documents and the code:
 
 | Term | Meaning | Not called |
 |---|---|---|
-| **app** | The headless process that runs the application logic and builds the layer tree | backend, server |
+| **app** | The headless process that runs the application logic and builds the scene graph | backend, server |
 | **viewer** | The generic program on the user's device that draws the layers and forwards input, such as the web viewer or a Mac viewer | client, thin client, frontend |
 | **server** | A machine or a program that runs apps, such as the demo server; never the name of a role | |
+| **scene graph** | The UI as a tree of layers, which the app builds and the viewer draws | |
 | **connection**, **transport** | The channel between an app and a viewer | |
 | **bundled app** | An app installed on the device together with a native viewer (principle 1) | local mode |
 
@@ -28,7 +29,8 @@ is that app's **host**.
 
 A ViewWire app runs on a server, typically Linux, with no GUI environment: no
 X11, no Wayland, no GPU, no window manager. The app links the ViewWire library,
-builds a layer tree in memory, and serves it over a network connection.
+builds a scene graph (i.e., a tree of layers) in memory, and serves it over
+a network connection.
 
 Consequences:
 
@@ -37,7 +39,7 @@ Consequences:
 - An app is an ordinary server process. It can be containerized, sandboxed,
   and deployed like any other service.
 - An app is stateful, not RESTful: it keeps a session with each connected
-  viewer, holding that viewer's layer tree and app state for as long as
+  viewer, holding that viewer's scene graph and app state for as long as
   the viewer stays connected, idle or not. Every open viewer costs the
   server memory and a connection, so capacity is planned per session, as
   for a game server, not per request.
@@ -61,7 +63,7 @@ its code and data are on the device.
 
 The viewer runs on the user's device: a web browser, a Mac, a mobile OS. It has exactly two jobs:
 
-1. Render the layer tree it receives.
+1. Render the scene graph it receives.
 2. Forward user input back to the app.
 
 The viewer holds no application logic and no application data beyond what is
@@ -74,7 +76,7 @@ is not available, and is the reference implementation. Native viewers for other 
 
 This is the difference between ViewWire and VNC or RDP. Those protocols
 capture a framebuffer on the server and ship it as compressed video or image
-tiles. ViewWire transmits a retained tree of layers and lets the viewer
+tiles. ViewWire transmits a retained scene graph and lets the viewer
 composite it locally on its own GPU.
 
 What this buys:
@@ -89,9 +91,9 @@ What this buys:
 The protocol is designed to carry a large number of layers. Layer count is a
 first-class scaling dimension, not an edge case.
 
-## 4. A retained layer tree with declarative animation
+## 4. A retained scene graph with declarative animation
 
-The app describes the UI as a retained tree of layers, and a compositor on the
+The app describes the UI as a retained scene graph, and a compositor on the
 viewer draws it.
 
 - A **layer** is a node in a tree with geometry (bounds, position, anchor

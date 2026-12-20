@@ -442,9 +442,10 @@ An effect animates only between two effects of the same kind. A
   layer on screen and one more draw of it. Plain layers stay single-pass.
   The full design is in [offscreen-subtrees.md](offscreen-subtrees.md).
 
-## The layer tree
+## The scene graph
 
-The structure of the tree is defined only by each layer's list of children.
+The scene graph is a tree of layers. Its structure is defined only by each
+layer's list of children.
 `SetLayer` can carry a `children` list, which replaces the layer's children as
 a whole; if the list is absent, the children are unchanged.
 
