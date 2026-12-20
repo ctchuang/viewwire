@@ -636,6 +636,8 @@ impl Scene {
                         blend,
                     });
                 }
+                // The walk skips layers whose opacity is 0, so an image is
+                // always visible.
                 if let Some(url) = &layer.background_image {
                     let white = Color {
                         red: 1.0,
@@ -643,15 +645,13 @@ impl Scene {
                         blue: 1.0,
                         alpha: opacity,
                     };
-                    if opacity > 0.0 {
-                        out.push(DrawCommand::Image {
-                            quad,
-                            url: url.clone(),
-                            tint: lit(white, light_factor),
-                            highlight,
-                            blend,
-                        });
-                    }
+                    out.push(DrawCommand::Image {
+                        quad,
+                        url: url.clone(),
+                        tint: lit(white, light_factor),
+                        highlight,
+                        blend,
+                    });
                 }
                 if let Some(gradient) = layer.displayed_gradient(now) {
                     let gradient = gradient.map_colors(|color| {
