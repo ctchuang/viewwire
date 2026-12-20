@@ -16,10 +16,15 @@ All documentation and all code comments must be written in English. This
 applies regardless of the language used in the conversation. It also covers
 commit messages, identifiers, and log and error messages.
 
+Use the terms defined in [docs/philosophy.md](docs/philosophy.md#terms):
+**app** and **viewer** for the two roles, **server** only for a machine or a
+program that runs apps. Do not call the viewer a client or the app a
+backend.
+
 ## Implementation
 
 - Rust, with WebAssembly as a target for the web viewer.
-- The web viewer (WebGL) is the first client to implement.
+- The web viewer (WebGL) is the first viewer to implement.
 - WebSocket is the first transport. Keep the protocol transport-agnostic.
 - The protocol is defined in proto3 and encoded as Protocol Buffers (`prost`).
   The schema is in `proto/viewwire/v1/viewwire.proto` and its design is

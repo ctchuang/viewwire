@@ -5,7 +5,7 @@
 //! into the canvas with ID `viewwire` on every animation frame in which
 //! something changed. Reports the canvas size and pointer presses back to
 //! the app. The page's query string is passed on to the WebSocket URL, so
-//! that the server can tell which app to run.
+//! that the server can use it, for example to choose an app.
 
 mod renderer;
 

@@ -7,6 +7,23 @@ of the UI rather than a picture of it.
 This document records the principles behind the design. It is the reference
 for judging whether a proposed feature or change belongs in ViewWire.
 
+## Terms
+
+These names are used throughout the documents and the code:
+
+| Term | Meaning | Not called |
+|---|---|---|
+| **app** | The headless process that runs the application logic and builds the layer tree | backend, server |
+| **viewer** | The generic program on the user's device that draws the layers and forwards input, such as the web viewer or a Mac viewer | client, thin client, frontend |
+| **server** | A machine or a program that runs apps, such as the demo server; never the name of a role | |
+| **connection**, **transport** | The channel between an app and a viewer | |
+| **bundled app** | An app installed on the device together with a native viewer (principle 1) | local mode |
+
+Client and server describe who listens and who connects on the network,
+which can change, not what each end does, so they do not name the roles.
+Within the app side, an app that runs another app inside one of its layers
+is that app's **host**.
+
 ## 1. The app lives in the cloud and is headless
 
 A ViewWire app runs on a server, typically Linux, with no GUI environment: no
@@ -18,7 +35,7 @@ Consequences:
 - The app side must never depend on a display server, a GPU, or a font
   rasterizer being present on the host.
 - An app is an ordinary server process. It can be containerized, sandboxed,
-  and deployed like any other backend service.
+  and deployed like any other service.
 
 ### Bundled apps are the second way to deploy
 
@@ -37,8 +54,7 @@ its code and data are on the device.
 
 ## 2. The device is only a viewer
 
-The client, called the viewer, runs on the user's device: a web browser, a
-Mac, a mobile OS. It has exactly two jobs:
+The viewer runs on the user's device: a web browser, a Mac, a mobile OS. It has exactly two jobs:
 
 1. Render the layer tree it receives.
 2. Forward user input back to the app.
@@ -108,7 +124,7 @@ reduced to a display and input terminal.
   the UI, not the application or its data store.
 - The viewer is small, generic, and contains nothing app-specific, which keeps
   it auditable.
-- The model pairs well with hardened clients such as Chrome OS with secure
+- The model pairs well with hardened devices such as Chrome OS with secure
   boot, where the web viewer runs inside an already verified software stack.
 
 The trust boundary is the wire. The app must treat everything arriving from a
@@ -131,8 +147,8 @@ the message format.
 
 ## 8. Rust first, portable by design
 
-ViewWire is implemented in Rust. The same language covers the server-side app
-library and, compiled to WebAssembly, the web viewer, so the protocol
+ViewWire is implemented in Rust. The same language covers the app library
+and, compiled to WebAssembly, the web viewer, so the protocol
 definition and layer model are shared code rather than two implementations
 kept in sync by hand.
 
