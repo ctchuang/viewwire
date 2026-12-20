@@ -161,8 +161,9 @@ bottom edge closer. These match CSS transforms.
 eye at that distance in front of the center of the layer's frame. Children
 share one vanishing point, which is what a row of cards turning in 3D needs.
 
-`backface_visible` set to false hides the layer's own background and text
-while its back faces the viewer, and stops it being hit. Two such layers back
+`backface_visible` set to false hides the layer's own content (shadow,
+background, image, gradient, and text) while its back faces the viewer, and
+stops it being hit. Two such layers back
 to back, one turned half a turn, make a card with two faces.
 
 #### Design notes

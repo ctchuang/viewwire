@@ -112,9 +112,10 @@ message LayerProperties {
   // Default: 0.
   optional float child_perspective = 7;
 
-  // Whether the layer's own background and text are drawn when its back
-  // faces the viewer. Its children are not affected: each has its own
-  // setting. A layer whose content is hidden this way is not hit either.
+  // Whether the layer's own content (its shadow, background color, image,
+  // gradient, and text) is drawn when its back faces the viewer. Its
+  // children are not affected: each has its own setting. A layer whose
+  // content is hidden this way is not hit either.
   // Cannot be animated: an Animate whose `to` or `from` contains it is
   // invalid.
   // Default: true.
@@ -570,8 +571,10 @@ message Animate {
   // Values the animation passes through on its way from the start value to
   // `to`, making it a timeline. Each keyframe must set exactly the
   // properties that `to` sets, and offsets must increase strictly and lie
-  // between 0 and 1, exclusive. Without keyframes the animation goes
-  // straight from the start value to `to`.
+  // between 0 and 1, exclusive. A keyframe of child_light,
+  // background_gradient, or subtree_effect must follow the rules for
+  // animating that property, as the start and target do. Without keyframes
+  // the animation goes straight from the start value to `to`.
   //
   // `easing` still maps elapsed time to progress through the whole
   // timeline. Within it, progress between two neighboring points (the start
