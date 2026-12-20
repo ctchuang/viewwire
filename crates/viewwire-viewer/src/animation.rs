@@ -113,10 +113,11 @@ impl<T: Lerp> Animation<T> {
             Some(curve) => curve.progress(fraction),
             None => fraction,
         };
-        Some(match &self.timeline {
+        let value = match &self.timeline {
             Some(timeline) => timeline.value_at(self.from, self.to, progress),
             None => self.from.lerp(self.to, progress),
-        })
+        };
+        Some(value.valid())
     }
 }
 
@@ -181,6 +182,56 @@ mod tests {
         assert!(animation.value_at(150.0).unwrap() < 0.4);
         // Halfway through the second, linear.
         assert!((animation.value_at(250.0).unwrap() - 0.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn an_overshooting_curve_keeps_values_valid() {
+        use crate::{Color, Lens, SubtreeEffect};
+        // Shoots far past the target and back below the start.
+        let wild = CubicBezier::new(0.5, 100.0, 0.5, -100.0).unwrap();
+        let color = |red, alpha| Color {
+            red,
+            green: 0.0,
+            blue: 0.0,
+            alpha,
+        };
+        let colors = Animation {
+            from: color(0.5, 0.5),
+            to: color(1.0, 1.0),
+            timeline: None,
+            start: 0.0,
+            duration: 100.0,
+            easing: Some(wild),
+            repeat: Repeat::ONCE,
+        };
+        let lens = |strength| {
+            SubtreeEffect::Lens(Lens {
+                strength,
+                radius: [0.5; 2],
+            })
+        };
+        let lenses = Animation {
+            from: lens(0.1),
+            to: lens(0.8),
+            timeline: None,
+            start: 0.0,
+            duration: 100.0,
+            easing: Some(wild),
+            repeat: Repeat::ONCE,
+        };
+        let mut overshot = false;
+        for now in 1..100 {
+            let c = colors.value_at(f64::from(now)).unwrap();
+            assert!((0.0..=16.0).contains(&c.red), "{c:?}");
+            assert!((0.0..=1.0).contains(&c.alpha), "{c:?}");
+            overshot |= c.red == 16.0 || c.red == 0.0;
+            let SubtreeEffect::Lens(l) = lenses.value_at(f64::from(now)).unwrap();
+            assert!(
+                (0.0..=crate::MAX_LENS_STRENGTH).contains(&l.strength),
+                "{l:?}"
+            );
+        }
+        assert!(overshot, "the curve should go out of range");
     }
 
     #[test]

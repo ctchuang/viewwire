@@ -504,6 +504,14 @@ between two lights, a gradient
 only between two of the same form, and an effect only between two of the
 same kind.
 
+An easing curve that overshoots, or a timeline through extreme keyframes,
+can carry a value past its valid range: an opacity above 1, a negative
+shadow radius, a lens stronger than 0.9. The viewer clamps every displayed
+value to the range its message would be validated against. The app cannot
+be trusted to keep its curves tame (philosophy, principle 6), and a value
+the viewer would reject in a message must not reach the renderer through an
+animation either.
+
 An animation can repeat: `repeat_count` more times, or forever. With
 `autoreverse` each play goes from the start value to the target and back,
 following the easing curve backward on the way back. The delay comes once,

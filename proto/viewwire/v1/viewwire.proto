@@ -531,7 +531,11 @@ message SetRoot {
 // Interpolation is linear and per component: x, y, width, and height for a
 // frame; red, green, blue, and alpha for a color; each component of a
 // transform, shadow, light, or gradient. Text, backface_visible, blend_mode,
-// and background_image cannot be animated.
+// and background_image cannot be animated. An easing curve or a keyframe
+// can take a value past its valid range; the viewer clamps each displayed
+// value to the range its message would be validated against, so a color
+// stays within 0 to 16, an opacity within 0 to 1, and a lens strength at
+// most 0.9.
 //
 // Time is measured on the viewer's clock, starting when the transaction is
 // applied.

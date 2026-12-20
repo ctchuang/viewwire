@@ -690,8 +690,9 @@ impl Scene {
             let layer = &self.layers[&id];
             animating(layer);
 
-            let opacity =
-                inherited.opacity * displayed(layer.opacity, &layer.opacity_animation, now);
+            // Clamped: an animation can overshoot.
+            let opacity = inherited.opacity
+                * displayed(layer.opacity, &layer.opacity_animation, now).clamp(0.0, 1.0);
             if opacity <= 0.0 {
                 // Nothing in this subtree can be visible.
                 continue;
@@ -1521,6 +1522,35 @@ mod tests {
         assert_eq!(
             scene.apply(&tx(vec![empty(MAX_LAYERS as u32 + 1)]), 0.0),
             Err(Error::TooManyLayers)
+        );
+    }
+
+    #[test]
+    fn an_overshooting_opacity_is_drawn_at_most_opaque() {
+        let mut scene = small_tree();
+        let mut overshoot = animate_opacity(2, Some(0.5), 1.0, 1000);
+        if let Some(Kind::Animate(animate)) = &mut overshoot.kind {
+            animate.easing = Some(v1::CubicBezier {
+                x1: 0.5,
+                y1: 100.0,
+                x2: 0.5,
+                y2: 1.0,
+            });
+        }
+        scene.apply(&tx(vec![overshoot]), 0.0).unwrap();
+        let mut out = Vec::new();
+        scene.draw(500.0, &mut out);
+        let alphas: Vec<f32> = out
+            .iter()
+            .filter_map(|command| match command {
+                DrawCommand::Fill { color, .. } => Some(color.alpha),
+                _ => None,
+            })
+            .collect();
+        assert!(!alphas.is_empty());
+        assert!(
+            alphas.iter().all(|alpha| (0.0..=1.0).contains(alpha)),
+            "{alphas:?}"
         );
     }
 
