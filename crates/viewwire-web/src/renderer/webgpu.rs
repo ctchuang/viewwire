@@ -35,6 +35,7 @@ use web_sys::{
 
 use super::Target;
 use super::frame::{ATTRIBUTES, Batch, Frame, Pass, TextSize, VERTEX_FLOATS, VERTICES_PER_QUAD};
+use super::pictures::PictureCache;
 use super::text::{TextCache, canvas_2d};
 
 const SHADER: &str = r#"
@@ -42,8 +43,8 @@ const SHADER: &str = r#"
 // premultiplied colors. Unused stops repeat the last one.
 @group(0) @binding(1) var<storage, read> gradients: array<vec4<f32>>;
 @group(0) @binding(2) var text_sampler: sampler;
-// The text of a text quad, or the image of an image quad; a placeholder for
-// other quads.
+// The text of a text quad, the image of an image quad, or the picture of a
+// picture quad; a placeholder for other quads.
 @group(1) @binding(0) var text_texture: texture_2d<f32>;
 
 const GRADIENT_TEXELS: u32 = 10u;
@@ -279,6 +280,10 @@ fn fragment_main(v: Varyings) -> @location(0) vec4<f32> {
     } else if (v.kind == 5u) {
         color = texel * v.color.a;
         coverage = frame_coverage(v, dx, dy);
+    } else if (v.kind == 6u) {
+        // Premultiplied, tinted by the light and opacity.
+        color = texel * v.color;
+        coverage = frame_coverage(v, dx, dy);
     } else if (v.kind == 1u) {
         coverage = texel.a;
         if (v.corner_radius > 0.0) {
@@ -386,6 +391,7 @@ pub struct WebGpu {
     /// For quads without text.
     placeholder_text: TextTexture,
     texts: TextCache<TextTexture>,
+    pictures: PictureCache<TextTexture>,
     /// The offscreen images, by number, kept between frames.
     images: Vec<Image>,
     /// Two canvases that text mipmaps are drawn into, each level from the
@@ -507,6 +513,7 @@ impl WebGpu {
             shared_bind_group,
             placeholder_text,
             texts: TextCache::new(),
+            pictures: PictureCache::new(),
             images: Vec::new(),
             mip_canvases: [canvas_2d()?, canvas_2d()?],
             hdr,
@@ -519,12 +526,23 @@ impl WebGpu {
         self.hdr
     }
 
+    /// Whether pictures have loaded since the last frame.
+    pub fn has_picture_arrivals(&self) -> bool {
+        self.pictures.has_arrivals()
+    }
+
     /// Clears the canvas and draws `commands`, building them into `frame`.
     pub fn render(&mut self, commands: &[DrawCommand], target: &Target, frame: &mut Frame) {
         self.texts.begin_frame();
         {
             let (device, layout, mip_canvases) =
                 (&self.device, &self.text_layout, &self.mip_canvases);
+            // Pictures are uploaded like text: premultiplied, with mipmaps.
+            self.pictures.begin_frame(target.now, |canvas, size| {
+                upload_text(device, layout, mip_canvases, canvas, size)
+                    .inspect_err(|error| warn(&format!("cannot upload a picture: {error:?}")))
+                    .ok()
+            });
             let mut texts = self.texts.source(target.rasterizer, |canvas, size| {
                 upload_text(device, layout, mip_canvases, canvas, size)
                     .inspect_err(|error| warn(&format!("cannot upload text: {error:?}")))
@@ -536,12 +554,15 @@ impl WebGpu {
                 target.scale,
                 self.hdr.is_ok(),
                 &mut texts,
+                &mut self.pictures,
             );
         }
         if let Err(error) = self.submit(target, frame) {
             warn(&format!("cannot render: {error:?}"));
         }
         self.texts.free_unused(|text| text.texture.destroy());
+        self.pictures
+            .free_unused(|picture| picture.texture.destroy());
     }
 
     fn submit(&mut self, target: &Target, frame: &Frame) -> Result<(), JsValue> {
@@ -615,6 +636,10 @@ impl WebGpu {
                 },
                 Batch::Image { first, image, .. } => match self.images.get(*image) {
                     Some(image) => (*first, VERTICES_PER_QUAD, &image.bind_group),
+                    None => continue,
+                },
+                Batch::Picture { first, url, .. } => match self.pictures.texture(url) {
+                    Some(picture) => (*first, VERTICES_PER_QUAD, &picture.bind_group),
                     None => continue,
                 },
             };
@@ -812,8 +837,8 @@ fn pipeline(
     device.create_render_pipeline(&descriptor)
 }
 
-/// Uploads the rasterized text in `canvas` as a texture with a full chain of
-/// mipmaps, each drawn by the 2D canvas at half the size of the one before.
+/// Uploads the rasterized text or the picture in `canvas` as a texture with
+/// a full chain of mipmaps, each drawn by the 2D canvas at half the size of the one before.
 fn upload_text(
     device: &GpuDevice,
     layout: &GpuBindGroupLayout,

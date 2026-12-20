@@ -24,6 +24,7 @@ use super::frame::{
     ATTRIBUTES, Batch, Frame, GRADIENT_FLOATS, GRADIENT_TEXELS, Pass, TextSize, VERTEX_FLOATS,
     VERTICES_PER_QUAD,
 };
+use super::pictures::PictureCache;
 use super::text::TextCache;
 
 const VERTEX_SHADER: &str = r#"#version 300 es
@@ -46,7 +47,7 @@ in float a_sigma;
 // Radius of the corners of the frame and of the shadow's rectangle.
 in float a_corner_radius;
 // 0: fill, 1: text, 2: shadow, 3: linear gradient, 4: radial gradient,
-// 5: offscreen image through a lens.
+// 5: offscreen image through a lens, 6: downloaded picture.
 in float a_kind;
 in vec4 a_color;
 // The highlight: the vector toward the eye (not normalized), the unit normal,
@@ -260,6 +261,10 @@ void main() {
         vec2 uv = lens_uv(v_uv);
         color = texture(u_texture, vec2(uv.x, 1.0 - uv.y)) * v_color.a;
         coverage = frame_coverage();
+    } else if (v_kind == 6) {
+        // Premultiplied, tinted by the light and opacity.
+        color = texture(u_texture, v_uv) * v_color;
+        coverage = frame_coverage();
     } else if (v_kind == 1) {
         coverage = texture(u_texture, v_uv).a;
         if (v_corner_radius > 0.0) {
@@ -309,6 +314,7 @@ pub struct WebGl {
     buffer: WebGlBuffer,
     gradient_texture: WebGlTexture,
     texts: TextCache<WebGlTexture>,
+    pictures: PictureCache<WebGlTexture>,
     /// The offscreen images, by number, kept between frames.
     images: Vec<Image>,
     /// Size of the canvas in device pixels.
@@ -379,6 +385,7 @@ impl WebGl {
             buffer,
             gradient_texture,
             texts: TextCache::new(),
+            pictures: PictureCache::new(),
             images: Vec::new(),
             canvas_size: (canvas.width() as i32, canvas.height() as i32),
         })
@@ -389,10 +396,18 @@ impl WebGl {
         self.canvas_size = (width as i32, height as i32);
     }
 
+    /// Whether pictures have loaded since the last frame.
+    pub fn has_picture_arrivals(&self) -> bool {
+        self.pictures.has_arrivals()
+    }
+
     /// Clears the canvas and draws `commands`, building them into `frame`.
     pub fn render(&mut self, commands: &[DrawCommand], target: &Target, frame: &mut Frame) {
         self.texts.begin_frame();
         let gl = &self.gl;
+        // Pictures are uploaded like text: premultiplied, with mipmaps.
+        self.pictures
+            .begin_frame(target.now, |canvas, size| upload_text(gl, canvas, size));
         let mut texts = self.texts.source(target.rasterizer, |canvas, size| {
             upload_text(gl, canvas, size)
         });
@@ -403,6 +418,7 @@ impl WebGl {
             target.scale,
             false,
             &mut texts,
+            &mut self.pictures,
         );
         let (width, height) = target.logical_size;
         if width > 0.0 && height > 0.0 {
@@ -413,6 +429,8 @@ impl WebGl {
         }
         let gl = &self.gl;
         self.texts
+            .free_unused(|texture| gl.delete_texture(Some(&texture)));
+        self.pictures
             .free_unused(|texture| gl.delete_texture(Some(&texture)));
     }
 
@@ -488,6 +506,13 @@ impl WebGl {
                         continue;
                     };
                     gl.bind_texture(Gl::TEXTURE_2D, Some(&image.texture));
+                    gl.draw_arrays(Gl::TRIANGLES, *first as i32, VERTICES_PER_QUAD as i32);
+                }
+                Batch::Picture { first, url, .. } => {
+                    let Some(texture) = self.pictures.texture(url) else {
+                        continue;
+                    };
+                    gl.bind_texture(Gl::TEXTURE_2D, Some(texture));
                     gl.draw_arrays(Gl::TRIANGLES, *first as i32, VERTICES_PER_QUAD as i32);
                 }
             }
@@ -571,7 +596,8 @@ impl WebGl {
     }
 }
 
-/// Uploads the rasterized text in `canvas` as a mipmapped texture.
+/// Uploads the rasterized text or the picture in `canvas` as a mipmapped
+/// texture.
 fn upload_text(gl: &Gl, canvas: &HtmlCanvasElement, _size: TextSize) -> Option<WebGlTexture> {
     let texture = gl.create_texture()?;
     gl.bind_texture(Gl::TEXTURE_2D, Some(&texture));

@@ -94,6 +94,7 @@ features = [
     "gpu_shader_stage",
     "gpu_texture_usage",
     "HtmlCanvasElement",
+    "HtmlImageElement",
     "Location",
     "MediaQueryList",
     "MessageEvent",

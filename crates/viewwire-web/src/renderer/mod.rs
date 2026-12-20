@@ -2,12 +2,14 @@
 //! browser supports it and WebGL 2 elsewhere.
 //!
 //! Both renderers draw the same vertices, built by [`frame`], with ports of
-//! the same shader, and take text from [`text`]. The page can choose one
+//! the same shader, and take text from [`text`] and downloaded pictures from
+//! [`pictures`]. The page can choose one
 //! with `renderer=webgpu` or `renderer=webgl` in its query string; without
 //! it, WebGPU is tried first, and the reason it is not used is kept for the
 //! page's debug overlay.
 
 mod frame;
+mod pictures;
 mod text;
 mod webgl;
 mod webgpu;
@@ -27,6 +29,8 @@ pub struct Target<'a> {
     pub logical_size: (f32, f32),
     /// Device pixels per logical pixel.
     pub scale: f32,
+    /// The time of the frame, in milliseconds.
+    pub now: f64,
     pub rasterizer: &'a Rasterizer,
 }
 
@@ -128,10 +132,21 @@ impl Renderer {
         self.logical_size
     }
 
-    pub fn render(&mut self, commands: &[DrawCommand]) {
+    /// Whether pictures have loaded since the last frame, so that the next
+    /// one should be drawn even if nothing else changed.
+    pub fn has_picture_arrivals(&self) -> bool {
+        match &self.backend {
+            Backend::WebGl(webgl) => webgl.has_picture_arrivals(),
+            Backend::WebGpu(webgpu) => webgpu.has_picture_arrivals(),
+        }
+    }
+
+    /// Draws `commands` at time `now`, in milliseconds.
+    pub fn render(&mut self, commands: &[DrawCommand], now: f64) {
         let target = Target {
             logical_size: self.logical_size,
             scale: self.device_pixel_ratio,
+            now,
             rasterizer: &self.rasterizer,
         };
         match &mut self.backend {

@@ -6,14 +6,19 @@
 //! Every layer is a quad whose corners are mapped by the layer's matrix to
 //! homogeneous clip coordinates; the GPU does the perspective divide, so
 //! texture coordinates are interpolated correctly on tilted layers. What the
-//! fragment shader does with a quad (fill, text, shadow, gradient, or an
-//! image drawn through an effect) and everything it needs for that travel as
+//! fragment shader does with a quad (fill, text, shadow, gradient, picture,
+//! or an image drawn through an effect) and everything it needs for that travel as
 //! vertex attributes, except gradient stops, which are too many and go in a
 //! separate table.
+//!
+//! A downloaded image, a layer's `background_image`, is called a picture
+//! here, to tell it from the offscreen images of subtrees.
 //!
 //! A frame is drawn in passes: one into each offscreen image of a subtree
 //! with an effect, then one onto the screen. A pass comes before every pass
 //! that draws its image, so each is drawn in one go.
+
+use std::rc::Rc;
 
 use viewwire_viewer::{
     BlendMode, Color, DrawCommand, Font, Gradient, GradientShape, Highlight, HorizontalAlignment,
@@ -83,6 +88,8 @@ enum Kind {
     },
     /// An offscreen image, drawn through an effect and clipped to the frame.
     Image(SubtreeEffect),
+    /// A downloaded picture, tinted and clipped to the frame.
+    Picture,
 }
 
 /// The size of a rasterized line of text, in device pixels.
@@ -102,6 +109,14 @@ pub trait TextSource {
     /// Makes sure the text known as `key` is rasterized, and returns its
     /// size, or `None` if it has no visible size.
     fn text(&mut self, key: &str, content: &str, css_font: &str) -> Option<TextSize>;
+}
+
+/// Where downloaded pictures come from: a renderer downloads, uploads, and
+/// caches them.
+pub trait PictureSource {
+    /// The size in pixels of the picture at `url`, if it has loaded; if it
+    /// has not, starts downloading it unless that has begun or failed.
+    fn picture(&mut self, url: &Rc<str>) -> Option<(u32, u32)>;
 }
 
 /// A range of the vertices drawn with one draw call.
@@ -124,14 +139,21 @@ pub enum Batch {
         image: usize,
         blend: BlendMode,
     },
+    /// One quad showing the downloaded picture at `url`.
+    Picture {
+        first: usize,
+        url: Rc<str>,
+        blend: BlendMode,
+    },
 }
 
 impl Batch {
     pub fn blend(&self) -> BlendMode {
         match self {
-            Batch::Fills { blend, .. } | Batch::Text { blend, .. } | Batch::Image { blend, .. } => {
-                *blend
-            }
+            Batch::Fills { blend, .. }
+            | Batch::Text { blend, .. }
+            | Batch::Image { blend, .. }
+            | Batch::Picture { blend, .. } => *blend,
         }
     }
 }
@@ -175,7 +197,8 @@ pub struct Frame {
 impl Frame {
     /// Fills the frame from `commands`, for a drawing area of `logical_size`
     /// at `scale` device pixels per logical pixel, getting text from
-    /// `texts`. `hdr` says whether colors brighter than SDR white are shown.
+    /// `texts` and pictures from `pictures`. `hdr` says whether colors
+    /// brighter than SDR white are shown.
     pub fn build(
         &mut self,
         commands: &[DrawCommand],
@@ -183,6 +206,7 @@ impl Frame {
         scale: f32,
         hdr: bool,
         texts: &mut impl TextSource,
+        pictures: &mut impl PictureSource,
     ) {
         self.max_highlight_brightness = if hdr { f32::INFINITY } else { 1.0 };
         self.vertices.clear();
@@ -253,8 +277,25 @@ impl Frame {
                     highlight,
                     blend,
                 } => self.push_text(quad, text, *color, highlight, *blend, texts),
-                // Images are not downloaded yet.
-                DrawCommand::Image { .. } => {}
+                DrawCommand::Image {
+                    quad,
+                    url,
+                    tint,
+                    highlight,
+                    blend,
+                } => {
+                    if let Some(size) = pictures.picture(url) {
+                        let area = fill_area(quad);
+                        let uv = cover_uv(quad, area, size);
+                        let first =
+                            self.push_vertices(quad, area, uv, Kind::Picture, *tint, highlight);
+                        self.current().pass.batches.push(Batch::Picture {
+                            first,
+                            url: url.clone(),
+                            blend: *blend,
+                        });
+                    }
+                }
                 DrawCommand::BeginOffscreen {
                     width,
                     height,
@@ -474,6 +515,25 @@ fn fill_area(quad: &Quad) -> [f32; 4] {
     [-m, -m, quad.width + m, quad.height + m]
 }
 
+/// Texture coordinates (left, top, right, bottom) of `area`, in the
+/// coordinates of `quad`, for a picture of `size` pixels that covers the
+/// quad: scaled to keep its aspect ratio, centered, and cropped on the
+/// sides that overflow.
+fn cover_uv(quad: &Quad, area: [f32; 4], size: (u32, u32)) -> [f32; 4] {
+    let (width, height) = (quad.width.max(1e-6), quad.height.max(1e-6));
+    let picture_aspect = size.0.max(1) as f32 / size.1.max(1) as f32;
+    let frame_aspect = width / height;
+    // The fraction of the picture's width and height that shows.
+    let (shown_u, shown_v) = if picture_aspect > frame_aspect {
+        (frame_aspect / picture_aspect, 1.0)
+    } else {
+        (1.0, picture_aspect / frame_aspect)
+    };
+    let u = |x: f32| (1.0 - shown_u) / 2.0 + x / width * shown_u;
+    let v = |y: f32| (1.0 - shown_v) / 2.0 + y / height * shown_v;
+    [u(area[0]), v(area[1]), u(area[2]), v(area[3])]
+}
+
 /// Maps the homogeneous positions of `vertices` from units of a drawing area
 /// of `width` by `height`, with y down, to clip space, with y up, before the
 /// divide by w.
@@ -531,6 +591,7 @@ fn push_quad(
             0.0,
             5.0,
         ),
+        Kind::Picture => ([0.0; 4], 0.0, 6.0),
     };
     let a = color.alpha;
     let rgba = [color.red * a, color.green * a, color.blue * a, a];
@@ -585,10 +646,20 @@ mod tests {
 
     use super::*;
 
-    /// Text of a fixed size, recording what was asked for.
+    /// Text of a fixed size, recording what was asked for, and pictures, of
+    /// which only those whose path contains "loaded" have loaded, at 400 by
+    /// 100 pixels.
     #[derive(Default)]
     struct FixedText {
         asked: Vec<String>,
+        pictures_asked: Vec<String>,
+    }
+
+    impl PictureSource for FixedText {
+        fn picture(&mut self, url: &Rc<str>) -> Option<(u32, u32)> {
+            self.pictures_asked.push(url.to_string());
+            url.contains("loaded").then_some((400, 100))
+        }
     }
 
     impl TextSource for FixedText {
@@ -666,7 +737,16 @@ mod tests {
         scene.draw(0.0, &mut commands);
         let mut frame = Frame::default();
         let mut texts = FixedText::default();
-        frame.build(&commands, (200.0, 100.0), 2.0, hdr, &mut texts);
+        let mut pictures = FixedText::default();
+        frame.build(
+            &commands,
+            (200.0, 100.0),
+            2.0,
+            hdr,
+            &mut texts,
+            &mut pictures,
+        );
+        texts.pictures_asked = pictures.pictures_asked;
         (frame, texts)
     }
 
@@ -881,5 +961,54 @@ mod tests {
             css_font(&font, 2.0),
             "italic 700 20px \"Inter\", sans-serif"
         );
+    }
+
+    fn picture(url: &str) -> v1::LayerProperties {
+        v1::LayerProperties {
+            background_image: Some(v1::Image {
+                url: url.to_owned(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_picture_covers_its_frame_and_is_cropped_on_the_overflowing_sides() {
+        let quad = |width, height| Quad {
+            transform: viewwire_viewer::Mat4::IDENTITY,
+            width,
+            height,
+            corner_radius: 0.0,
+        };
+        // 4:1 on 2:1: half the width shows, in the middle.
+        let wide = cover_uv(&quad(100.0, 50.0), [0.0, 0.0, 100.0, 50.0], (400, 100));
+        assert_eq!(wide, [0.25, 0.0, 0.75, 1.0]);
+        // 1:4 on 2:1: an eighth of the height shows.
+        let tall = cover_uv(&quad(100.0, 50.0), [0.0, 0.0, 100.0, 50.0], (100, 400));
+        assert_eq!(tall, [0.0, 0.4375, 1.0, 0.5625]);
+    }
+
+    #[test]
+    fn a_picture_is_drawn_once_it_has_loaded() {
+        let (frame, texts) = frame_of(vec![picture("/loaded.jpg"), picture("/later.jpg")]);
+        assert_eq!(texts.pictures_asked, ["/loaded.jpg", "/later.jpg"]);
+        // Only the loaded one is drawn.
+        let pictures: Vec<_> = frame
+            .screen_batches()
+            .iter()
+            .filter_map(|batch| match batch {
+                Batch::Picture { first, url, .. } => Some((*first, url.to_string())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(pictures.len(), 1);
+        let (first, url) = &pictures[0];
+        assert_eq!(url, "/loaded.jpg");
+        let vertex = &frame.vertices[first * VERTEX_FLOATS..];
+        assert_eq!(vertex[15], 6.0, "kind");
+        // Opaque white, untinted.
+        assert_eq!(&vertex[16..20], &[1.0; 4]);
+        // 4:1 on the 2:1 frame: the middle half of its width.
+        assert_eq!(&vertex[3..5], &[0.25, 0.0]);
     }
 }

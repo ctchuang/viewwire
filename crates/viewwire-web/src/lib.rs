@@ -213,10 +213,12 @@ impl Viewer {
         }
         self.send_moves();
         let now = now();
-        if self.dirty || self.animating || resized {
+        // A picture that has loaded is drawn as soon as it is uploaded.
+        let pictures_arrived = self.renderer.has_picture_arrivals();
+        if self.dirty || self.animating || resized || pictures_arrived {
             self.draw_list.clear();
             self.animating = self.scene.draw(now, &mut self.draw_list);
-            self.renderer.render(&self.draw_list);
+            self.renderer.render(&self.draw_list, now);
             self.dirty = false;
             self.frame_counter.drawn();
         }

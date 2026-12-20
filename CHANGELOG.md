@@ -42,6 +42,10 @@ a one-line summary.
   round trip.
 - `DrawCommand::flatten_offscreen` places what offscreen images hold on
   screen, for tests.
+- Background images: a layer's `background_image` names an image by its
+  path on the origin the session came from, and the viewer downloads it
+  with HTTP GET and draws it over the background color, scaled to cover the
+  frame. Design decision 9, which partly answers open question 2.
 
 ## [0.1.5] - 2026-12-20
 
