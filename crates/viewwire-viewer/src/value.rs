@@ -15,8 +15,9 @@ pub struct Rect {
     pub height: f32,
 }
 
-/// An sRGB color with straight (non-premultiplied) alpha, each component in
-/// the range 0 to 1. The default is fully transparent.
+/// An sRGB color with straight (non-premultiplied) alpha: red, green, and
+/// blue in the range 0 to 16, above 1 for HDR, and alpha in the range 0 to
+/// 1. The default is fully transparent.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Color {
     pub red: f32,
@@ -156,7 +157,7 @@ impl Perspective {
 
 /// Largest allowed shadow blur radius, in logical pixels.
 pub const MAX_SHADOW_RADIUS: f32 = 1000.0;
-/// Largest allowed diffuse or ambient strength of a light.
+/// Largest allowed diffuse, ambient, or specular strength of a light.
 pub const MAX_LIGHT_STRENGTH: f32 = 10.0;
 
 /// A drop shadow; see the `Shadow` message. The default is fully transparent,
