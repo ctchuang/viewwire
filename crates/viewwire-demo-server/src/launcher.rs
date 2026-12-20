@@ -7,17 +7,33 @@
 //! app beneath it, so the icon's color fills the space while the app fades
 //! in or out.
 //!
-//! Behind the icons, glowing particles drift and breathe. They are part of
-//! the home screen, so they zoom and fade with it, and while an app runs
-//! they are hidden and cost nothing.
+//! Behind the icons, glowing particles drift and breathe. When an app opens
+//! they burst: they move above the app and fly off the screen, growing and
+//! fading, and while it runs they are hidden and cost nothing. When it
+//! closes they gather back behind the icons.
+//!
+//! Each icon is under a dome of glass: a lens magnifies its face, a gradient
+//! lights the dome from the top left and darkens its rim, and every half
+//! minute a band of light sweeps across it, from one icon to the next. The
+//! viewer runs all of it; the launcher sends nothing while it plays.
+//!
+//! An icon that the mouse enters swells by a tenth and wobbles back like
+//! jelly, a timeline of keyframes that the viewer plays. Only a mouse over
+//! an icon lights its glass: the light
+//! comes in from the pointer's side of the icon's center, at an angle that
+//! grows with the pointer's distance from it, and the dome's highlight moves
+//! to where a dome would reflect it. The viewer reports the pointer's
+//! movement and the launcher answers, so this lags by a round trip; the
+//! highlight glides toward each new place to hide the steps.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use viewwire_app::widgets::Particles;
 use viewwire_app::{
-    App, Color, CubicBezier, Embedded, Font, HorizontalAlignment, LayerId, PointerEvent,
-    PointerPhase, Props, Rect, Text, Transform, Transition, Ui, easing, hex, rect,
+    App, BlendMode, Color, CubicBezier, Embedded, Font, Gradient, HorizontalAlignment, Keyframes,
+    LayerId, PointerEvent, PointerPhase, Props, Rect, SubtreeEffect, Text, Transform, Transition,
+    Ui, brighter, easing, hex, rect, rgba,
 };
 
 use crate::{calculator, cards};
@@ -44,8 +60,11 @@ const MARGIN: f32 = 0.7 * TILE_SIZE;
 const COLUMN_GAP: f32 = 0.65 * TILE_SIZE;
 /// Space between the bottom of a label and the icon below.
 const ROW_GAP: f32 = 0.4 * TILE_SIZE;
-/// Opacity of a pressed icon or button.
+/// Opacity of a pressed icon or button, as a fraction of its usual opacity.
 const PRESSED_OPACITY: f32 = 0.6;
+/// Opacity of an icon, glass and all, so that the glowing particles behind
+/// it show through a little.
+const ICON_OPACITY: f32 = 0.8;
 const OPEN_MS: u32 = 420;
 const CLOSE_MS: u32 = 360;
 /// Fast at first and settling gently, like something thrown into place.
@@ -57,6 +76,42 @@ const ZOOM_EASING: CubicBezier = CubicBezier {
 };
 /// How much the home screen grows toward the viewer as an app opens.
 const HOME_ZOOM: f32 = 1.15;
+/// How much the glass magnifies the middle of an icon: 1 / (1 - strength).
+const LENS_STRENGTH: f32 = 0.4;
+/// How often the band of light sweeps across each icon.
+const SHINE_PERIOD_MS: u32 = 30_000;
+/// How long the band takes to cross an icon.
+const SHINE_SWEEP_MS: f32 = 350.0;
+/// How much later the band crosses each next icon.
+const SHINE_STAGGER_MS: u32 = 80;
+/// Where the band's center starts and ends crossing an icon, in fractions of
+/// its width: just outside it on either side.
+const SHINE_ENTER: f32 = -0.3;
+const SHINE_EXIT: f32 = 1.3;
+/// How bright the band's middle is, as a multiple of SDR white, for HDR
+/// displays; others show it as white.
+const SHINE_INTENSITY: f32 = 2.5;
+/// How high above the icon the pointer's light is, in icon sizes: the lower,
+/// the lower the angle its light comes in at near the edges, and the further
+/// out the highlight moves.
+const HOVER_LIGHT_HEIGHT: f32 = 0.25;
+/// How long the highlight takes to glide to the pointer's latest position:
+/// about the time between two reports, so that it keeps moving between them.
+const HOVER_FOLLOW_MS: u32 = 120;
+/// How long the highlight takes to settle back when the pointer goes.
+const HOVER_RELEASE_MS: u32 = 400;
+/// Where the dome's highlight is when nothing hovers, in fractions of the
+/// icon's size.
+const DOME_LIGHT: [f32; 2] = [0.35, 0.25];
+/// How much an icon swells when the mouse enters it, how long it wobbles,
+/// and the scales it passes through on the way back to its size: twice
+/// back and forth, less each time.
+const JELLY_MS: u32 = 700;
+const JELLY_KEYFRAMES: [(f32, f32); 4] = [(0.18, 1.1), (0.42, 0.95), (0.66, 1.05), (0.85, 0.98)];
+/// How much further from the center than the highlight, on the other side,
+/// the light that the dome focuses gathers.
+const CAUSTIC_REACH: f32 = 1.4;
+
 /// How often to check whether a closing app can be removed.
 const CLOSING_TICK: Duration = Duration::from_millis(50);
 
@@ -97,6 +152,11 @@ struct Icon {
     /// Holds the tile and the label.
     layer: LayerId,
     tile: LayerId,
+    /// The dome's reflection of the light, which follows a hovering pointer.
+    dome: LayerId,
+    /// The light the dome focuses on the far side, which moves with it.
+    caustic: LayerId,
+    color: Color,
 }
 
 struct Running {
@@ -131,6 +191,8 @@ pub struct Launcher {
     closing: Option<Closing>,
     /// Where each pointer that is down went down.
     pressed: HashMap<u32, Target>,
+    /// The icon the pointer is over, which it lights.
+    hovered: Option<usize>,
 }
 
 impl Launcher {
@@ -220,6 +282,11 @@ impl Launcher {
     fn open(&mut self, ui: &mut Ui, index: usize) {
         // An app still closing goes at once: the slot holds one app.
         self.finish_closing(ui);
+        self.unhover(ui);
+        self.place_particles(ui, false);
+        if let Some(particles) = &self.particles {
+            particles.burst(ui);
+        }
         let entry = &ENTRIES[index];
         let slot = self.slot.unwrap();
         let slot_frame = Self::slot_frame(ui);
@@ -252,7 +319,7 @@ impl Launcher {
             Props::new()
                 .background_color(icon_color)
                 .text(glyph_text(entry.glyph))
-                .opacity(1.0),
+                .opacity(ICON_OPACITY),
         );
         ui.animate_from(
             self.zoom.unwrap(),
@@ -287,6 +354,10 @@ impl Launcher {
         let Some(running) = self.running.take() else {
             return;
         };
+        self.place_particles(ui, true);
+        if let Some(particles) = &self.particles {
+            particles.gather(ui, CLOSE_MS);
+        }
         let slot_frame = Self::slot_frame(ui);
         let tile = self.tile_rect(ui, running.index);
         let zoom = Transition::new(CLOSE_MS, ZOOM_EASING);
@@ -310,7 +381,10 @@ impl Launcher {
         ui.set(zoom_layer, Props::new().opacity(1.0));
         ui.animate(
             zoom_layer,
-            Props::new().frame(tile).corner_radius(TILE_CORNER_RADIUS),
+            Props::new()
+                .frame(tile)
+                .corner_radius(TILE_CORNER_RADIUS)
+                .opacity(ICON_OPACITY),
             zoom,
         );
         ui.animate(
@@ -342,14 +416,133 @@ impl Launcher {
 
     /// Shows `target` pressed or not.
     fn show_pressed(&self, ui: &mut Ui, target: Target, pressed: bool) {
-        let layer = match target {
-            Target::Icon(index) => self.icons[index].tile,
-            Target::HomeButton => self.home_button.unwrap(),
+        let (layer, opacity) = match target {
+            Target::Icon(index) => (self.icons[index].tile, ICON_OPACITY),
+            Target::HomeButton => (self.home_button.unwrap(), 1.0),
             Target::App => return,
         };
-        let opacity = if pressed { PRESSED_OPACITY } else { 1.0 };
+        let opacity = if pressed {
+            PRESSED_OPACITY * opacity
+        } else {
+            opacity
+        };
         ui.set(layer, Props::new().opacity(opacity));
     }
+
+    /// Lights the icon under a pointer at (`x`, `y`) from the pointer, and
+    /// lets any other settle.
+    fn hover(&mut self, ui: &mut Ui, x: f32, y: f32) {
+        let over = if self.closing.is_some() {
+            None
+        } else {
+            (0..self.icons.len()).find(|&index| contains(self.tile_rect(ui, index), x, y))
+        };
+        if over != self.hovered {
+            self.unhover(ui);
+        }
+        let Some(index) = over else {
+            return;
+        };
+        if self.hovered.is_none() {
+            self.wobble(ui, index);
+        }
+        let tile = self.tile_rect(ui, index);
+        let (u, v) = ((x - tile.x) / tile.width, (y - tile.y) / tile.height);
+        let follow = Transition::new(HOVER_FOLLOW_MS, easing::EASE_OUT);
+        self.icons[index].light(ui, reflection(u, v), true, follow);
+        self.hovered = Some(index);
+    }
+
+    /// Swells icon `index` and lets it wobble back to its size.
+    fn wobble(&self, ui: &mut Ui, index: usize) {
+        let scale = |s| Props::new().transform(Transform::new().scale(s, s));
+        let keyframes = JELLY_KEYFRAMES
+            .iter()
+            .fold(Keyframes::new(), |keyframes, &(offset, s)| {
+                keyframes.at(offset, scale(s))
+            })
+            .ease_each(easing::EASE_IN_OUT);
+        ui.animate_through(
+            self.icons[index].tile,
+            Props::new(),
+            keyframes,
+            scale(1.0),
+            Transition::new(JELLY_MS, easing::LINEAR),
+        );
+    }
+
+    /// Puts the particles behind the icons, or above everything but the
+    /// bar, where they can fly over an opening app.
+    fn place_particles(&self, ui: &mut Ui, behind_icons: bool) {
+        let particles = self.particles.as_ref().unwrap().layer();
+        let (home, zoom, slot, bar) = (
+            self.home.unwrap(),
+            self.zoom.unwrap(),
+            self.slot.unwrap(),
+            self.bar.unwrap(),
+        );
+        if behind_icons {
+            let home_layers: Vec<LayerId> = std::iter::once(particles)
+                .chain(self.icons.iter().map(|icon| icon.layer))
+                .collect();
+            ui.set_children(home, &home_layers);
+            ui.set_children(self.background.unwrap(), &[home, zoom, slot, bar]);
+        } else {
+            ui.set_children(
+                self.background.unwrap(),
+                &[home, zoom, slot, particles, bar],
+            );
+        }
+    }
+
+    /// Lets the hovered icon, if any, settle back.
+    fn unhover(&mut self, ui: &mut Ui) {
+        if let Some(index) = self.hovered.take() {
+            let release = Transition::new(HOVER_RELEASE_MS, easing::EASE_OUT);
+            self.icons[index].light(ui, DOME_LIGHT, false, release);
+        }
+    }
+}
+
+impl Icon {
+    /// Moves the glass's lighting to a highlight at `highlight`, in fractions
+    /// of the icon's size, under the pointer's stronger light if `lit`.
+    fn light(&self, ui: &mut Ui, highlight: [f32; 2], lit: bool, transition: Transition) {
+        ui.animate(
+            self.dome,
+            Props::new().background_gradient(dome_gradient(highlight, lit)),
+            transition,
+        );
+        ui.animate(
+            self.caustic,
+            Props::new().background_gradient(caustic_gradient(highlight, self.color, lit)),
+            transition,
+        );
+    }
+}
+
+fn contains(frame: Rect, x: f32, y: f32) -> bool {
+    (frame.x..frame.x + frame.width).contains(&x) && (frame.y..frame.y + frame.height).contains(&y)
+}
+
+/// Where a glass dome over the icon reflects the pointer's light toward the
+/// viewer, in fractions of the icon's size, with the pointer at (`u`, `v`).
+///
+/// The light shines from `HOVER_LIGHT_HEIGHT` above the pointer, so its
+/// direction from the icon's center leans toward the pointer, the more the
+/// further the pointer is from the center. The viewer looks straight down,
+/// so the highlight is where the dome's normal is halfway between the light
+/// and the viewer; on a dome as wide as the icon, that point lies the
+/// half vector's sideways part times the radius from the center.
+fn reflection(u: f32, v: f32) -> [f32; 2] {
+    let light = normalize([u - 0.5, v - 0.5, HOVER_LIGHT_HEIGHT]);
+    let half = normalize([light[0], light[1], light[2] + 1.0]);
+    [0.5 + 0.5 * half[0], 0.5 + 0.5 * half[1]]
+}
+
+fn normalize([x, y, z]: [f32; 3]) -> [f32; 3] {
+    let length = (x * x + y * y + z * z).sqrt();
+    [x / length, y / length, z / length]
 }
 
 /// The top-left corners of `count` icons on a screen `width` wide. As on a
@@ -391,6 +584,112 @@ fn home_transform(ui: &Ui, tile: Rect, scale: f32) -> Transform {
     )
 }
 
+/// An icon's tile for `entry`: its face under a lens, the dome's lighting,
+/// the edge that glass reflects more of, the light the dome focuses on the far
+/// side, the dome's reflection of the light, and the band of light, which
+/// sweeps across `delay_ms` after the first icon's. Returns the tile, the
+/// reflection, and the focused light.
+fn glass_tile(ui: &mut Ui, entry: &Entry, delay_ms: u32) -> (LayerId, LayerId, LayerId) {
+    let whole = rect(0.0, 0.0, TILE_SIZE, TILE_SIZE);
+    let layer = |props: Props| props.frame(whole).corner_radius(TILE_CORNER_RADIUS);
+    let face = ui.create_layer(
+        layer(Props::new())
+            .background_color(hex(entry.color))
+            .text(glyph_text(entry.glyph))
+            .text_color(hex(0xffffff))
+            .subtree_effect(SubtreeEffect::lens(LENS_STRENGTH)),
+    );
+    let rim = ui.create_layer(layer(Props::new()).background_gradient(rim_gradient()));
+    let caustic = ui.create_layer(
+        layer(Props::new())
+            .background_gradient(caustic_gradient(DOME_LIGHT, hex(entry.color), false))
+            .blend_mode(BlendMode::Add),
+    );
+    let dome =
+        ui.create_layer(layer(Props::new()).background_gradient(dome_gradient(DOME_LIGHT, false)));
+    let shine = ui.create_layer(
+        layer(Props::new())
+            .background_gradient(shine_gradient(SHINE_ENTER))
+            .blend_mode(BlendMode::Add),
+    );
+    // The band moves on at the same speed long after it has left the icon,
+    // so that it crosses the icon once per period.
+    let travel = (SHINE_EXIT - SHINE_ENTER) * SHINE_PERIOD_MS as f32 / SHINE_SWEEP_MS;
+    ui.animate(
+        shine,
+        Props::new().background_gradient(shine_gradient(SHINE_ENTER + travel)),
+        Transition::new(SHINE_PERIOD_MS, easing::LINEAR)
+            .delay(delay_ms)
+            .forever(),
+    );
+    let tile = ui.create_layer(layer(Props::new()).opacity(ICON_OPACITY));
+    ui.set_children(tile, &[face, rim, caustic, dome, shine]);
+    (tile, dome, caustic)
+}
+
+/// The glass dome's reflection of the light: a small, sharp highlight at
+/// `light`, in fractions of the icon's size, with a faint halo, and a darker
+/// far rim. Only under the pointer's light, if `lit`, is there a highlight,
+/// brighter than white on HDR displays. A broad, soft
+/// highlight would look like plastic; glass reflects the light source
+/// itself.
+fn dome_gradient(light: [f32; 2], lit: bool) -> Gradient {
+    let (alpha, intensity, halo) = if lit {
+        (0.9, 2.4, 0.12)
+    } else {
+        (0.0, 1.0, 0.0)
+    };
+    let core = brighter(rgba(1.0, 1.0, 1.0, alpha), intensity);
+    Gradient::radial(light, [0.95, 0.95])
+        .stop(0.0, core)
+        .stop(0.03, core)
+        .stop(0.1, rgba(1.0, 1.0, 1.0, halo))
+        .stop(0.5, rgba(1.0, 1.0, 1.0, 0.0))
+        .stop(0.75, rgba(0.0, 0.0, 0.0, 0.0))
+        .stop(1.0, rgba(0.0, 0.0, 0.0, 0.3))
+}
+
+/// The light a dome focuses: a glow in the icon's own `color`, lightened,
+/// on the far side of the center from the highlight at `highlight`, near the
+/// rim, only under the pointer's light, if `lit`. Drawn additively.
+fn caustic_gradient(highlight: [f32; 2], color: Color, lit: bool) -> Gradient {
+    let (alpha, intensity) = if lit { (0.27, 1.5) } else { (0.0, 1.0) };
+    let toward = |h: f32| (0.5 + (0.5 - h) * CAUSTIC_REACH).clamp(0.1, 0.9);
+    let light = |c: f32| (c + 1.0) / 2.0 * intensity;
+    let glow = Color {
+        red: light(color.red),
+        green: light(color.green),
+        blue: light(color.blue),
+        alpha,
+    };
+    Gradient::radial([toward(highlight[0]), toward(highlight[1])], [0.45, 0.45])
+        .stop(0.0, glow)
+        .stop(1.0, Color { alpha: 0.0, ..glow })
+}
+
+/// Glass reflects more light where it is seen at a low angle, so the dome's
+/// edge is lighter than its middle.
+fn rim_gradient() -> Gradient {
+    // Corners are furthest from the center, at a radius of 1.
+    Gradient::radial([0.5, 0.5], [0.71, 0.71])
+        .stop(0.0, rgba(1.0, 1.0, 1.0, 0.0))
+        .stop(0.6, rgba(1.0, 1.0, 1.0, 0.0))
+        .stop(0.72, rgba(1.0, 1.0, 1.0, 0.12))
+        .stop(1.0, rgba(1.0, 1.0, 1.0, 0.3))
+}
+
+/// A diagonal band of light centered `center` across the icon, in fractions
+/// of its width.
+fn shine_gradient(center: f32) -> Gradient {
+    let clear = rgba(1.0, 1.0, 1.0, 0.0);
+    Gradient::linear([center - 0.25, 0.375], [center + 0.25, 0.625])
+        .stop(0.0, clear)
+        .stop(0.35, clear)
+        .stop(0.5, brighter(rgba(1.0, 1.0, 1.0, 0.4), SHINE_INTENSITY))
+        .stop(0.65, clear)
+        .stop(1.0, clear)
+}
+
 fn glyph_text(glyph: &str) -> Text {
     Text::new(glyph)
         .font(Font::new("sans-serif", GLYPH_FONT_SIZE).weight(700))
@@ -407,15 +706,8 @@ impl App for Launcher {
     fn start(&mut self, ui: &mut Ui) {
         let background = ui.create_layer(Props::new().background_color(hex(BACKGROUND_COLOR)));
         let home = ui.create_layer(Props::new());
-        for entry in &ENTRIES {
-            let tile = ui.create_layer(
-                Props::new()
-                    .frame(rect(0.0, 0.0, TILE_SIZE, TILE_SIZE))
-                    .background_color(hex(entry.color))
-                    .corner_radius(TILE_CORNER_RADIUS)
-                    .text(glyph_text(entry.glyph))
-                    .text_color(hex(0xffffff)),
-            );
+        for (index, entry) in ENTRIES.iter().enumerate() {
+            let (tile, dome, caustic) = glass_tile(ui, entry, index as u32 * SHINE_STAGGER_MS);
             let label = ui.create_layer(
                 Props::new()
                     .frame(rect(0.0, TILE_SIZE, TILE_SIZE, LABEL_HEIGHT))
@@ -428,7 +720,13 @@ impl App for Launcher {
             );
             let layer = ui.create_layer(Props::new());
             ui.set_children(layer, &[tile, label]);
-            self.icons.push(Icon { layer, tile });
+            self.icons.push(Icon {
+                layer,
+                tile,
+                dome,
+                caustic,
+                color: hex(entry.color),
+            });
         }
         let particles = Particles::new(ui, PARTICLE_COUNT, &PARTICLE_COLORS, 1);
         let home_layers: Vec<LayerId> = std::iter::once(particles.layer())
@@ -470,11 +768,14 @@ impl App for Launcher {
     }
 
     fn pointer(&mut self, ui: &mut Ui, event: &PointerEvent) {
-        // Movement goes to the running app; the home screen ignores it.
         match event.phase {
             PointerPhase::Move | PointerPhase::Leave => {
                 if let Some(running) = &mut self.running {
                     running.app.pointer(ui, event);
+                } else if event.phase == PointerPhase::Move {
+                    self.hover(ui, event.x, event.y);
+                } else {
+                    self.unhover(ui);
                 }
                 return;
             }
@@ -612,7 +913,8 @@ mod tests {
             let mut out = Vec::new();
             self.scene.draw(time, &mut out);
             let color = hex(color);
-            out.iter()
+            DrawCommand::flatten_offscreen(&out)
+                .iter()
                 .filter_map(|command| match command {
                     DrawCommand::Fill { quad, color: c, .. }
                         if (c.red, c.green, c.blue) == (color.red, color.green, color.blue) =>
@@ -630,6 +932,25 @@ mod tests {
                 .collect()
         }
 
+        /// Reports pointer 1 moving to (`x`, `y`), or leaving there.
+        fn hover(&mut self, phase: PointerPhase, (x, y): (f32, f32)) {
+            let layer = match phase {
+                PointerPhase::Leave => None,
+                _ => self
+                    .scene
+                    .hit_test(x, y, self.now)
+                    .and_then(LayerId::from_wire),
+            };
+            let event = PointerEvent {
+                phase,
+                pointer_id: 1,
+                x,
+                y,
+                layer,
+            };
+            self.app.pointer(&mut self.ui, &event);
+        }
+
         fn tap_at(&mut self, point: (f32, f32)) {
             self.press(point);
             self.sync();
@@ -639,7 +960,8 @@ mod tests {
         fn find_text(&self, content: &str) -> Vec<(f32, f32)> {
             let mut out = Vec::new();
             self.scene.draw(self.now, &mut out);
-            out.iter()
+            DrawCommand::flatten_offscreen(&out)
+                .iter()
                 .filter_map(|command| match command {
                     DrawCommand::Text { quad, text, .. } if text.content == content => {
                         let [x, y, _, w] =
@@ -834,7 +1156,10 @@ mod tests {
             .iter()
             .filter(|command| matches!(command, DrawCommand::Gradient { .. }))
             .count();
-        assert_eq!(glows, PARTICLE_COUNT);
+        // Each icon's rim, reflection, and band of light are gradients too;
+        // the light the dome focuses is clear until a mouse lights it, so it
+        // is not drawn.
+        assert_eq!(glows, PARTICLE_COUNT + 3 * ENTRIES.len());
         // The icons are drawn over them.
         let first_glow = out
             .iter()
@@ -847,6 +1172,225 @@ mod tests {
         harness.tap_text("=");
         // Once the app is open, nothing animates, so the viewer can rest.
         assert!(!harness.scene.draw(harness.now, &mut Vec::new()));
+    }
+
+    #[test]
+    fn icons_are_under_glass_that_shines_every_half_minute() {
+        let harness = Harness::new();
+        let mut out = Vec::new();
+        harness.scene.draw(harness.now, &mut out);
+        let lenses: Vec<f32> = out
+            .iter()
+            .filter_map(|command| match command {
+                DrawCommand::EndOffscreen {
+                    effect: viewwire_viewer::SubtreeEffect::Lens(lens),
+                    ..
+                } => Some(lens.strength),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(lenses, [LENS_STRENGTH; ENTRIES.len()]);
+        // The first icon's band of light.
+        let shine = |time: f64| {
+            let mut out = Vec::new();
+            harness.scene.draw(time, &mut out);
+            out.into_iter()
+                .find_map(|command| match command {
+                    DrawCommand::Gradient {
+                        gradient,
+                        blend: viewwire_viewer::BlendMode::Add,
+                        ..
+                    } if gradient.stops().len() == 5 => Some(gradient.shape),
+                    _ => None,
+                })
+                .expect("a band of light")
+        };
+        let start = harness.now;
+        let period = f64::from(SHINE_PERIOD_MS);
+        assert_ne!(shine(start), shine(start + 100.0), "the band moves");
+        // And comes back each period.
+        let close = |a: viewwire_viewer::GradientShape, b: viewwire_viewer::GradientShape| {
+            let (
+                viewwire_viewer::GradientShape::Linear { start: a, .. },
+                viewwire_viewer::GradientShape::Linear { start: b, .. },
+            ) = (a, b)
+            else {
+                panic!("linear");
+            };
+            (a[0] - b[0]).abs() < 1e-3
+        };
+        assert!(close(
+            shine(start + 100.0),
+            shine(start + 100.0 + 3.0 * period)
+        ));
+    }
+
+    #[test]
+    fn the_pointer_lights_the_icon_under_it_more_strongly() {
+        let mut harness = Harness::new();
+        let tile = harness.app.tile_rect(&harness.ui, 0);
+        let at = |u: f32, v: f32| (tile.x + u * tile.width, tile.y + v * tile.height);
+        // Where the first icon's dome is brightest, and how bright and
+        // opaque it is there.
+        let highlight = |harness: &Harness, time: f64| {
+            let mut out = Vec::new();
+            harness.scene.draw(time, &mut out);
+            out.iter()
+                .find_map(|command| match command {
+                    DrawCommand::Gradient { gradient, .. } => match gradient.shape {
+                        viewwire_viewer::GradientShape::Radial {
+                            center,
+                            radius: [0.95, 0.95],
+                        } => Some((center, gradient.stops()[0].color)),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .expect("the first icon's dome")
+        };
+        let (rest, color) = highlight(&harness, harness.now);
+        assert_eq!(rest, DOME_LIGHT);
+        let rest_color = color;
+
+        // With the pointer right of the center, the light comes from the
+        // right and is stronger.
+        harness.hover(PointerPhase::Move, at(0.9, 0.5));
+        harness.apply();
+        let (gliding, _) = highlight(&harness, harness.now + f64::from(HOVER_FOLLOW_MS) / 2.0);
+        harness.sync();
+        let (lit, color) = highlight(&harness, harness.now);
+        assert_eq!(lit, reflection(0.9, 0.5));
+        assert!(lit[0] > 0.5 && (lit[1] - 0.5).abs() < 1e-3);
+        assert!(
+            gliding[0] > DOME_LIGHT[0] && gliding[0] < lit[0],
+            "it glides"
+        );
+        assert!(color.red > rest_color.red && color.alpha > rest_color.alpha);
+        // The light the dome focuses gathers on the other side.
+        let mut out = Vec::new();
+        harness.scene.draw(harness.now, &mut out);
+        let caustic = out
+            .iter()
+            .find_map(|command| match command {
+                DrawCommand::Gradient { gradient, .. } => match gradient.shape {
+                    viewwire_viewer::GradientShape::Radial {
+                        center,
+                        radius: [0.45, 0.45],
+                    } => Some(center),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .expect("the first icon's focused light");
+        assert!(caustic[0] < 0.5 && (caustic[1] - 0.5).abs() < 1e-3);
+
+        // It settles when the pointer moves off the icon or leaves.
+        harness.hover(PointerPhase::Move, at(0.5, 1.1));
+        harness.sync();
+        assert_eq!(highlight(&harness, harness.now).0, DOME_LIGHT);
+        harness.hover(PointerPhase::Move, at(0.1, 0.9));
+        harness.sync();
+        let (lit, _) = highlight(&harness, harness.now);
+        assert!(lit[0] < 0.5 && lit[1] > 0.5, "from the bottom left");
+        harness.hover(PointerPhase::Leave, at(0.1, 0.9));
+        harness.sync();
+        assert_eq!(highlight(&harness, harness.now).0, DOME_LIGHT);
+    }
+
+    #[test]
+    fn an_icon_wobbles_like_jelly_when_the_mouse_enters() {
+        let mut harness = Harness::new();
+        let tile = harness.app.tile_rect(&harness.ui, 0);
+        // The width of the first icon's face on screen at `time`.
+        let width = |harness: &Harness, time: f64| {
+            let mut out = Vec::new();
+            harness.scene.draw(time, &mut out);
+            let color = hex(ENTRIES[0].color);
+            DrawCommand::flatten_offscreen(&out)
+                .iter()
+                .find_map(|command| match command {
+                    DrawCommand::Fill { quad, color: c, .. } if c.red == color.red => {
+                        let left = quad.transform.project(0.0, 0.0);
+                        let right = quad.transform.project(quad.width, 0.0);
+                        Some(right[0] / right[3] - left[0] / left[3])
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        };
+        // The time `offset` of the way through the wobble.
+        let at = |offset: f32| f64::from(offset) * f64::from(JELLY_MS);
+        harness.hover(PointerPhase::Move, (tile.x + 40.0, tile.y + 40.0));
+        harness.apply();
+        let start = harness.now;
+        // It passes through each keyframe's scale and ends at its size.
+        for (offset, scale) in JELLY_KEYFRAMES {
+            let seen = width(&harness, start + at(offset)) / tile.width;
+            assert!((seen - scale).abs() < 1e-3, "{offset}: {seen}");
+        }
+        assert!((width(&harness, start + at(1.0)) - tile.width).abs() < 1e-3);
+        // Moving within the icon does not start it again.
+        harness.now = start + at(0.5);
+        harness.hover(PointerPhase::Move, (tile.x + 50.0, tile.y + 50.0));
+        harness.apply();
+        let seen = width(&harness, start + at(JELLY_KEYFRAMES[2].0)) / tile.width;
+        assert!((seen - JELLY_KEYFRAMES[2].1).abs() < 1e-3, "{seen}");
+    }
+
+    #[test]
+    fn icons_let_the_background_show_through() {
+        let mut harness = Harness::new();
+        // The opacity each icon's face is drawn with, glass included.
+        let opacities = |harness: &Harness| {
+            let mut out = Vec::new();
+            harness.scene.draw(harness.now, &mut out);
+            out.iter()
+                .filter_map(|command| match command {
+                    DrawCommand::EndOffscreen { opacity, .. } => Some(*opacity),
+                    _ => None,
+                })
+                .collect::<Vec<f32>>()
+        };
+        assert_eq!(opacities(&harness), [ICON_OPACITY; ENTRIES.len()]);
+        // A pressed icon is dimmer still, and comes back when released.
+        let tile = harness.app.tile_rect(&harness.ui, 0);
+        let (x, y) = (tile.x + 10.0, tile.y + 10.0);
+        let layer = harness
+            .scene
+            .hit_test(x, y, harness.now)
+            .and_then(LayerId::from_wire);
+        let event = |phase| PointerEvent {
+            phase,
+            pointer_id: 1,
+            x,
+            y,
+            layer,
+        };
+        harness
+            .app
+            .pointer(&mut harness.ui, &event(PointerPhase::Down));
+        harness.apply();
+        assert!((opacities(&harness)[0] - PRESSED_OPACITY * ICON_OPACITY).abs() < 1e-6);
+        harness
+            .app
+            .pointer(&mut harness.ui, &event(PointerPhase::Cancel));
+        harness.apply();
+        assert_eq!(opacities(&harness)[0], ICON_OPACITY);
+    }
+
+    #[test]
+    fn a_dome_reflects_the_light_on_the_pointers_side() {
+        // A light straight above is reflected in the middle.
+        let middle = reflection(0.5, 0.5);
+        assert!((middle[0] - 0.5).abs() < 1e-6 && (middle[1] - 0.5).abs() < 1e-6);
+        // Further out, the light comes in at a lower angle and the highlight
+        // moves further, but stays on the dome.
+        let near = reflection(0.6, 0.5)[0];
+        let far = reflection(1.0, 0.5)[0];
+        assert!(0.5 < near && near < far && far < 1.0, "{near} {far}");
+        // Symmetric about the center.
+        let left = reflection(0.0, 0.5)[0];
+        assert!((left - (1.0 - far)).abs() < 1e-6);
     }
 
     #[test]

@@ -5,10 +5,15 @@ Priorities: `(P1)` next, `(P2)` later.
 
 ## Input
 
-- [ ] Pointer movement events, for dragging, swiping, and scrolling. (P1)
+- [x] Pointer movement events, coalesced to one per frame, and leaving the
+  drawing area. (P1)
+- [ ] Dragging, swiping, and scrolling, built on pointer movement. (P1)
 - [ ] Keyboard input: key down and up first; text input with an input
   method editor later. (P1)
-- [ ] Hover and cursor shape. (P2)
+- [x] Hover, reported as movement while no pointer is down. (P2)
+- [ ] Cursor shape. (P2)
+- [ ] Respond to input on the viewer without a round trip: decide open
+  question 4 first. (P2)
 
 ## Rendering
 
@@ -20,12 +25,19 @@ Priorities: `(P1)` next, `(P2)` later.
 - [ ] Images, video, and other large content downloaded by the viewer with
   HTTP GET, which is the intended final design: decide open question 2
   first (allowed URLs, authentication, limits, formats). (P2)
+- [x] Timelines: animations through keyframes, for wobbles and bounces.
+  (P1)
 - [x] Linear and radial gradient fills, additive blending, and repeating
   animations. (P1)
 - [ ] Custom drawing (paths, strokes, icons): decide open question 1
   first. (P2)
 - [ ] Multi-line text, and text measurement reported to the app. (P2)
 - [ ] Borders. (P2)
+- [x] Subtree effects rendered offscreen
+  ([design](docs/offscreen-subtrees.md)): the lens effect first, used for
+  glass app icons with a shine that sweeps across and a highlight that
+  follows the mouse. (P1)
+- [ ] Blur subtree effect, for frosted glass. (P2)
 - [x] WebGPU renderer, with WebGL 2 where WebGPU is not available. (P2)
 - [x] HDR: colors brighter than SDR white, shown by the WebGPU renderer on
   HDR displays. (P2)

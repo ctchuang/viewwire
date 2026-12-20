@@ -19,10 +19,21 @@ a one-line summary.
   effect is a lens that magnifies like a glass dome. Both web renderers draw
   images in passes of their own. Design in `docs/offscreen-subtrees.md` and
   design decision 6.
+- The launcher's icons are under glass: a lens over each face, a lighter
+  rim, and a band of light that sweeps across every 30 seconds, brighter
+  than white on HDR displays. A mouse over an icon shines a light on it,
+  coming in from the pointer's side of the icon's center: a sharp
+  reflection and light focused on the far side move with it. Icons are 80%
+  opaque, so the particles behind them show through.
 - Timelines: `Animate` has `keyframes`, values an animation passes through
   on its way to its target, and `keyframe_easings`, a curve for each
   segment. Apps use `Keyframes` with `Ui::animate_through`. Design decision
   8.
+- A launcher icon swells by a tenth and wobbles back like jelly when the
+  mouse enters it.
+- Opening an app bursts the launcher's particles: they fly off the screen
+  over the opening app along curved paths, growing and fading, and gather
+  back when the app closes. A breathing particle now fades as it grows.
 - Pointer movement: `PointerEvent` has `PHASE_MOVE`, reported while a
   pointer is down or hovering, at most once per pointer per frame, and
   `PHASE_LEAVE`, when a hovering pointer leaves the drawing area. Apps see

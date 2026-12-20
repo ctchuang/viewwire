@@ -51,6 +51,8 @@ Open `http://localhost:8080/`: a launcher with a calculator and 3D cards.
   [`proto/viewwire/v1/viewwire.proto`](proto/viewwire/v1/viewwire.proto)
 - [Design decisions](docs/design-decisions.md) and
   [open questions](docs/open-questions.md)
+- [Offscreen subtrees and subtree effects](docs/offscreen-subtrees.md),
+  such as the glass lens on the launcher's icons
 - [Troubleshooting](docs/troubleshooting.md)
 - [Changelog](CHANGELOG.md)
 
