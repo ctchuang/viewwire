@@ -212,6 +212,66 @@ impl Transition {
     }
 }
 
+/// Values an animation passes through on its way to its target, making it
+/// a timeline, as for a bounce that overshoots and settles.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Keyframes {
+    keyframes: Vec<(f32, Props)>,
+    easing: Option<CubicBezier>,
+}
+
+impl Keyframes {
+    pub fn new() -> Self {
+        Keyframes::default()
+    }
+
+    /// Adds the values at `offset` along the timeline, from 0 at the start
+    /// value to 1 at the target. Each keyframe must set exactly the
+    /// properties that the target sets.
+    ///
+    /// # Panics
+    ///
+    /// If `offset` is not greater than the last keyframe's, or is not
+    /// between 0 and 1, exclusive.
+    pub fn at(mut self, offset: f32, props: Props) -> Self {
+        let last = self.keyframes.last().map_or(0.0, |(last, _)| *last);
+        assert!(
+            offset > last && offset < 1.0,
+            "keyframe offsets increase strictly between 0 and 1"
+        );
+        self.keyframes.push((offset, props));
+        self
+    }
+
+    /// Eases every segment between neighboring keyframes with `easing`;
+    /// segments are linear otherwise. The transition's easing still maps
+    /// time to progress through the whole timeline.
+    pub fn ease_each(mut self, easing: CubicBezier) -> Self {
+        self.easing = Some(easing);
+        self
+    }
+}
+
+/// Which properties a message sets.
+fn present(props: &LayerProperties) -> [bool; 14] {
+    [
+        props.frame.is_some(),
+        props.opacity.is_some(),
+        props.background_color.is_some(),
+        props.text.is_some(),
+        props.text_color.is_some(),
+        props.transform.is_some(),
+        props.child_perspective.is_some(),
+        props.backface_visible.is_some(),
+        props.shadow.is_some(),
+        props.child_light.is_some(),
+        props.corner_radius.is_some(),
+        props.background_gradient.is_some(),
+        props.blend_mode.is_some(),
+        props.subtree_effect.is_some(),
+    ]
+}
+
 #[derive(Debug, Default)]
 struct Node {
     parent: Option<LayerId>,
@@ -348,6 +408,26 @@ impl Ui {
     /// If `from` or `to` contains text or backface visibility, which cannot
     /// be animated.
     pub fn animate_from(&mut self, id: LayerId, from: Props, to: Props, transition: Transition) {
+        self.animate_through(id, from, Keyframes::new(), to, transition);
+    }
+
+    /// Animates properties from the values in `from`, through `keyframes`,
+    /// to those in `to`. A property animated without a value in `from`
+    /// starts from what the viewer is showing.
+    ///
+    /// # Panics
+    ///
+    /// If `from` or `to` contains text or backface visibility, which cannot
+    /// be animated, or a keyframe does not set exactly the properties that
+    /// `to` sets.
+    pub fn animate_through(
+        &mut self,
+        id: LayerId,
+        from: Props,
+        keyframes: Keyframes,
+        to: Props,
+        transition: Transition,
+    ) {
         self.node(id);
         for props in [&from, &to] {
             assert!(props.text.is_none(), "text cannot be animated");
@@ -359,9 +439,31 @@ impl Ui {
         }
         let from = from.into_message();
         let from = (from != v1::LayerProperties::default()).then_some(from);
+        let to = to.into_message();
+        let keyframe_easings = match keyframes.easing {
+            Some(easing) if !keyframes.keyframes.is_empty() => {
+                vec![easing; keyframes.keyframes.len() + 1]
+            }
+            _ => Vec::new(),
+        };
+        let keyframes: Vec<v1::Keyframe> = keyframes
+            .keyframes
+            .into_iter()
+            .map(|(offset, props)| {
+                let values = props.into_message();
+                assert!(
+                    present(&values) == present(&to),
+                    "a keyframe sets exactly the properties of the target"
+                );
+                v1::Keyframe {
+                    offset,
+                    values: Some(values),
+                }
+            })
+            .collect();
         self.push(Kind::Animate(v1::Animate {
             layer_id: id.0,
-            to: Some(to.into_message()),
+            to: Some(to),
             from,
             duration_ms: transition.duration_ms,
             delay_ms: transition.delay_ms,
@@ -369,8 +471,8 @@ impl Ui {
             repeat_count: transition.plays.map_or(0, |plays| plays - 1),
             repeat_forever: transition.plays.is_none(),
             autoreverse: transition.autoreverse,
-            keyframes: Vec::new(),
-            keyframe_easings: Vec::new(),
+            keyframes,
+            keyframe_easings,
         }));
     }
 
@@ -677,6 +779,59 @@ mod tests {
         assert!(scene.draw(1e7, &mut Vec::new()), "breathes forever");
         ui.set(root, Props::new().background_gradient(Gradient::none()));
         apply(&mut ui, &mut scene);
+    }
+
+    #[test]
+    fn viewer_accepts_keyframes() {
+        let mut ui = Ui::new();
+        let mut scene = Scene::new();
+        let layer = ui.create_layer(
+            Props::new()
+                .frame(rect(0.0, 0.0, 100.0, 100.0))
+                .background_color(hex(0x3366ff)),
+        );
+        ui.set_root(layer);
+        let scale = |s| Props::new().transform(Transform::new().scale(s, s));
+        ui.animate_through(
+            layer,
+            Props::new(),
+            Keyframes::new()
+                .at(0.3, scale(1.1))
+                .at(0.6, scale(0.95))
+                .ease_each(crate::easing::EASE_IN_OUT),
+            scale(1.0),
+            Transition::new(100, crate::easing::LINEAR),
+        );
+        apply(&mut ui, &mut scene);
+        // At the first keyframe the layer is 10% larger.
+        let mut commands = Vec::new();
+        scene.draw(30.0, &mut commands);
+        let width = commands
+            .iter()
+            .find_map(|command| match command {
+                viewwire_viewer::DrawCommand::Fill { quad, .. } => {
+                    let left = quad.transform.project(0.0, 0.0);
+                    let right = quad.transform.project(quad.width, 0.0);
+                    Some(right[0] / right[3] - left[0] / left[3])
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert!((width - 110.0).abs() < 1e-3, "{width}");
+    }
+
+    #[test]
+    #[should_panic(expected = "a keyframe sets exactly the properties of the target")]
+    fn keyframes_set_the_properties_of_the_target() {
+        let mut ui = Ui::new();
+        let layer = ui.create_layer(Props::new());
+        ui.animate_through(
+            layer,
+            Props::new(),
+            Keyframes::new().at(0.5, Props::new().opacity(0.5)),
+            Props::new().corner_radius(4.0),
+            Transition::new(100, crate::easing::LINEAR),
+        );
     }
 
     #[test]

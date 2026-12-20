@@ -21,7 +21,8 @@ a one-line summary.
   design decision 6.
 - Timelines: `Animate` has `keyframes`, values an animation passes through
   on its way to its target, and `keyframe_easings`, a curve for each
-  segment. Design decision 8.
+  segment. Apps use `Keyframes` with `Ui::animate_through`. Design decision
+  8.
 - Pointer movement: `PointerEvent` has `PHASE_MOVE`, reported while a
   pointer is down or hovering, at most once per pointer per frame, and
   `PHASE_LEAVE`, when a hovering pointer leaves the drawing area. Apps see

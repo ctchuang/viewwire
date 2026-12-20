@@ -25,7 +25,7 @@ pub use embed::Embedded;
 pub use session::{InputError, Session};
 pub use text::{Font, HorizontalAlignment, Text, VerticalAlignment};
 pub use transform::Transform;
-pub use ui::{LayerId, Props, Transition, Ui};
+pub use ui::{Keyframes, LayerId, Props, Transition, Ui};
 pub use viewwire_protocol::v1::{BlendMode, Color, CubicBezier, Rect};
 
 /// An application driven by one viewer.
