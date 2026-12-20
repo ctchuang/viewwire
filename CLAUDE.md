@@ -8,7 +8,7 @@ are recorded in [docs/design-decisions.md](docs/design-decisions.md); add new
 ones there. Questions that are raised but not yet decided go in
 [docs/open-questions.md](docs/open-questions.md). Planned work is tracked
 in [TODO.md](TODO.md), by section, each item marked `[ ]` or `[x]` and
-ending with its priority, `(P1)` or `(P2)`.
+ending with its priority, `(P1)`, `(P2)`, or `(P3)`.
 
 ## Language
 

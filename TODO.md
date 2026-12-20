@@ -1,7 +1,7 @@
 # TODO
 
 Planned work, grouped by area. `[x]` marks a done item, `[ ]` an open one.
-Priorities: `(P1)` next, `(P2)` later.
+Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 
 ## Input
 
@@ -39,6 +39,10 @@ Priorities: `(P1)` next, `(P2)` later.
   glass app icons with a shine that sweeps across and a highlight that
   follows the mouse. (P1)
 - [ ] Blur subtree effect, for frosted glass. (P2)
+- [ ] Glass that bends what lies behind it, such as the launcher's
+  background photo under an icon, and not only its own subtree. A subtree
+  effect reads only the subtree's own image, so this needs a way to read
+  the backdrop. (P3)
 - [x] WebGPU renderer, with WebGL 2 where WebGPU is not available. (P2)
 - [x] HDR: colors brighter than SDR white, shown by the WebGPU renderer on
   HDR displays. (P2)
