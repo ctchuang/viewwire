@@ -63,9 +63,9 @@ message Operation {
 // ---------------------------------------------------------------------------
 
 // A layer is a rectangle in a tree. The viewer draws a layer's own content
-// (its shadow, background color, background gradient, and text, in that
-// order) and then its children in list order, so later children appear on
-// top of earlier ones.
+// (its shadow, background color, background image, background gradient, and
+// text, in that order) and then its children in list order, so later
+// children appear on top of earlier ones.
 //
 // Layers are identified by an ID chosen by the app. ID 0 is not a valid
 // layer ID.

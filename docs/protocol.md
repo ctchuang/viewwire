@@ -97,8 +97,8 @@ a component above 1 shows 1 instead, after blending.
 ### Text
 
 A layer can show one line of text. The viewer draws a layer's shadow, then
-its background color, then its background gradient, then its text, then its
-children.
+its background color, then its background image, then its background
+gradient, then its text, then its children.
 
 `Text` holds the content (UTF-8, at most 4096 bytes), a `Font`, and a
 horizontal and a vertical alignment. Setting text with empty content removes
