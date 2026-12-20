@@ -161,8 +161,9 @@ impl Batch {
 /// What one pass draws into, and its batches.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Pass {
-    /// The offscreen image drawn into, numbered from 0 in each frame, with
-    /// its size in device pixels; `None` for the screen.
+    /// The offscreen image drawn into, numbered from 0 in each frame in the
+    /// order the passes are drawn, with its size in device pixels; `None`
+    /// for the screen.
     pub image: Option<(usize, u32, u32)>,
     pub batches: Vec<Batch>,
 }
@@ -174,6 +175,9 @@ struct OpenPass {
     size: (f32, f32),
     /// Device pixels per unit.
     scale: f32,
+    /// Size of the offscreen image in device pixels; `None` for the screen.
+    /// The image is numbered when its pass is finished.
+    pixels: Option<(u32, u32)>,
 }
 
 /// Everything a renderer uploads and draws for one frame.
@@ -218,6 +222,7 @@ impl Frame {
             pass: Pass::default(),
             size: logical_size,
             scale,
+            pixels: None,
         });
         for command in commands {
             match command {
@@ -306,14 +311,11 @@ impl Frame {
                     };
                     let (pixel_width, pixel_height) = (pixels(*width), pixels(*height));
                     self.open.push(OpenPass {
-                        pass: Pass {
-                            image: Some((self.images, pixel_width, pixel_height)),
-                            batches: Vec::new(),
-                        },
+                        pass: Pass::default(),
                         size: (*width, *height),
                         scale: (pixel_width as f32 / width).min(pixel_height as f32 / height),
+                        pixels: Some((pixel_width, pixel_height)),
                     });
-                    self.images += 1;
                 }
                 DrawCommand::EndOffscreen {
                     quad,
@@ -326,17 +328,15 @@ impl Frame {
                         continue;
                     }
                     let open = self.open.pop().expect("an offscreen pass");
-                    let Some((image, ..)) = open.pass.image else {
-                        continue;
-                    };
-                    self.passes.push(open.pass);
-                    self.push_image(quad, image, *effect, *opacity, *blend);
+                    if let Some(image) = self.finish(open) {
+                        self.push_image(quad, image, *effect, *opacity, *blend);
+                    }
                 }
             }
         }
         // Passes left open by a missing EndOffscreen, then the screen.
         while let Some(open) = self.open.pop() {
-            self.passes.push(open.pass);
+            self.finish(open);
         }
         if self.gradients.is_empty() {
             self.gradients.resize(GRADIENT_FLOATS, 0.0);
@@ -349,6 +349,22 @@ impl Frame {
             brightness: highlight.brightness.min(self.max_highlight_brightness),
             ..highlight
         })
+    }
+
+    /// Adds `open` to the passes, numbering its image, if it has one, after
+    /// those of the passes before it, so that images are numbered in the
+    /// order their passes are drawn even when they nest. Returns the image's
+    /// number.
+    fn finish(&mut self, open: OpenPass) -> Option<usize> {
+        let mut pass = open.pass;
+        let image = open.pixels.map(|(width, height)| {
+            let image = self.images;
+            self.images += 1;
+            pass.image = Some((image, width, height));
+            image
+        });
+        self.passes.push(pass);
+        image
     }
 
     /// The pass being built.
@@ -868,6 +884,43 @@ mod tests {
         let (frame, _) = frame_of(vec![fill(v1::BlendMode::Normal)]);
         assert_eq!(clip(&frame, 0), [-1.0, 1.0, 1.0]);
         assert_eq!(clip(&frame, 5), [0.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn nested_images_are_numbered_in_the_order_their_passes_are_drawn() {
+        let lens = |strength| v1::SubtreeEffect {
+            kind: Some(v1::subtree_effect::Kind::Lens(v1::LensEffect {
+                strength,
+                ..Default::default()
+            })),
+        };
+        // The root has a lens, and so does its child: the child's image is
+        // drawn first, into the root's.
+        let child = v1::LayerProperties {
+            subtree_effect: Some(lens(0.2)),
+            ..fill(v1::BlendMode::Normal)
+        };
+        let root = v1::LayerProperties {
+            frame: Some(v1::Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 200.0,
+                height: 100.0,
+            }),
+            subtree_effect: Some(lens(0.1)),
+            ..Default::default()
+        };
+        let (frame, _) = frame_with(vec![child], root, false);
+        let images: Vec<_> = frame.passes.iter().map(|pass| pass.image).collect();
+        assert_eq!(images, [Some((0, 200, 100)), Some((1, 400, 200)), None]);
+        // Each pass draws only images that earlier passes drew.
+        for (index, pass) in frame.passes.iter().enumerate() {
+            for batch in &pass.batches {
+                if let Batch::Image { image, .. } = batch {
+                    assert!(*image < index, "pass {index} draws image {image}");
+                }
+            }
+        }
     }
 
     #[test]
