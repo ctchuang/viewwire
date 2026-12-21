@@ -591,6 +591,13 @@ pub struct WidgetMut<'a, T, M> {
 
 impl<T: Widget<M>, M: 'static> WidgetMut<'_, T, M> {
     pub fn widget(&mut self) -> &mut T {
+        self.widget_and_ui().0
+    }
+
+    /// The widget and the layers, at once: for widgets defined outside this
+    /// crate, which cannot add methods to `WidgetMut`, and change their
+    /// layers through methods of their own that take the [`Ui`].
+    pub fn widget_and_ui(&mut self) -> (&mut T, &mut Ui) {
         let widget: &mut dyn Widget<M> = self
             .tree
             .node_mut(self.id)
@@ -598,9 +605,10 @@ impl<T: Widget<M>, M: 'static> WidgetMut<'_, T, M> {
             .as_deref_mut()
             .expect("a widget is changed while it is laid out");
         let widget: &mut dyn Any = widget;
-        widget
+        let widget = widget
             .downcast_mut()
-            .expect("a widget reference has its widget's type")
+            .expect("a widget reference has its widget's type");
+        (widget, self.ui)
     }
 
     /// The widget's root layer.

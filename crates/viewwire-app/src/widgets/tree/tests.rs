@@ -316,3 +316,18 @@ fn widgets_tick_and_hear_when_they_are_removed() {
     assert_eq!(counts[1].load(Ordering::Relaxed), 3);
     assert_eq!(widgets.tick_interval(), None);
 }
+
+#[test]
+fn a_widget_and_the_layers_can_be_borrowed_together() {
+    let mut ui = Ui::new();
+    let mut widgets: Widgets<()> = Widgets::new();
+    let leaf = widgets.add(&mut ui, Leaf::new(10.0, 10.0));
+    let mut leaf = widgets.get(&mut ui, leaf);
+    let layer = leaf.layer();
+    let (widget, ui) = leaf.widget_and_ui();
+    widget.size = Size::new(20.0, 20.0);
+    let dot = ui.create_layer(Props::new());
+    ui.set_children(layer, &[dot]);
+    assert_eq!(leaf.widget().size, Size::new(20.0, 20.0));
+    assert!(leaf.ui().is_within(dot, layer));
+}
