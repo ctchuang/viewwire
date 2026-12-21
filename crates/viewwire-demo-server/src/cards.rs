@@ -4,9 +4,12 @@
 //! hide their backs, so a flip shows the other face. Every other card is
 //! glass: its faces are translucent, so the cards behind show through.
 
+use viewwire_app::widgets::{
+    Align, Constraints, Cx, EventCx, Insets, Label, LayoutCx, Length, Press, PressChange, Response,
+    Size, Sizing, Stack, Style, Widget, WidgetApp, WidgetId, WidgetPointer, WidgetRef,
+};
 use viewwire_app::{
-    App, Color, Font, HorizontalAlignment, LayerId, Light, PointerEvent, PointerPhase, Props,
-    Shadow, Text, Transform, Transition, Ui, easing, hex, rect,
+    Color, Font, HorizontalAlignment, Light, Shadow, Transform, Transition, easing, hex,
 };
 
 const CARD_COUNT: usize = 7;
@@ -21,6 +24,9 @@ const NEXT_OFFSET: f32 = 70.0;
 const SIDE_ANGLE: f32 = 55.0;
 const SIDE_DEPTH: f32 = -220.0;
 const FRONT_DEPTH: f32 = 40.0;
+/// The height of the hint at the bottom, and its distance from the bottom.
+const HINT_HEIGHT: f32 = 40.0;
+const HINT_MARGIN: f32 = 20.0;
 
 const MOVE: Transition = Transition::new(600, easing::EASE_OUT);
 
@@ -80,25 +86,66 @@ fn shadow() -> Shadow {
     )
 }
 
+/// A card: two faces, back to back, that it lays over each other. It sends
+/// [`Msg::Tap`] when tapped. The cover flow turns and moves it with its
+/// transform, which layout ignores.
 struct Card {
-    /// Moves and turns; holds the two faces.
-    layer: LayerId,
+    index: usize,
+    press: Press,
+}
+
+impl Widget<Msg> for Card {
+    fn measure(&mut self, cx: &mut LayoutCx<'_, Msg>, _constraints: Constraints) -> Size {
+        let size = Size::new(CARD_WIDTH, CARD_HEIGHT);
+        for face in cx.children() {
+            cx.measure(face, Constraints::tight(size));
+        }
+        size
+    }
+
+    fn place(&mut self, cx: &mut LayoutCx<'_, Msg>, _size: Size) {
+        for face in cx.children() {
+            cx.place(face, 0.0, 0.0);
+        }
+    }
+
+    fn pointer(&mut self, cx: &mut EventCx<'_, Msg>, event: &WidgetPointer) -> Response {
+        match self.press.pointer(event) {
+            Some(PressChange::Pressed) => Response::Capture,
+            Some(PressChange::Released { tapped }) => {
+                if tapped {
+                    cx.send(Msg::Tap(self.index));
+                }
+                Response::Handled
+            }
+            None if self.press.is_pressed() => Response::Handled,
+            None => Response::Ignored,
+        }
+    }
+}
+
+/// What the cards' widgets send.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Msg {
+    /// Card `index` was tapped.
+    Tap(usize),
+}
+
+struct CardState {
+    widget: WidgetRef<Card>,
     /// Turned half a turn so that it shows when the card is flipped. Only
     /// the tests look at it.
     #[cfg_attr(not(test), allow(dead_code))]
-    back: LayerId,
+    back: WidgetRef<Label>,
     flipped: bool,
 }
 
 #[derive(Default)]
 pub struct Cards {
-    background: Option<LayerId>,
-    stage: Option<LayerId>,
-    hint: Option<LayerId>,
-    cards: Vec<Card>,
+    /// Holds the cards, under perspective and the light.
+    stage: Option<WidgetRef<Stack>>,
+    cards: Vec<CardState>,
     selected: usize,
-    /// The pointer that is down and the card it went down on.
-    pressed: Option<(u32, usize)>,
 }
 
 impl Cards {
@@ -109,21 +156,29 @@ impl Cards {
         }
     }
 
-    fn face(ui: &mut Ui, background: Color, text: &str, text_color: Color, size: f32) -> LayerId {
-        ui.create_layer(
-            Props::new()
-                .frame(rect(0.0, 0.0, CARD_WIDTH, CARD_HEIGHT))
+    fn face(
+        cx: &mut Cx<'_, Msg>,
+        background: Color,
+        text: &str,
+        text_color: Color,
+        size: f32,
+    ) -> WidgetRef<Label> {
+        let face = cx.add(
+            Label::new(text)
+                .font(Font::new("sans-serif", size).weight(700))
+                .align(HorizontalAlignment::Center)
+                .color(text_color),
+        );
+        cx.set_sizing(face, Sizing::FILL);
+        cx.set_style(
+            face,
+            Style::new()
                 .background_color(background)
                 .corner_radius(CARD_CORNER_RADIUS)
-                .text(
-                    Text::new(text)
-                        .font(Font::new("sans-serif", size).weight(700))
-                        .align(HorizontalAlignment::Center),
-                )
-                .text_color(text_color)
                 .shadow(shadow())
                 .backface_visible(false),
-        )
+        );
+        face
     }
 
     /// Where card `index` goes when card `self.selected` is in front.
@@ -151,148 +206,117 @@ impl Cards {
 
     /// Moves every card to its place, animated or not, and orders them back
     /// to front, since layers are drawn in tree order.
-    fn arrange(&mut self, ui: &mut Ui, animated: bool) {
+    fn arrange(&mut self, cx: &mut Cx<'_, Msg>, animated: bool) {
         for index in 0..self.cards.len() {
-            let props = Props::new().transform(self.transform(index));
+            let style = Style::new().transform(self.transform(index));
             if animated {
-                ui.animate(self.cards[index].layer, props, MOVE);
+                cx.animate(self.cards[index].widget, style, MOVE);
             } else {
-                ui.set(self.cards[index].layer, props);
+                cx.set_style(self.cards[index].widget, style);
             }
         }
         let mut order: Vec<usize> = (0..self.cards.len()).collect();
         order.sort_by_key(|&index| std::cmp::Reverse(index.abs_diff(self.selected)));
-        let layers: Vec<LayerId> = order.iter().map(|&index| self.cards[index].layer).collect();
-        ui.set_children(self.stage.expect("started"), &layers);
-    }
-
-    /// Sizes the background and stage to the viewport and centers the cards.
-    fn layout(&mut self, ui: &mut Ui) {
-        let (width, height) = ui.viewport();
-        let full = rect(0.0, 0.0, width, height);
-        ui.set(self.background.expect("started"), Props::new().frame(full));
-        ui.set(self.stage.expect("started"), Props::new().frame(full));
-        let x = ((width - CARD_WIDTH) / 2.0).round();
-        let y = ((height - CARD_HEIGHT) / 2.0).round();
-        for card in &self.cards {
-            ui.set(
-                card.layer,
-                Props::new().frame(rect(x, y, CARD_WIDTH, CARD_HEIGHT)),
-            );
-        }
-        ui.set(
-            self.hint.expect("started"),
-            Props::new().frame(rect(0.0, height - 60.0, width, 40.0)),
-        );
-    }
-
-    /// The card that contains `layer`, if any.
-    fn card_at(&self, ui: &Ui, layer: Option<LayerId>) -> Option<usize> {
-        let layer = layer?;
-        self.cards
+        let cards: Vec<WidgetId> = order
             .iter()
-            .position(|card| ui.is_within(layer, card.layer))
-    }
-
-    fn tap(&mut self, ui: &mut Ui, index: usize) {
-        if index == self.selected {
-            self.cards[index].flipped = !self.cards[index].flipped;
-        } else {
-            self.selected = index;
-        }
-        self.arrange(ui, true);
+            .map(|&index| self.cards[index].widget.id())
+            .collect();
+        cx.set_children(self.stage.expect("started"), &cards);
     }
 }
 
-impl App for Cards {
-    fn start(&mut self, ui: &mut Ui) {
-        let background = ui.create_layer(Props::new().background_color(hex(BACKGROUND_COLOR)));
-        let stage = ui.create_layer(
-            Props::new()
+impl WidgetApp for Cards {
+    type Message = Msg;
+
+    fn start(&mut self, cx: &mut Cx<'_, Msg>) -> WidgetId {
+        // The footer goes to the bottom; the stage fills the background.
+        let background = cx.add(Stack::new().align(Align::Center, Align::End));
+        cx.set_sizing(background, Sizing::FILL);
+        cx.set_style(
+            background,
+            Style::new().background_color(hex(BACKGROUND_COLOR)),
+        );
+        let stage = cx.add(Stack::new());
+        cx.set_sizing(stage, Sizing::FILL);
+        cx.set_style(
+            stage,
+            Style::new()
                 .child_perspective(PERSPECTIVE)
                 .child_light(light()),
         );
-        let hint = ui.create_layer(
-            Props::new()
-                .text(
-                    Text::new("Tap a card to bring it forward. Tap the front card to flip it.")
-                        .font(Font::new("sans-serif", 16.0))
-                        .align(HorizontalAlignment::Center),
-                )
-                .text_color(hex(0x8a94a6)),
+        let hint = cx.add(
+            Label::new("Tap a card to bring it forward. Tap the front card to flip it.")
+                .font(Font::new("sans-serif", 16.0))
+                .align(HorizontalAlignment::Center)
+                .color(hex(0x8a94a6)),
         );
+        cx.set_sizing(hint, Sizing::new(Length::Fill, Length::Fixed(HINT_HEIGHT)));
+        // As tall as the hint and its margin only, so that it does not cover
+        // the cards and catch their presses.
+        let footer = cx.add(Stack::new().padding(Insets {
+            bottom: HINT_MARGIN,
+            ..Insets::default()
+        }));
+        cx.set_sizing(footer, Sizing::new(Length::Fill, Length::Fit));
+        cx.set_children(footer, &[hint.id()]);
+
         for (index, &color) in FRONT_COLORS.iter().enumerate() {
             let front = Self::face(
-                ui,
+                cx,
                 card_color(index, color),
                 &(index + 1).to_string(),
                 hex(0xffffff),
                 96.0,
             );
             let back = Self::face(
-                ui,
+                cx,
                 card_color(index, BACK_COLOR),
                 &format!("Card {}", index + 1),
                 hex(BACK_TEXT_COLOR),
                 32.0,
             );
-            ui.set(
+            cx.set_style(
                 back,
-                Props::new().transform(Transform::new().rotate_y(180.0)),
+                Style::new().transform(Transform::new().rotate_y(180.0)),
             );
-            let layer = ui.create_layer(Props::new());
-            ui.set_children(layer, &[front, back]);
-            self.cards.push(Card {
-                layer,
+            let widget = cx.add(Card {
+                index,
+                press: Press::new(),
+            });
+            cx.set_children(widget, &[front.id(), back.id()]);
+            self.cards.push(CardState {
+                widget,
                 back,
                 flipped: false,
             });
         }
-        ui.set_children(background, &[stage, hint]);
-        ui.set_root(background);
-        self.background = Some(background);
+        cx.set_children(background, &[stage.id(), footer.id()]);
         self.stage = Some(stage);
-        self.hint = Some(hint);
-
-        self.layout(ui);
-        self.arrange(ui, false);
+        self.arrange(cx, false);
+        background.id()
     }
 
-    fn viewport_changed(&mut self, ui: &mut Ui) {
-        self.layout(ui);
-    }
-
-    fn pointer(&mut self, ui: &mut Ui, event: &PointerEvent) {
-        let card = self.card_at(ui, event.layer);
-        match event.phase {
-            PointerPhase::Down if self.pressed.is_none() => {
-                self.pressed = card.map(|index| (event.pointer_id, index));
-            }
-            PointerPhase::Up | PointerPhase::Cancel => {
-                let Some((pointer_id, index)) = self.pressed else {
-                    return;
-                };
-                if pointer_id != event.pointer_id {
-                    return;
-                }
-                self.pressed = None;
-                if event.phase == PointerPhase::Up && card == Some(index) {
-                    self.tap(ui, index);
-                }
-            }
-            PointerPhase::Down | PointerPhase::Move | PointerPhase::Leave => {}
+    fn update(&mut self, cx: &mut Cx<'_, Msg>, message: Msg) {
+        let Msg::Tap(index) = message;
+        if index == self.selected {
+            self.cards[index].flipped = !self.cards[index].flipped;
+        } else {
+            self.selected = index;
         }
+        self.arrange(cx, true);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use viewwire_app::widgets::AppAdapter;
+    use viewwire_app::{App, LayerId, PointerEvent, PointerPhase, Ui};
     use viewwire_viewer::Scene;
 
     use super::*;
 
     struct Harness {
-        app: Cards,
+        app: AppAdapter<Cards>,
         ui: Ui,
         scene: Scene,
         now: f64,
@@ -301,7 +325,7 @@ mod tests {
     impl Harness {
         fn new() -> Self {
             let mut harness = Harness {
-                app: Cards::new(),
+                app: AppAdapter::new(Cards::new()),
                 ui: Ui::new(),
                 scene: Scene::new(),
                 now: 0.0,
@@ -309,6 +333,10 @@ mod tests {
             harness.app.start(&mut harness.ui);
             harness.sync();
             harness
+        }
+
+        fn cards(&self) -> &Cards {
+            self.app.app()
         }
 
         /// Applies pending changes and lets animations finish.
@@ -327,6 +355,16 @@ mod tests {
                 .and_then(LayerId::from_wire)
         }
 
+        /// The card that contains `layer`, if any.
+        fn card_at(&self, layer: Option<LayerId>) -> Option<usize> {
+            let layer = layer?;
+            let widgets = self.app.widgets();
+            self.cards()
+                .cards
+                .iter()
+                .position(|card| self.ui.is_within(layer, widgets.layer(card.widget)))
+        }
+
         /// A point on the middle line of the screen where card `index` is
         /// hit, found by asking the viewer, as a user would by looking.
         fn find(&self, index: usize) -> (f32, f32) {
@@ -334,7 +372,7 @@ mod tests {
             let y = height / 2.0;
             (0..width as u32)
                 .map(|x| x as f32)
-                .find(|&x| self.app.card_at(&self.ui, self.hit(x, y)) == Some(index))
+                .find(|&x| self.card_at(self.hit(x, y)) == Some(index))
                 .map(|x| (x + 2.0, y))
                 .expect("card is visible")
         }
@@ -357,14 +395,14 @@ mod tests {
     #[test]
     fn tapping_a_side_card_brings_it_forward() {
         let mut harness = Harness::new();
-        assert_eq!(harness.app.selected, 3);
+        assert_eq!(harness.cards().selected, 3);
         let point = harness.find(5);
         harness.tap_at(point);
-        assert_eq!(harness.app.selected, 5);
+        assert_eq!(harness.cards().selected, 5);
         // It is now in the middle of the screen.
         let (width, height) = harness.ui.viewport();
         let hit = harness.hit(width / 2.0, height / 2.0);
-        assert_eq!(harness.app.card_at(&harness.ui, hit), Some(5));
+        assert_eq!(harness.card_at(hit), Some(5));
     }
 
     #[test]
@@ -373,14 +411,12 @@ mod tests {
         let (width, height) = harness.ui.viewport();
         let center = (width / 2.0, height / 2.0);
         harness.tap_at(center);
-        assert!(harness.app.cards[3].flipped);
+        assert!(harness.cards().cards[3].flipped);
         // The back face is now the one facing the viewer and being hit.
-        assert_eq!(
-            harness.hit(center.0, center.1),
-            Some(harness.app.cards[3].back)
-        );
+        let back = harness.app.widgets().layer(harness.cards().cards[3].back);
+        assert_eq!(harness.hit(center.0, center.1), Some(back));
         harness.tap_at(center);
-        assert!(!harness.app.cards[3].flipped);
+        assert!(!harness.cards().cards[3].flipped);
     }
 
     /// The fill of the front face of card `index`, found by its hue among

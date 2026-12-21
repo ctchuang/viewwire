@@ -107,7 +107,7 @@ const ENTRIES: [Entry; 2] = [
         name: "Cards",
         glyph: "3D",
         color: 0x3d5a80,
-        create: || Box::new(cards::Cards::new()),
+        create: || Box::new(AppAdapter::new(cards::Cards::new())),
     },
 ];
 
