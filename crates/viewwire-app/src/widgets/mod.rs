@@ -16,9 +16,9 @@
 //! Widgets run entirely in the app. The viewer only ever sees the layers they
 //! create, so adding a widget never requires a viewer change.
 //!
-//! [`Particles`] predates the tree and works on layers directly; it moves
-//! into the tree with the launcher. [`GridLayout`] computes frames for code
-//! that places layers itself.
+//! [`Particles`] fills its area with glowing particles that drift and
+//! burst. [`GridLayout`] computes frames for code that places layers
+//! itself.
 
 mod app;
 mod app_view;

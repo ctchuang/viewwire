@@ -1,4 +1,4 @@
-//! Glowing particles that drift and breathe, for a background.
+//! Glowing particles that drift and breathe, for a background: a widget.
 //!
 //! Each particle is two layers: the outer one drifts back and forth, and the
 //! inner one, a radial gradient blended additively, breathes: it fades as it
@@ -10,8 +10,7 @@
 //! The particles can also burst: each grows a little, fades, and flies off
 //! the area along a curve of its own, and later gathers back.
 
-use std::cell::Cell;
-
+use super::{Constraints, LayoutCx, Size, Widget, WidgetMut};
 use crate::{
     BlendMode, Color, Gradient, LayerId, Props, Rect, Transform, Transition, Ui, brighter, easing,
     rect, rgba,
@@ -81,12 +80,19 @@ struct Particle {
     drift_ms: u32,
 }
 
-/// A layer full of particles.
+/// A widget full of particles, spread over its area. Like an image, it
+/// fills the space it is given unless its sizing says otherwise.
+///
+/// The particles are decoration: presses pass through them, and through the
+/// widget, to what lies beneath.
 pub struct Particles {
-    layer: LayerId,
+    count: usize,
+    palette: Vec<Color>,
+    seed: u32,
+    /// Made when the widget is mounted.
     particles: Vec<Particle>,
     /// The size of the area, from the last layout.
-    area: Cell<(f32, f32)>,
+    area: (f32, f32),
 }
 
 impl Particle {
@@ -109,20 +115,30 @@ impl Particle {
 }
 
 impl Particles {
-    /// Creates `count` particles in a new layer, which the caller places in
-    /// its tree and sizes with [`Particles::layout`]. Their halos take the
-    /// colors of `palette` in turn; `seed` picks their sizes, places, and
-    /// timing, the same every time for the same seed.
+    /// `count` particles, whose halos take the colors of `palette` in turn;
+    /// `seed` picks their sizes, places, and timing, the same every time for
+    /// the same seed.
     ///
     /// # Panics
     ///
     /// If `palette` is empty.
-    pub fn new(ui: &mut Ui, count: usize, palette: &[Color], seed: u32) -> Particles {
+    pub fn new(count: usize, palette: &[Color], seed: u32) -> Particles {
         assert!(!palette.is_empty(), "particles need at least one color");
-        let mut random = Random(seed.max(1));
-        let layer = ui.create_layer(Props::new());
-        let mut particles = Vec::with_capacity(count);
-        for index in 0..count {
+        Particles {
+            count,
+            palette: palette.to_vec(),
+            seed,
+            particles: Vec::new(),
+            area: (0.0, 0.0),
+        }
+    }
+
+    /// Makes the particles' layers under `layer`.
+    fn create(&mut self, ui: &mut Ui, layer: LayerId) {
+        let mut random = Random(self.seed.max(1));
+        let palette = &self.palette;
+        let mut particles = Vec::with_capacity(self.count);
+        for index in 0..self.count {
             let size = random.between(CORE_SIZE) * HALO_SCALE;
             let color = palette[index % palette.len()];
             let tint = |alpha| rgba(color.red, color.green, color.blue, alpha);
@@ -138,14 +154,15 @@ impl Particles {
                             .stop(0.35, tint(0.22))
                             .stop(1.0, tint(0.0)),
                     )
-                    .blend_mode(BlendMode::Add),
+                    .blend_mode(BlendMode::Add)
+                    .pointer_transparent(true),
             );
             let breath = Transition::new(random.between(BREATH_MS) as u32, easing::EASE_IN_OUT)
                 .delay(random.between((0.0, BREATH_MS.1)) as u32)
                 .forever()
                 .autoreverse();
             let dim_opacity = random.between(DIM_OPACITY);
-            let drift = ui.create_layer(Props::new());
+            let drift = ui.create_layer(Props::new().pointer_transparent(true));
             ui.set_children(drift, &[glow]);
             let angle = random.next() * std::f32::consts::TAU;
             let particle = Particle {
@@ -164,34 +181,14 @@ impl Particles {
             particles.push(particle);
         }
         let drifts: Vec<LayerId> = particles.iter().map(|particle| particle.drift).collect();
+        ui.set(layer, Props::new().pointer_transparent(true));
         ui.set_children(layer, &drifts);
-        Particles {
-            layer,
-            particles,
-            area: Cell::new((0.0, 0.0)),
-        }
-    }
-
-    pub fn layer(&self) -> LayerId {
-        self.layer
-    }
-
-    /// Spreads the particles over an area `width` by `height`, and starts
-    /// them drifting from there.
-    pub fn layout(&self, ui: &mut Ui, width: f32, height: f32) {
-        self.area.set((width, height));
-        ui.set(
-            self.layer,
-            Props::new().frame(rect(0.0, 0.0, width, height)),
-        );
-        for particle in &self.particles {
-            self.drift(ui, particle);
-        }
+        self.particles = particles;
     }
 
     /// Where `particle` rests in the area.
     fn rest(&self, particle: &Particle) -> Rect {
-        let (width, height) = self.area.get();
+        let (width, height) = self.area;
         let size = particle.size;
         rect(
             particle.place.0 * width - size / 2.0,
@@ -226,8 +223,8 @@ impl Particles {
     /// The glow keeps breathing; growing on the layer that holds it scales
     /// it from whatever size its breath has reached, and only its opacity
     /// changes, so a particle never flares up.
-    pub fn burst(&self, ui: &mut Ui) {
-        let (width, height) = self.area.get();
+    fn burst(&self, ui: &mut Ui, layer: LayerId) {
+        let (width, height) = self.area;
         // Far enough to leave the area from anywhere in it.
         let distance = width.hypot(height);
         for particle in &self.particles {
@@ -271,7 +268,7 @@ impl Particles {
             );
         }
         ui.animate(
-            self.layer,
+            layer,
             Props::new().opacity(0.0),
             Transition::new(1, easing::LINEAR).delay(BURST_MS.1 as u32 + 10),
         );
@@ -279,18 +276,59 @@ impl Particles {
 
     /// Brings the particles back to where they drift, breathing, and fades
     /// them in over `fade_ms`.
-    pub fn gather(&self, ui: &mut Ui, fade_ms: u32) {
+    fn gather(&self, ui: &mut Ui, layer: LayerId, fade_ms: u32) {
         for particle in &self.particles {
             ui.set(particle.drift, Props::new().transform(Transform::IDENTITY));
             self.drift(ui, particle);
             particle.breathe(ui);
         }
         ui.animate_from(
-            self.layer,
+            layer,
             Props::new().opacity(0.0),
             Props::new().opacity(1.0),
             Transition::new(fade_ms, easing::EASE_OUT),
         );
+    }
+}
+
+impl<M: 'static> Widget<M> for Particles {
+    fn mount(&mut self, ui: &mut Ui, layer: LayerId) {
+        self.create(ui, layer);
+    }
+
+    fn measure(&mut self, _cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
+        let bounded = |max: f32| if max.is_finite() { max } else { 0.0 };
+        Size::new(
+            bounded(constraints.max.width),
+            bounded(constraints.max.height),
+        )
+    }
+
+    /// Spreads the particles over the area and starts them drifting from
+    /// there.
+    fn place(&mut self, cx: &mut LayoutCx<'_, M>, size: Size) {
+        self.area = (size.width, size.height);
+        for particle in &self.particles {
+            self.drift(cx.ui(), particle);
+        }
+    }
+}
+
+impl<M: 'static> WidgetMut<'_, Particles, M> {
+    /// Sends every particle flying off the area, growing a little and
+    /// fading; the widget is then hidden, so it costs nothing.
+    pub fn burst(&mut self) {
+        let layer = self.layer();
+        let (particles, ui) = self.widget_and_ui();
+        particles.burst(ui, layer);
+    }
+
+    /// Brings the particles back to where they drift, breathing, and fades
+    /// them in over `fade_ms`.
+    pub fn gather(&mut self, fade_ms: u32) {
+        let layer = self.layer();
+        let (particles, ui) = self.widget_and_ui();
+        particles.gather(ui, layer, fade_ms);
     }
 }
 
@@ -300,21 +338,52 @@ mod tests {
 
     use super::*;
     use crate::hex;
+    use crate::widgets::{WidgetRef, Widgets};
 
     const PALETTE: [Color; 2] = [hex(0x7fb2ff), hex(0xffc56b)];
 
-    #[test]
-    fn particles_glow_and_keep_moving() {
+    struct Harness {
+        ui: Ui,
+        widgets: Widgets<()>,
+        particles: WidgetRef<Particles>,
+        scene: Scene,
+    }
+
+    /// `count` particles filling the default viewport, on a viewer.
+    fn harness(count: usize, seed: u32) -> Harness {
         let mut ui = Ui::new();
-        let particles = Particles::new(&mut ui, 12, &PALETTE, 7);
-        ui.set_root(particles.layer());
-        particles.layout(&mut ui, 800.0, 600.0);
+        let mut widgets = Widgets::new();
+        let particles = widgets.add(&mut ui, Particles::new(count, &PALETTE, seed));
+        widgets.set_root(&mut ui, particles);
+        widgets.layout(&mut ui);
         let mut scene = Scene::new();
         scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
+        Harness {
+            ui,
+            widgets,
+            particles,
+            scene,
+        }
+    }
 
+    impl Harness {
+        fn particles(&self) -> &Particles {
+            self.widgets.widget(self.particles)
+        }
+
+        fn apply(&mut self, now: f64) {
+            self.scene
+                .apply(&self.ui.take_transaction().unwrap(), now)
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn particles_glow_and_keep_moving() {
+        let harness = harness(12, 7);
         let glows = |now| {
             let mut out = Vec::new();
-            let animating = scene.draw(now, &mut out);
+            let animating = harness.scene.draw(now, &mut out);
             let glows: Vec<(f32, f32)> = out
                 .into_iter()
                 .filter_map(|command| match command {
@@ -335,6 +404,9 @@ mod tests {
         let (animating, later) = glows(3_600_000.0);
         assert!(animating);
         assert!(start.iter().zip(&later).any(|(a, b)| a != b));
+        // Presses pass through them.
+        let (x, y) = start[0];
+        assert_eq!(harness.scene.hit_test(x + 1.0, y + 1.0, 0.0), None);
     }
 
     /// The size and opacity of each glow drawn at `now`, from its quad's
@@ -355,52 +427,46 @@ mod tests {
             .collect()
     }
 
-    fn scene_with(ui: &mut Ui, particles: &Particles) -> Scene {
-        ui.set_root(particles.layer());
-        particles.layout(ui, 800.0, 600.0);
-        let mut scene = Scene::new();
-        scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
-        scene
-    }
-
     #[test]
     fn a_breath_fades_as_it_grows() {
-        let mut ui = Ui::new();
-        let particles = Particles::new(&mut ui, 1, &PALETTE, 7);
-        let scene = scene_with(&mut ui, &particles);
-        let breath = particles.particles[0].breath;
+        let harness = harness(1, 7);
+        let breath = harness.particles().particles[0].breath;
         let start = f64::from(breath.delay_ms);
-        let (small, bright) = glows(&scene, start)[0];
-        let (large, faint) = glows(&scene, start + f64::from(breath.duration_ms))[0];
+        let (small, bright) = glows(&harness.scene, start)[0];
+        let (large, faint) = glows(&harness.scene, start + f64::from(breath.duration_ms))[0];
         assert!(large > 3.0 * small, "{small} {large}");
         assert!(faint < bright / 4.0, "{bright} {faint}");
     }
 
     #[test]
     fn particles_burst_away_and_gather_back() {
-        let mut ui = Ui::new();
-        let particles = Particles::new(&mut ui, 12, &PALETTE, 7);
-        let mut scene = scene_with(&mut ui, &particles);
-        let before = glows(&scene, 0.0);
-        particles.burst(&mut ui);
-        scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
+        let mut harness = harness(12, 7);
+        let before = glows(&harness.scene, 0.0);
+        harness
+            .widgets
+            .get(&mut harness.ui, harness.particles)
+            .burst();
+        harness.apply(0.0);
         // On the way, each is fainter than it was, never brighter.
-        let halfway = glows(&scene, f64::from(BURST_MS.0) / 2.0);
+        let halfway = glows(&harness.scene, f64::from(BURST_MS.0) / 2.0);
         assert_eq!(halfway.len(), 12);
         for ((_, was), (_, is)) in before.iter().zip(&halfway) {
             assert!(is < was, "{was} -> {is}");
         }
         // Then they are gone, and nothing animates.
         let after = f64::from(BURST_MS.1) + 20.0;
-        assert!(glows(&scene, after).is_empty());
-        assert!(!scene.draw(after, &mut Vec::new()));
+        assert!(glows(&harness.scene, after).is_empty());
+        assert!(!harness.scene.draw(after, &mut Vec::new()));
 
-        particles.gather(&mut ui, 300);
-        scene.apply(&ui.take_transaction().unwrap(), after).unwrap();
-        let back = glows(&scene, after + 300.0);
+        harness
+            .widgets
+            .get(&mut harness.ui, harness.particles)
+            .gather(300);
+        harness.apply(after);
+        let back = glows(&harness.scene, after + 300.0);
         assert_eq!(back.len(), 12);
         assert!(
-            scene.draw(after + 300.0, &mut Vec::new()),
+            harness.scene.draw(after + 300.0, &mut Vec::new()),
             "breathing again"
         );
     }
@@ -408,9 +474,8 @@ mod tests {
     #[test]
     fn the_same_seed_gives_the_same_particles() {
         let places = |seed| {
-            let mut ui = Ui::new();
-            let particles = Particles::new(&mut ui, 5, &PALETTE, seed);
-            particles
+            harness(5, seed)
+                .particles()
                 .particles
                 .iter()
                 .map(|particle| particle.place)

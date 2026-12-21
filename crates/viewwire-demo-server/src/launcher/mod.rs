@@ -144,7 +144,7 @@ struct Parts {
     screen: WidgetRef<Screen>,
     home: WidgetRef<HomeScreen>,
     /// Behind the icons.
-    particles: WidgetRef<ParticleLayer>,
+    particles: WidgetRef<Particles>,
     zoom: WidgetRef<Zoom>,
     /// The copy of the opening or closing app's icon, inside `zoom`.
     copy: LayerId,
@@ -184,11 +184,7 @@ impl Launcher {
         self.finish_closing(cx);
         self.place_particles(cx, false);
         let parts = self.parts();
-        {
-            let mut particles = cx.get(parts.particles);
-            let (particles, ui) = particles.widget_and_ui();
-            particles.particles.as_ref().expect("mounted").burst(ui);
-        }
+        cx.get(parts.particles).burst();
         let entry = &ENTRIES[index];
         let viewport = cx.viewport();
         let slot_frame = slot_frame(viewport);
@@ -255,15 +251,7 @@ impl Launcher {
         };
         self.place_particles(cx, true);
         let parts = self.parts();
-        {
-            let mut particles = cx.get(parts.particles);
-            let (particles, ui) = particles.widget_and_ui();
-            particles
-                .particles
-                .as_ref()
-                .expect("mounted")
-                .gather(ui, CLOSE_MS);
-        }
+        cx.get(parts.particles).gather(CLOSE_MS);
         let viewport = cx.viewport();
         let slot_frame = slot_frame(viewport);
         let tile = tile_rect(viewport, index);
@@ -410,7 +398,7 @@ impl WidgetApp for Launcher {
         self.icons = (0..ENTRIES.len())
             .map(|index| cx.add(Icon::new(index)))
             .collect();
-        let particles = cx.add(ParticleLayer { particles: None });
+        let particles = cx.add(Particles::new(PARTICLE_COUNT, &PARTICLE_COLORS, 1));
         cx.set_sizing(particles, Sizing::FILL);
 
         let zoom = cx.add(Zoom::default());

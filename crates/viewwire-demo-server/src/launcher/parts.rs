@@ -276,29 +276,3 @@ impl Widget<Msg> for HomeButton {
         }
     }
 }
-
-/// The particles, until they are a widget themselves: a layer that holds
-/// them and spreads them over its size.
-pub(super) struct ParticleLayer {
-    pub(super) particles: Option<Particles>,
-}
-
-impl Widget<Msg> for ParticleLayer {
-    fn mount(&mut self, ui: &mut Ui, layer: LayerId) {
-        let particles = Particles::new(ui, PARTICLE_COUNT, &PARTICLE_COLORS, 1);
-        // Above an opening app, it must not catch the app's presses.
-        ui.set(layer, Props::new().pointer_transparent(true));
-        ui.set_children(layer, &[particles.layer()]);
-        self.particles = Some(particles);
-    }
-
-    fn measure(&mut self, _cx: &mut LayoutCx<'_, Msg>, constraints: Constraints) -> Size {
-        constraints.max
-    }
-
-    fn place(&mut self, cx: &mut LayoutCx<'_, Msg>, size: Size) {
-        if let Some(particles) = &self.particles {
-            particles.layout(cx.ui(), size.width, size.height);
-        }
-    }
-}
