@@ -165,6 +165,7 @@ impl Props {
             blend_mode: self.blend_mode.map(|mode| mode as i32),
             subtree_effect: self.subtree_effect.map(SubtreeEffect::to_message),
             background_image: self.background_image.map(|url| v1::Image { url }),
+            pointer_transparent: None,
         };
         crate::checks::props(&message);
         message

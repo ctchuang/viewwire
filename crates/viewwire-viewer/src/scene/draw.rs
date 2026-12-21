@@ -697,8 +697,8 @@ impl Scene {
     /// mapped back onto each layer's plane through its transform and
     /// perspective. A frame contains its left and top edges but not its right
     /// and bottom edges, and not the parts its rounded corners cut off.
-    /// Background color does not matter, but a layer that
-    /// faces away and hides its back is not hit.
+    /// Background color does not matter, but a layer that faces away and
+    /// hides its back is not hit, nor is a pointer-transparent one.
     pub fn hit_test(&self, x: f32, y: f32, now: f64) -> Option<u32> {
         let mut hit = None;
         // The last layer that contains the point is the one drawn on top.
@@ -709,7 +709,7 @@ impl Scene {
                 let Visit::Layer(placed) = visit else {
                     return;
                 };
-                if !placed.shows_content {
+                if !placed.shows_content || placed.layer.pointer_transparent {
                     return;
                 }
                 if let Some((lx, ly)) = placed.quad.transform.unproject(x, y)

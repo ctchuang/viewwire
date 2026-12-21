@@ -193,6 +193,15 @@ message LayerProperties {
   // animated: an Animate whose `to` or `from` contains it is invalid.
   // Default: none.
   Image background_image = 15;
+
+  // Whether presses pass through the layer itself to the layers beneath
+  // it, as if it were not there. Its children are not affected: each has
+  // its own setting, so presses on a child of a transparent layer still
+  // hit the child. For containers that cover what lies beneath them but
+  // should not catch its presses. Cannot be animated: an Animate whose `to`
+  // or `from` contains it is invalid.
+  // Default: false.
+  optional bool pointer_transparent = 16;
 }
 
 // An image that the viewer downloads; see LayerProperties.background_image.

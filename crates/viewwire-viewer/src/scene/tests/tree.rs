@@ -253,6 +253,37 @@ fn hit_test_skips_transparent_subtrees() {
 }
 
 #[test]
+fn presses_pass_through_a_pointer_transparent_layer() {
+    let mut scene = small_tree();
+    let transparent = |on| v1::LayerProperties {
+        pointer_transparent: Some(on),
+        ..Default::default()
+    };
+    // Layer 2 lets presses through to layer 1; its child, layer 3, does not.
+    scene
+        .apply(&tx(vec![set_props(2, transparent(true))]), 0.0)
+        .unwrap();
+    assert_eq!(scene.hit_test(11.5, 11.5, 0.0), Some(1));
+    assert_eq!(scene.hit_test(13.0, 13.0, 0.0), Some(3));
+    scene
+        .apply(&tx(vec![set_props(2, transparent(false))]), 0.0)
+        .unwrap();
+    assert_eq!(scene.hit_test(11.5, 11.5, 0.0), Some(2));
+
+    let animate = v1::Operation {
+        kind: Some(Kind::Animate(v1::Animate {
+            layer_id: 2,
+            to: Some(transparent(true)),
+            ..Default::default()
+        })),
+    };
+    assert_eq!(
+        scene.apply(&tx(vec![animate]), 0.0),
+        Err(Error::NotAnimatable(2, "pointer_transparent"))
+    );
+}
+
+#[test]
 fn hit_test_uses_displayed_frame_during_animation() {
     let mut scene = small_tree();
     let move_right = v1::Operation {

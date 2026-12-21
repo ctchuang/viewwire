@@ -19,6 +19,9 @@ a one-line summary.
   `Grid`, `Spacer`, `Label`, `Image`, and `Button`, and every widget has a
   `Style`. An app made of widgets implements `WidgetApp`, which
   `AppAdapter` runs as an `App`.
+- `pointer_transparent`, a layer property that lets presses pass through
+  the layer itself to the layers beneath it, while its children are still
+  hit.
 
 ### Changed
 

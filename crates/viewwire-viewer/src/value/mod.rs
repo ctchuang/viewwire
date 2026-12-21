@@ -236,6 +236,7 @@ pub(crate) struct Properties {
     pub subtree_effect: Option<Option<SubtreeEffect>>,
     /// The image's path; `Some(None)` removes the image.
     pub background_image: Option<Option<Rc<str>>>,
+    pub pointer_transparent: Option<bool>,
 }
 
 impl Properties {
@@ -298,12 +299,13 @@ impl Properties {
                 .as_ref()
                 .map(image_from_message)
                 .transpose()?,
+            pointer_transparent: message.pointer_transparent,
         })
     }
 
     /// Which properties are set, one flag each, for comparing the sets of
     /// properties that two messages set.
-    pub fn present(&self) -> [bool; 15] {
+    pub fn present(&self) -> [bool; 16] {
         [
             self.frame.is_some(),
             self.opacity.is_some(),
@@ -320,6 +322,7 @@ impl Properties {
             self.blend_mode.is_some(),
             self.subtree_effect.is_some(),
             self.background_image.is_some(),
+            self.pointer_transparent.is_some(),
         ]
     }
 
@@ -339,6 +342,7 @@ impl Properties {
             && self.blend_mode.is_none()
             && self.subtree_effect.is_none()
             && self.background_image.is_none()
+            && self.pointer_transparent.is_none()
     }
 }
 

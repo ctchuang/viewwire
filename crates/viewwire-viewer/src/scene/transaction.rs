@@ -226,6 +226,9 @@ impl Txn<'_> {
         if to.backface_visible.is_some() || from.backface_visible.is_some() {
             return Err(Error::NotAnimatable(op.layer_id, "backface_visible"));
         }
+        if to.pointer_transparent.is_some() || from.pointer_transparent.is_some() {
+            return Err(Error::NotAnimatable(op.layer_id, "pointer_transparent"));
+        }
         if to.blend_mode.is_some() || from.blend_mode.is_some() {
             return Err(Error::NotAnimatable(op.layer_id, "blend_mode"));
         }

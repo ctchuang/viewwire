@@ -47,6 +47,8 @@ struct Layer {
     subtree_effect: Option<SubtreeEffect>,
     /// The image's path on the session's origin.
     background_image: Option<Rc<str>>,
+    /// Whether presses pass through the layer itself.
+    pointer_transparent: bool,
     frame_animation: Option<Animation<Rect>>,
     opacity_animation: Option<Animation<f32>>,
     background_color_animation: Option<Animation<Color>>,
@@ -80,6 +82,7 @@ impl Default for Layer {
             blend_mode: BlendMode::Normal,
             subtree_effect: None,
             background_image: None,
+            pointer_transparent: false,
             frame_animation: None,
             opacity_animation: None,
             background_color_animation: None,
@@ -133,6 +136,9 @@ impl Layer {
         }
         if let Some(visible) = properties.backface_visible {
             self.backface_visible = visible;
+        }
+        if let Some(transparent) = properties.pointer_transparent {
+            self.pointer_transparent = transparent;
         }
         if let Some(shadow) = properties.shadow {
             self.shadow = shadow;

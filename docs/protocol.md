@@ -41,7 +41,8 @@ There are four operations:
 A layer is a rectangle in a tree. It is identified by a 32-bit ID chosen by
 the app; ID 0 is not a valid layer.
 
-A layer has fifteen visual properties, grouped in `LayerProperties`:
+A layer has fifteen visual properties and one for input, grouped in
+`LayerProperties`:
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
@@ -60,6 +61,7 @@ A layer has fifteen visual properties, grouped in `LayerProperties`:
 | `blend_mode` | `BlendMode` | Normal | How the layer's own content combines with what is beneath it |
 | `subtree_effect` | `SubtreeEffect` | None | Draws the layer and its descendants as one image, through an effect such as a lens |
 | `background_image` | `Image` | None | An image the viewer downloads over HTTP, drawn over the background color |
+| `pointer_transparent` | bool | false | Whether presses pass through the layer itself to the layers beneath |
 
 Every property is optional in the message. `SetLayer` uses this to send only
 what changed: a property that is absent takes its default when the layer is
@@ -165,6 +167,12 @@ share one vanishing point, which is what a row of cards turning in 3D needs.
 background, image, gradient, and text) while its back faces the viewer, and
 stops it being hit. Two such layers back
 to back, one turned half a turn, make a card with two faces.
+
+`pointer_transparent` set to true lets presses pass through the layer
+itself to whatever lies beneath it; its children are still hit. A
+container that covers the screen, such as one that only positions a
+button at the bottom, then does not catch the presses meant for the
+layers beneath it.
 
 #### Design notes
 
@@ -502,7 +510,8 @@ The rules:
 Interpolation is linear and per component: x, y, width, and height for a
 frame; red, green, blue, and alpha for a color; each component of a
 transform, shadow, light, or gradient. `text`, `backface_visible`,
-`blend_mode`, and `background_image` cannot be animated; `text_color`,
+`blend_mode`, `background_image`, and `pointer_transparent` cannot be
+animated; `text_color`,
 `child_perspective`, `shadow`, `child_light`, `corner_radius`,
 `background_gradient`, and `subtree_effect` can, though a light only
 between two lights, a gradient
@@ -592,8 +601,9 @@ The following are invalid:
 - Removing a layer that does not exist
 - Selecting a root layer that does not exist
 - Animating a layer that does not exist, an `Animate` whose `to` contains no
-  properties, or an `Animate` whose `to` or `from` contains text or
-  `backface_visible`
+  properties, or an `Animate` whose `to` or `from` contains text,
+  `backface_visible`, `blend_mode`, `background_image`, or
+  `pointer_transparent`
 - A negative `child_perspective` or `corner_radius`
 - A shadow radius outside 0 to 1000, a light strength (diffuse, ambient, or
   specular) outside 0 to 10, a light shininess outside 1 to 1000, or a
@@ -676,7 +686,8 @@ The rules follow drawing: only the root and its descendants are considered,
 later children are above earlier ones, and a subtree whose accumulated opacity
 is 0 is skipped. The point is mapped back through each layer's transform and
 perspective onto the layer's own plane, so a tilted layer is hit exactly where
-it appears; a layer seen exactly edge-on, or one hiding its back, is not hit.
+it appears; a layer seen exactly edge-on, or one hiding its back, is not hit,
+nor is a layer that is `pointer_transparent`, though its children can be.
 A frame contains a point on its left or top edge but not on its right or
 bottom edge, and not in the parts that rounded corners cut off. The
 background color does not matter, so a fully transparent layer can be hit,
