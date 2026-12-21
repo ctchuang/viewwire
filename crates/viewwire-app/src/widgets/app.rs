@@ -124,6 +124,11 @@ impl<A: WidgetApp> AppAdapter<A> {
         &self.app
     }
 
+    /// The app, to change it outside an event, as tests do.
+    pub fn app_mut(&mut self) -> &mut A {
+        &mut self.app
+    }
+
     pub fn widgets(&self) -> &Widgets<A::Message> {
         &self.widgets
     }
@@ -254,6 +259,8 @@ mod tests {
         assert_eq!(app.tick_interval(), Some(Duration::from_secs(1)));
         app.tick(&mut ui);
         assert_eq!(app.app().ticks, 1);
+        app.app_mut().ticks = 0;
+        assert_eq!(app.app().ticks, 0);
     }
 
     #[test]
