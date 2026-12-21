@@ -41,13 +41,15 @@ what happens to be behind the layer.
 
 ### The glass icon
 
-The effect layer is the parent of what it distorts. A reflection on the
-glass surface must not be distorted, so it is a sibling drawn after it:
+The effect distorts the layer's own content as well as its descendants, so
+the face, which holds the icon's background and symbol, carries the lens
+itself. A reflection on the glass surface must not be distorted, so it is a
+sibling drawn after the face:
 
 ```
 icon                      the icon's frame and corner radius
-├── lens                  subtree effect: lens
-│   └── face              the icon's background and symbol
+├── face                  the icon's background and symbol; subtree
+│                         effect: lens
 ├── rim                   radial gradient: lighter toward the edge, where
 │                         glass reflects more
 ├── caustic               radial gradient, additive: the light the dome
