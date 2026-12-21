@@ -25,7 +25,8 @@ pub trait WidgetApp: Send + 'static {
         None
     }
 
-    /// Called every [`WidgetApp::tick_interval`].
+    /// Called every [`WidgetApp::tick_interval`], and as often as any widget
+    /// asks to be ticked.
     fn tick(&mut self, _cx: &mut Cx<'_, Self::Message>) {}
 }
 
@@ -148,10 +149,15 @@ impl<A: WidgetApp> App for AppAdapter<A> {
     }
 
     fn tick_interval(&self) -> Option<Duration> {
-        self.app.tick_interval()
+        let widgets = self.widgets.tick_interval();
+        self.app.tick_interval().into_iter().chain(widgets).min()
     }
 
     fn tick(&mut self, ui: &mut Ui) {
+        for message in self.widgets.tick(ui) {
+            self.app
+                .update(&mut Cx::new(&mut self.widgets, ui), message);
+        }
         self.app.tick(&mut Cx::new(&mut self.widgets, ui));
         self.widgets.layout(ui);
     }

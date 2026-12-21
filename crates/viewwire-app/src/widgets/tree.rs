@@ -4,6 +4,7 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::fmt;
 use std::marker::PhantomData;
+use std::time::Duration;
 
 mod input;
 
@@ -57,6 +58,21 @@ pub trait Widget<M>: Any + Send {
     fn intercept(&mut self, _cx: &mut EventCx<'_, M>, _event: &WidgetPointer) -> bool {
         false
     }
+
+    /// How often the widget wants [`Widget::tick`], if at all. The tree
+    /// ticks every widget that wants it at the shortest interval any of
+    /// them asks for, so a widget may be ticked more often.
+    fn tick_interval(&self) -> Option<Duration> {
+        None
+    }
+
+    /// Called regularly while [`Widget::tick_interval`] is not `None`.
+    fn tick(&mut self, _cx: &mut EventCx<'_, M>) {}
+
+    /// Called when the widget is removed, before its layers are: the time
+    /// to clean up what the tree does not know about, such as layers the
+    /// widget made outside its root layer.
+    fn unmount(&mut self, _ui: &mut Ui) {}
 }
 
 /// Identifies a widget in its tree. IDs are never reused.
@@ -285,6 +301,9 @@ impl<M: 'static> Widgets<M> {
             if let Some(node) = self.nodes.remove(&id) {
                 self.layers.remove(&node.layer);
                 pending.extend(node.children);
+                if let Some(mut widget) = node.widget {
+                    widget.unmount(ui);
+                }
             }
         }
         // Pointers on removed widgets are forgotten.
@@ -381,6 +400,35 @@ impl<M: 'static> Widgets<M> {
         transition: Transition,
     ) {
         ui.animate_from(self.layer(id), from.into(), to.into(), transition);
+    }
+
+    /// The shortest interval at which a widget wants to be ticked.
+    pub fn tick_interval(&self) -> Option<Duration> {
+        self.nodes
+            .values()
+            .filter_map(|node| node.widget.as_ref()?.tick_interval())
+            .min()
+    }
+
+    /// Ticks every widget that wants it, and returns the messages they sent.
+    pub fn tick(&mut self, ui: &mut Ui) -> Vec<M> {
+        let ticking: Vec<WidgetId> = self
+            .nodes
+            .iter()
+            .filter(|(_, node)| {
+                node.widget
+                    .as_ref()
+                    .is_some_and(|widget| widget.tick_interval().is_some())
+            })
+            .map(|(&id, _)| id)
+            .collect();
+        for id in ticking {
+            // A tick may remove other widgets.
+            if self.exists(id) {
+                self.call(ui, id, |widget, cx| widget.tick(cx));
+            }
+        }
+        std::mem::take(&mut self.messages)
     }
 
     /// Lays out the widgets that changed, giving the root exactly the

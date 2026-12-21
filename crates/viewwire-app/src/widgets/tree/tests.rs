@@ -262,3 +262,57 @@ fn the_root_cannot_be_a_child() {
         .widgets
         .set_children(&mut harness.ui, other, &[pile.id()]);
 }
+
+/// Ticks every `interval` milliseconds, if any, sending a message each
+/// time, and counts its ticks and unmounts in `counts`.
+struct Clock {
+    interval: Option<u64>,
+    counts: Arc<[AtomicU32; 2]>,
+}
+
+impl Widget<u64> for Clock {
+    fn measure(&mut self, _cx: &mut LayoutCx<'_, u64>, _constraints: Constraints) -> Size {
+        Size::ZERO
+    }
+
+    fn place(&mut self, _cx: &mut LayoutCx<'_, u64>, _size: Size) {}
+
+    fn tick_interval(&self) -> Option<Duration> {
+        self.interval.map(Duration::from_millis)
+    }
+
+    fn tick(&mut self, cx: &mut EventCx<'_, u64>) {
+        self.counts[0].fetch_add(1, Ordering::Relaxed);
+        cx.send(self.interval.unwrap_or(0));
+    }
+
+    fn unmount(&mut self, _ui: &mut Ui) {
+        self.counts[1].fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+#[test]
+fn widgets_tick_and_hear_when_they_are_removed() {
+    let mut ui = Ui::new();
+    let mut widgets: Widgets<u64> = Widgets::new();
+    assert_eq!(widgets.tick_interval(), None);
+    let counts: Arc<[AtomicU32; 2]> = Arc::default();
+    let clock = |interval| Clock {
+        interval,
+        counts: counts.clone(),
+    };
+    let slow = widgets.add(&mut ui, clock(Some(500)));
+    let fast = widgets.add(&mut ui, clock(Some(100)));
+    let still = widgets.add(&mut ui, clock(None));
+    widgets.set_children(&mut ui, slow, &[fast.id(), still.id()]);
+    assert_eq!(widgets.tick_interval(), Some(Duration::from_millis(100)));
+    let mut messages = widgets.tick(&mut ui);
+    messages.sort();
+    assert_eq!(messages, [100, 500]);
+    assert_eq!(counts[0].load(Ordering::Relaxed), 2);
+
+    // Removing a widget unmounts it and its descendants.
+    widgets.remove(&mut ui, slow);
+    assert_eq!(counts[1].load(Ordering::Relaxed), 3);
+    assert_eq!(widgets.tick_interval(), None);
+}

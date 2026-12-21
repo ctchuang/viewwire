@@ -196,7 +196,7 @@ impl<M: 'static> Widgets<M> {
         self.call(ui, id, |widget, cx| widget.pointer(cx, &event))
     }
 
-    fn call<R>(
+    pub(super) fn call<R>(
         &mut self,
         ui: &mut Ui,
         id: WidgetId,
