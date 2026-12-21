@@ -1,9 +1,10 @@
+use viewwire_app::PointerEvent;
 use viewwire_viewer::{DrawCommand, Scene};
 
 use super::*;
 
 struct Harness {
-    app: Launcher,
+    app: AppAdapter<Launcher>,
     ui: Ui,
     scene: Scene,
     now: f64,
@@ -15,7 +16,7 @@ struct Harness {
 impl Harness {
     fn new() -> Self {
         let mut harness = Harness {
-            app: Launcher::new(),
+            app: AppAdapter::new(Launcher::new()),
             ui: Ui::new(),
             scene: Scene::new(),
             now: 0.0,
@@ -44,9 +45,13 @@ impl Harness {
         }
     }
 
+    fn launcher(&self) -> &Launcher {
+        self.app.app()
+    }
+
     /// Lets the launcher see that a closing app's animation is over.
     fn end_closing(&mut self) {
-        if let Some(closing) = &mut self.app.closing {
+        if let Some(closing) = &mut self.app.app_mut().closing {
             closing.until = Instant::now();
             self.app.tick(&mut self.ui);
         }
@@ -153,7 +158,7 @@ fn tapping_an_icon_opens_the_app_and_home_returns() {
     let mut harness = Harness::new();
     let home_layers = harness.ui.layer_count();
     harness.tap_text("=");
-    assert_eq!(harness.app.running(), Some("Calculator"));
+    assert_eq!(harness.launcher().running(), Some("Calculator"));
     // The icons are hidden; the bar shows the app's name.
     assert!(harness.find_text("Cards").is_empty());
     assert_eq!(harness.find_text("Calculator").len(), 1);
@@ -164,7 +169,7 @@ fn tapping_an_icon_opens_the_app_and_home_returns() {
     assert_eq!(harness.find_text("7").len(), 2, "the display shows 7");
 
     harness.tap_text("‹ Home");
-    assert_eq!(harness.app.running(), None);
+    assert_eq!(harness.launcher().running(), None);
     assert_eq!(harness.ui.layer_count(), home_layers);
     assert_eq!(harness.scene.layer_count(), home_layers);
     assert_eq!(harness.find_text("Cards").len(), 1);
@@ -174,10 +179,10 @@ fn tapping_an_icon_opens_the_app_and_home_returns() {
 fn apps_can_be_opened_one_after_another() {
     let mut harness = Harness::new();
     harness.tap_text("3D");
-    assert_eq!(harness.app.running(), Some("Cards"));
+    assert_eq!(harness.launcher().running(), Some("Cards"));
     harness.tap_text("‹ Home");
     harness.tap_text("=");
-    assert_eq!(harness.app.running(), Some("Calculator"));
+    assert_eq!(harness.launcher().running(), Some("Calculator"));
     assert_eq!(harness.scene.layer_count(), harness.ui.layer_count());
 }
 
@@ -206,7 +211,7 @@ fn a_press_released_elsewhere_opens_nothing() {
     };
     harness.app.pointer(&mut harness.ui, &up);
     harness.sync();
-    assert_eq!(harness.app.running(), None);
+    assert_eq!(harness.launcher().running(), None);
 }
 
 fn close_to(a: [f32; 4], b: Rect) -> bool {
@@ -217,8 +222,8 @@ fn close_to(a: [f32; 4], b: Rect) -> bool {
 #[test]
 fn the_app_grows_out_of_its_icon() {
     let mut harness = Harness::new();
-    let tile = harness.app.tile_rect(&harness.ui, 0);
-    let slot = Launcher::slot_frame(&harness.ui);
+    let tile = tile_rect(harness.ui.viewport(), 0);
+    let slot = slot_frame(harness.ui.viewport());
     let icon_color = ENTRIES[0].color;
     harness.press(harness.find_text("=")[0]);
     harness.apply();
@@ -245,7 +250,7 @@ fn the_app_shrinks_into_its_icon_before_it_is_removed() {
     let mut harness = Harness::new();
     harness.finish_closing = false;
     let home_layers = harness.ui.layer_count();
-    let tile = harness.app.tile_rect(&harness.ui, 0);
+    let tile = tile_rect(harness.ui.viewport(), 0);
     harness.tap_text("=");
     harness.press(harness.find_text("‹ Home")[0]);
     harness.apply();
@@ -273,10 +278,10 @@ fn opening_an_app_removes_one_still_closing() {
     let home_layers = harness.ui.layer_count();
     harness.tap_text("=");
     harness.tap_text("‹ Home");
-    assert!(harness.app.closing.is_some());
+    assert!(harness.launcher().closing.is_some());
     harness.tap_text("3D");
-    assert!(harness.app.closing.is_none());
-    assert_eq!(harness.app.running(), Some("Cards"));
+    assert!(harness.launcher().closing.is_none());
+    assert_eq!(harness.launcher().running(), Some("Cards"));
     // Only the cards remain, as if they had been opened first.
     let mut fresh = Harness::new();
     fresh.tap_text("3D");
@@ -296,14 +301,23 @@ fn an_icon_still_covered_by_its_closing_app_opens_it_again() {
     harness.tap_text("‹ Home");
     // The animations are over, but the launcher has not removed the app
     // yet: its copy of the icon still lies over the icon.
-    assert!(harness.app.closing.is_some());
-    let tile = harness.app.tile_rect(&harness.ui, 0);
+    assert!(harness.launcher().closing.is_some());
+    let tile = tile_rect(harness.ui.viewport(), 0);
     let center = (tile.x + tile.width / 2.0, tile.y + tile.height / 2.0);
     let hit = harness.scene.hit_test(center.0, center.1, harness.now);
-    assert_ne!(hit, Some(harness.app.icons[0].layer.get()));
+    assert_ne!(
+        hit,
+        Some(
+            harness
+                .app
+                .widgets()
+                .layer(harness.launcher().icons[0])
+                .get()
+        )
+    );
     harness.press(center);
     harness.sync();
-    assert_eq!(harness.app.running(), Some("Calculator"));
+    assert_eq!(harness.launcher().running(), Some("Calculator"));
 }
 
 #[test]
@@ -425,7 +439,7 @@ fn icons_are_under_glass_that_shines_every_half_minute() {
 #[test]
 fn the_pointer_lights_the_icon_under_it_more_strongly() {
     let mut harness = Harness::new();
-    let tile = harness.app.tile_rect(&harness.ui, 0);
+    let tile = tile_rect(harness.ui.viewport(), 0);
     let at = |u: f32, v: f32| (tile.x + u * tile.width, tile.y + v * tile.height);
     // Where the first icon's dome is brightest, and how bright and
     // opaque it is there.
@@ -497,7 +511,7 @@ fn the_pointer_lights_the_icon_under_it_more_strongly() {
 #[test]
 fn an_icon_wobbles_like_jelly_when_the_mouse_enters() {
     let mut harness = Harness::new();
-    let tile = harness.app.tile_rect(&harness.ui, 0);
+    let tile = tile_rect(harness.ui.viewport(), 0);
     // The width of the first icon's face on screen at `time`.
     let width = |harness: &Harness, time: f64| {
         let mut out = Vec::new();
@@ -550,7 +564,7 @@ fn icons_let_the_background_show_through() {
     };
     assert_eq!(opacities(&harness), [ICON_OPACITY; ENTRIES.len()]);
     // A pressed icon is dimmer still, and comes back when released.
-    let tile = harness.app.tile_rect(&harness.ui, 0);
+    let tile = tile_rect(harness.ui.viewport(), 0);
     let (x, y) = (tile.x + 10.0, tile.y + 10.0);
     let layer = harness
         .scene
@@ -633,12 +647,18 @@ fn each_finger_presses_its_own_icon() {
     // the first is lifted on its own and opens the calculator.
     let up_2 = event(&harness, PointerPhase::Up, 2, calculator);
     harness.app.pointer(&mut harness.ui, &up_2);
-    assert_eq!(harness.app.running(), None);
+    assert_eq!(harness.launcher().running(), None);
     let up_1 = event(&harness, PointerPhase::Up, 1, calculator);
     harness.app.pointer(&mut harness.ui, &up_1);
     harness.sync();
-    assert_eq!(harness.app.running(), Some("Calculator"));
-    assert!(harness.app.pressed.is_empty());
+    assert_eq!(harness.launcher().running(), Some("Calculator"));
+    let icons = &harness.launcher().icons;
+    let widgets = harness.app.widgets();
+    assert!(
+        icons
+            .iter()
+            .all(|&icon| !widgets.widget(icon).press.is_pressed())
+    );
 }
 
 #[test]
@@ -647,13 +667,13 @@ fn the_pointer_can_move_over_a_closing_app() {
     harness.finish_closing = false;
     harness.tap_text("=");
     harness.tap_text("‹ Home");
-    assert!(harness.app.closing.is_some());
-    let tile = harness.app.tile_rect(&harness.ui, 0);
+    assert!(harness.launcher().closing.is_some());
+    let tile = tile_rect(harness.ui.viewport(), 0);
     let center = (tile.x + tile.width / 2.0, tile.y + tile.height / 2.0);
     harness.hover(PointerPhase::Move, center);
     harness.hover(PointerPhase::Leave, center);
     harness.end_closing();
     harness.apply();
-    assert!(harness.app.closing.is_none());
+    assert!(harness.launcher().closing.is_none());
     assert_eq!(harness.find_text("Cards").len(), 1);
 }

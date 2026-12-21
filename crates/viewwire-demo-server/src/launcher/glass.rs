@@ -40,33 +40,26 @@ pub(super) const JELLY_KEYFRAMES: [(f32, f32); 4] =
 /// the light that the dome focuses gathers.
 const CAUSTIC_REACH: f32 = 1.4;
 
-impl Launcher {
-    /// Lights the icon under a pointer at (`x`, `y`) from the pointer, and
-    /// lets any other settle.
-    pub(super) fn hover(&mut self, ui: &mut Ui, x: f32, y: f32) {
-        let over = if self.closing.is_some() {
-            None
-        } else {
-            (0..self.icons.len()).find(|&index| contains(self.tile_rect(ui, index), x, y))
-        };
-        if over != self.hovered {
+impl Icon {
+    /// Lights the tile from a pointer at (`x`, `y`) in the icon's
+    /// coordinates if it is over the tile, swelling it as the pointer
+    /// enters; otherwise lets it settle.
+    pub(super) fn hover_at(&mut self, ui: &mut Ui, x: f32, y: f32) {
+        let over = (0.0..TILE_SIZE).contains(&x) && (0.0..TILE_SIZE).contains(&y);
+        if !over {
             self.unhover(ui);
-        }
-        let Some(index) = over else {
             return;
-        };
-        if self.hovered.is_none() {
-            self.wobble(ui, index);
         }
-        let tile = self.tile_rect(ui, index);
-        let (u, v) = ((x - tile.x) / tile.width, (y - tile.y) / tile.height);
+        if !self.hovered {
+            self.wobble(ui);
+        }
         let follow = Transition::new(HOVER_FOLLOW_MS, easing::EASE_OUT);
-        self.icons[index].light(ui, reflection(u, v), true, follow);
-        self.hovered = Some(index);
+        self.light(ui, reflection(x / TILE_SIZE, y / TILE_SIZE), true, follow);
+        self.hovered = true;
     }
 
-    /// Swells icon `index` and lets it wobble back to its size.
-    fn wobble(&self, ui: &mut Ui, index: usize) {
+    /// Swells the tile and lets it wobble back to its size.
+    fn wobble(&self, ui: &mut Ui) {
         let scale = |s| Props::new().transform(Transform::new().scale(s, s));
         let keyframes = JELLY_KEYFRAMES
             .iter()
@@ -75,7 +68,7 @@ impl Launcher {
             })
             .ease_each(easing::EASE_IN_OUT);
         ui.animate_through(
-            self.icons[index].tile,
+            self.layers().tile,
             Props::new(),
             keyframes,
             scale(1.0),
@@ -83,27 +76,27 @@ impl Launcher {
         );
     }
 
-    /// Lets the hovered icon, if any, settle back.
+    /// Lets the tile settle back, if the pointer lit it.
     pub(super) fn unhover(&mut self, ui: &mut Ui) {
-        if let Some(index) = self.hovered.take() {
+        if std::mem::take(&mut self.hovered) {
             let release = Transition::new(HOVER_RELEASE_MS, easing::EASE_OUT);
-            self.icons[index].light(ui, DOME_LIGHT, false, release);
+            self.light(ui, DOME_LIGHT, false, release);
         }
     }
-}
 
-impl Icon {
     /// Moves the glass's lighting to a highlight at `highlight`, in fractions
     /// of the icon's size, under the pointer's stronger light if `lit`.
     fn light(&self, ui: &mut Ui, highlight: [f32; 2], lit: bool, transition: Transition) {
+        let color = hex(ENTRIES[self.index].color);
+        let layers = self.layers();
         ui.animate(
-            self.dome,
+            layers.dome,
             Props::new().background_gradient(dome_gradient(highlight, lit)),
             transition,
         );
         ui.animate(
-            self.caustic,
-            Props::new().background_gradient(caustic_gradient(highlight, self.color, lit)),
+            layers.caustic,
+            Props::new().background_gradient(caustic_gradient(highlight, color, lit)),
             transition,
         );
     }

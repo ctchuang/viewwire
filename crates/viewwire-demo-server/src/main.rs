@@ -122,8 +122,14 @@ async fn main() {
 }
 
 async fn upgrade(socket: WebSocketUpgrade) -> Response {
-    socket
-        .on_upgrade(|socket| run_session(socket, Session::new(Box::new(launcher::Launcher::new()))))
+    socket.on_upgrade(|socket| {
+        run_session(
+            socket,
+            Session::new(Box::new(viewwire_app::widgets::AppAdapter::new(
+                launcher::Launcher::new(),
+            ))),
+        )
+    })
 }
 
 /// Runs one session until the viewer disconnects.
