@@ -1,6 +1,6 @@
 # Widgets
 
-**Status:** Accepted; steps 1 to 4 implemented\
+**Status:** Accepted; steps 1 to 6 implemented\
 **Date:** 2026-12-21
 
 This document designs the widgets of `viewwire-app`: the objects an app
@@ -154,13 +154,17 @@ measures and places its children its own way.
   key, then sets the label's text and the operator buttons' styles. No
   layer is named, and no button sees another button's events.
 - **3D cards.** A `Stack` with perspective and a light for its children
-  holds a `Card` widget per card: a `Stack` of two faces whose backs are
-  hidden. The cover flow is each card's transform, which layout ignores,
-  animated with `cx.animate`. Tapping a card sends `Msg::Tap(index)`.
-- **Launcher.** A `Stack` holds an `Image` for the photo, `Particles`, and
-  a `Column` with the bar and a `Grid` of `Icon` widgets, each a glass
-  `Stack` whose style has the lens effect. An `AppView` grows out of the
-  tapped icon with a transform animation.
+  holds a custom `Card` widget per card, which lays two `Label` faces with
+  hidden backs over each other. The cover flow is each card's transform,
+  which layout ignores, animated with `cx.animate`. Tapping a card sends
+  `Msg::Tap(index)`.
+- **Launcher.** Custom widgets of the launcher's own lay out the screen:
+  the bar across the top, an `AppView` for apps below it, and over the
+  whole screen the icons in rows above `Particles`, with the photo as the
+  screen's background. Each `Icon` widget makes the layers of its glass,
+  and lights up and wobbles under the pointer by itself. The `AppView`
+  grows out of the tapped icon with a transform animation, over a copy of
+  the icon that a custom widget holds and the launcher animates.
 
 ## Layout
 
@@ -230,6 +234,15 @@ pointer over, the descendant receives a cancellation, so the button
 unpresses without sending a message. This is Android's
 `onInterceptTouchEvent` and UIKit's gesture recognizers cancelling
 touches, reduced to one rule.
+
+### Containers let presses through
+
+The viewer hits a layer wherever its frame is, drawn or not, so a
+container that covers others, such as a row of buttons laid over a whole
+screen, would catch the presses on its empty space. A style with
+`pointer_transparent` lets presses pass through the widget's own layer to
+what lies beneath, while its children are still hit. The launcher's
+particles and the holder of its zoom copy use it.
 
 ### Hover
 
@@ -321,11 +334,22 @@ pub trait Widget<M>: Any {
 }
 ```
 
+The trait as implemented also has `mount`, which gives the widget its
+root layer to fill, `flexible`, for spacers, `intercept`, and
+`unmount`, for what the tree does not know about, such as the app an
+`AppView` runs. `WidgetPointer` names the layer the viewer hit, so a
+widget can tell its own layers apart.
+
 `Response` is `Ignored`, `Handled`, or `Capture`. The contexts let a
 widget make and change its own layers, measure and place its children,
 send messages, and ask for layout. The tree creates each widget's root
 layer and keeps the root layer's children in step with the widget's
 children, so a widget cannot get its place in the scene graph wrong.
+
+Widgets defined outside `viewwire-app`, like the demos' own, cannot add
+methods to `WidgetMut`. They change their layers through methods of their
+own that take the `Ui`, which `WidgetMut::widget_and_ui` lends together
+with the widget.
 
 ## Steps
 
@@ -338,8 +362,8 @@ Each step is a series of small commits with tests against a real viewer
 3. `Row`, `Column`, `Grid`, `Spacer`, and `Image`. (Done.)
 4. `WidgetApp` and its adapter, `AppAdapter`; port the calculator.
    (Done.)
-5. `Layers`; port the cards.
-6. `AppView` and `Particles`; port the launcher.
+5. `Layers`; port the cards. (Done.)
+6. `AppView` and `Particles`; port the launcher. (Done.)
 7. A design decision recording this design; docs and changelog.
 
 ## Open questions

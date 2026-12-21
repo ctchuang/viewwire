@@ -16,8 +16,10 @@ a one-line summary.
   part of the scene graph, lays them out in one pass, passes pointer
   events to them with capture, interception, and hover, and returns the
   messages they send. The first widgets are `Stack`, `Row`, `Column`,
-  `Grid`, `Spacer`, `Label`, `Image`, and `Button`, and every widget has a
-  `Style`. An app made of widgets implements `WidgetApp`, which
+  `Grid`, `Spacer`, `Label`, `Image`, `Button`, `AppView`, which runs
+  another app, and `Layers`, whose layers the app makes itself; every
+  widget has a `Style`. Widgets can be ticked and hear when they are
+  removed. An app made of widgets implements `WidgetApp`, which
   `AppAdapter` runs as an `App`.
 - `pointer_transparent`, a layer property that lets presses pass through
   the layer itself to the layers beneath it, while its children are still
@@ -25,7 +27,8 @@ a one-line summary.
 
 ### Changed
 
-- The calculator is built from widgets, and names no layer.
+- The calculator, the 3D cards, and the launcher are built from widgets.
+- `Particles` is a widget, and presses pass through its particles.
 
 ### Removed
 
