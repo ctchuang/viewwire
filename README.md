@@ -66,6 +66,8 @@ a stateless web service that forgets each request once it has answered.
 
 ## Learn more
 
+- [Widgets, layers, and the scene graph](docs/scene-graph.md): how a UI
+  is built, drawn, and pressed, from widgets down to draw commands
 - [Protocol](docs/protocol.md), defined in
   [`proto/viewwire/v1/viewwire.proto`](proto/viewwire/v1/viewwire.proto)
 - [Design decisions](docs/design-decisions.md) and
