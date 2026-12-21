@@ -28,8 +28,8 @@ flowchart LR
   stays crisp, and a change costs a few bytes instead of a video frame.
 - **Smooth on any network.** The app sends animation data once; the
   device plays it on its own clock.
-- **Secure.** Code, data, and credentials stay on the server. The
-  device only renders the output on screen.
+- **Secure.** Code, data, credentials, and the libraries the app uses
+  stay on the server. The device only renders the output on screen.
 
 More in [docs/philosophy.md](docs/philosophy.md).
 
