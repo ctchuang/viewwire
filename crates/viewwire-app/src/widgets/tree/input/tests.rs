@@ -270,3 +270,54 @@ fn a_removed_widget_loses_its_pointers() {
     harness.pointer(PointerPhase::Leave, 0.0, 0.0);
     assert_eq!(harness.log(), ["root leaves"]);
 }
+
+/// Remembers the layer of each event it gets.
+struct Layered(Arc<Mutex<Vec<Option<LayerId>>>>);
+
+impl Widget<()> for Layered {
+    fn mount(&mut self, ui: &mut Ui, layer: LayerId) {
+        let inner = ui.create_layer(crate::Props::new().frame(crate::rect(0.0, 0.0, 10.0, 10.0)));
+        ui.set_children(layer, &[inner]);
+    }
+
+    fn measure(&mut self, _cx: &mut LayoutCx<'_, ()>, _c: Constraints) -> Size {
+        Size::new(100.0, 100.0)
+    }
+
+    fn place(&mut self, _cx: &mut LayoutCx<'_, ()>, _size: Size) {}
+
+    fn pointer(&mut self, _cx: &mut EventCx<'_, ()>, event: &WidgetPointer) -> Response {
+        self.0.lock().unwrap().push(event.layer);
+        Response::Capture
+    }
+}
+
+#[test]
+fn a_widget_sees_which_of_its_layers_was_hit() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let mut ui = Ui::new();
+    let mut widgets = Widgets::new();
+    let widget = widgets.add(&mut ui, Layered(seen.clone()));
+    widgets.set_root(&mut ui, widget);
+    widgets.layout(&mut ui);
+    let mut scene = Scene::new();
+    scene
+        .apply(&ui.take_transaction().unwrap(), 0.0)
+        .expect("valid");
+    for (phase, x) in [(PointerPhase::Down, 5.0), (PointerPhase::Up, 50.0)] {
+        let event = PointerEvent {
+            phase,
+            pointer_id: 1,
+            x,
+            y: 5.0,
+            layer: scene.hit_test(x, 5.0, 0.0).and_then(LayerId::from_wire),
+        };
+        widgets.pointer(&mut ui, &event);
+    }
+    let root = widgets.layer(widget);
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 2);
+    assert_ne!(seen[0], Some(root));
+    assert!(ui.is_within(seen[0].unwrap(), root));
+    assert_eq!(seen[1], Some(root));
+}

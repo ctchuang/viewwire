@@ -17,6 +17,9 @@ pub struct WidgetPointer {
     pub y: f32,
     /// Whether the pointer is over the widget or one of its descendants.
     pub inside: bool,
+    /// The layer the viewer found under the pointer, which may be one the
+    /// widget made itself, or a descendant's; `None` over nothing.
+    pub layer: Option<LayerId>,
 }
 
 /// What a widget did with a press or a movement offered to it.
@@ -223,6 +226,7 @@ impl<M: 'static> Widgets<M> {
             x,
             y,
             inside: hit.is_some_and(|hit| self.ancestors(hit).contains(&id)),
+            layer: event.layer,
         }
     }
 
