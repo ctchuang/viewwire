@@ -18,6 +18,9 @@ pub struct DebugInfo {
     pub hdr: Result<(), &'static str>,
     /// Size of the drawing area in logical pixels.
     pub logical_size: (f32, f32),
+    /// Device pixels per logical pixel.
+    pub scale: f64,
+    /// Device pixels per CSS pixel, which includes the browser's zoom.
     pub device_pixel_ratio: f64,
     /// Frames drawn in the last second; 0 while nothing changes.
     pub frames_per_second: u32,
@@ -39,8 +42,8 @@ impl DebugInfo {
         });
         let (width, height) = self.logical_size;
         lines.push(format!(
-            "Viewport: {width}x{height} at {}x",
-            self.device_pixel_ratio
+            "Viewport: {width}x{height} at {}x (device pixel ratio {})",
+            self.scale, self.device_pixel_ratio
         ));
         lines.push(format!("Drawn: {} frames/s", self.frames_per_second));
         lines.push(format!("Download: {}/s", format_bytes(self.download)));
@@ -136,7 +139,8 @@ mod tests {
             api: "WebGL 2",
             fallback_reason: Some("insecure context: WebGPU needs HTTPS or localhost".into()),
             hdr: Err("WebGL cannot show HDR"),
-            logical_size: (390.0, 844.0),
+            logical_size: (585.0, 1266.0),
+            scale: 2.0,
             device_pixel_ratio: 3.0,
             frames_per_second: 60,
             download: 1_500,
@@ -147,7 +151,7 @@ mod tests {
             "Renderer: WebGL 2\n\
              Not WebGPU: insecure context: WebGPU needs HTTPS or localhost\n\
              HDR: off (WebGL cannot show HDR)\n\
-             Viewport: 390x844 at 3x\n\
+             Viewport: 585x1266 at 2x (device pixel ratio 3)\n\
              Drawn: 60 frames/s\n\
              Download: 1.5 KB/s\n\
              Upload: 0 B/s"
@@ -161,6 +165,7 @@ mod tests {
             fallback_reason: None,
             hdr: Ok(()),
             logical_size: (1024.0, 700.0),
+            scale: 2.0,
             device_pixel_ratio: 2.0,
             frames_per_second: 0,
             download: 0,

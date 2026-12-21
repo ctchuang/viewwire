@@ -29,6 +29,10 @@ a one-line summary.
 
 - The calculator, the 3D cards, and the launcher are built from widgets.
 - `Particles` is a widget, and presses pass through its particles.
+- The web viewer always draws two device pixels per logical pixel,
+  whatever the display's density or the browser's zoom, so zooming the
+  page no longer changes the viewport or the size of anything on screen.
+  The debug overlay shows the scale and the device pixel ratio.
 
 ### Removed
 

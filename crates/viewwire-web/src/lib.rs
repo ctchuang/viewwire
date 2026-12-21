@@ -3,7 +3,8 @@
 //! Connects to the app over a WebSocket at `/ws` on the page's own host,
 //! applies the transactions it receives to a [`Scene`], and draws the scene
 //! into the canvas with ID `viewwire`, with WebGPU or WebGL 2, on every
-//! animation frame in which something changed. Reports the canvas size and
+//! animation frame in which something changed, always at two device pixels
+//! per logical pixel (see [`scale`]). Reports the canvas size and
 //! pointer presses and movement back to the app, movement at most once per
 //! pointer for each frame. The page's query string is passed on to
 //! the WebSocket URL, so that the server can use it, for example to choose
@@ -13,6 +14,7 @@ mod debug;
 mod moves;
 mod presses;
 mod renderer;
+mod scale;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -154,7 +156,7 @@ impl Viewer {
     /// pointer that has not been reported yet.
     fn pointer(&mut self, phase: Phase, event: &PointerEvent) {
         let pointer_id = event.pointer_id() as u32;
-        let (x, y) = (event.offset_x() as f32, event.offset_y() as f32);
+        let (x, y) = self.position(event);
         let pending = self.moves.take(pointer_id);
         if phase == Phase::Leave {
             // The leave carries the last position, and nothing is under it.
@@ -199,11 +201,13 @@ impl Viewer {
     }
 
     fn pointer_moved(&mut self, event: &PointerEvent) {
-        self.moves.moved(
-            event.pointer_id() as u32,
-            event.offset_x() as f32,
-            event.offset_y() as f32,
-        );
+        let (x, y) = self.position(event);
+        self.moves.moved(event.pointer_id() as u32, x, y);
+    }
+
+    /// Where `event` happened, in logical pixels relative to the canvas.
+    fn position(&self, event: &PointerEvent) -> (f32, f32) {
+        self.renderer.to_logical(event.offset_x(), event.offset_y())
     }
 
     /// Reports the latest movement of each pointer, unless the connection is
@@ -271,6 +275,7 @@ impl Viewer {
             fallback_reason: self.renderer.fallback_reason().map(str::to_owned),
             hdr: self.renderer.hdr(),
             logical_size: self.renderer.logical_size(),
+            scale: scale::SCALE,
             device_pixel_ratio,
             frames_per_second,
             download,
