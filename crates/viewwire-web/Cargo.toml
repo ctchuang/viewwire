@@ -24,6 +24,7 @@ wasm-bindgen = "=0.2.130"
 [dependencies.web-sys]
 version = "0.3.107"
 features = [
+    "AddEventListenerOptions",
     "BinaryType",
     "CanvasRenderingContext2d",
     "CloseEvent",
@@ -95,6 +96,7 @@ features = [
     "gpu_texture_usage",
     "HtmlCanvasElement",
     "HtmlImageElement",
+    "KeyboardEvent",
     "Location",
     "MediaQueryList",
     "MessageEvent",
@@ -113,6 +115,7 @@ features = [
     "WebGlUniformLocation",
     "WebGlVertexArrayObject",
     "WebSocket",
+    "WheelEvent",
     "Window",
     "console",
 ]

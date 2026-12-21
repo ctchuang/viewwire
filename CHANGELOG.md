@@ -33,6 +33,8 @@ a one-line summary.
   whatever the display's density or the browser's zoom, so zooming the
   page no longer changes the viewport or the size of anything on screen.
   The debug overlay shows the scale and the device pixel ratio.
+- The web viewer keeps the browser from zooming the page with Ctrl and the
+  mouse wheel, a trackpad pinch, or Ctrl or Cmd with plus, minus, or zero.
 
 ### Removed
 

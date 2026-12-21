@@ -4,7 +4,8 @@
 //! applies the transactions it receives to a [`Scene`], and draws the scene
 //! into the canvas with ID `viewwire`, with WebGPU or WebGL 2, on every
 //! animation frame in which something changed, always at two device pixels
-//! per logical pixel (see [`scale`]). Reports the canvas size and
+//! per logical pixel (see [`scale`]), and keeps the browser from zooming the
+//! page (see [`zoom`]). Reports the canvas size and
 //! pointer presses and movement back to the app, movement at most once per
 //! pointer for each frame. The page's query string is passed on to
 //! the WebSocket URL, so that the server can use it, for example to choose
@@ -15,6 +16,7 @@ mod moves;
 mod presses;
 mod renderer;
 mod scale;
+mod zoom;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -86,6 +88,7 @@ async fn run() -> Result<(), JsValue> {
     }));
 
     listen_for_pointers(&canvas, &viewer)?;
+    zoom::block(&window)?;
     let url = websocket_url(&window)?;
     connect(&viewer, url)?;
     run_frame_loop(viewer)
