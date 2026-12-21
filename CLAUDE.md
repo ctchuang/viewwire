@@ -19,7 +19,7 @@ commit messages, identifiers, and log and error messages.
 Use the terms defined in [docs/philosophy.md](docs/philosophy.md#terms):
 **app** and **viewer** for the two roles, **server** only for a machine or a
 program that runs apps. Do not call the viewer a client or the app a
-backend.
+backend. To refer to the tree of layers, usually say **scene graph**.
 
 ## Implementation
 
