@@ -55,7 +55,7 @@ const JPEG_QUALITY: u8 = 88;
 const CACHE_SECONDS: u32 = 24 * 60 * 60;
 /// Sent to the servers images come from, which ask automated clients to say
 /// what they are.
-const USER_AGENT: &str = "viewwire-demo-server (+https://github.com/ctchuang/viewwire)";
+const USER_AGENT: &str = "viewwire-demo-server (+https://github.com/wireos-dev/viewwire)";
 
 /// How long after a failed download requests get the failure without
 /// downloading again.
