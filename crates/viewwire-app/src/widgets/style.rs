@@ -56,6 +56,13 @@ impl Style {
         Style(self.0.backface_visible(visible))
     }
 
+    /// Lets presses pass through the widget's own layer to what lies
+    /// beneath it, while its children are still hit: for a container that
+    /// covers what it should not block. Cannot be animated.
+    pub fn pointer_transparent(self, transparent: bool) -> Style {
+        Style(self.0.pointer_transparent(transparent))
+    }
+
     /// Perspective for the children.
     pub fn child_perspective(self, distance: f32) -> Style {
         Style(self.0.child_perspective(distance))

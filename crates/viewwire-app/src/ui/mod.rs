@@ -63,6 +63,9 @@ pub struct Props {
     /// viewer downloads and draws over the background color, covering the
     /// frame; an empty path removes it. Cannot be animated.
     pub background_image: Option<String>,
+    /// Whether presses pass through the layer itself to the layers beneath
+    /// it; its children are still hit. Cannot be animated.
+    pub pointer_transparent: Option<bool>,
 }
 
 impl Props {
@@ -148,6 +151,11 @@ impl Props {
         self
     }
 
+    pub fn pointer_transparent(mut self, transparent: bool) -> Self {
+        self.pointer_transparent = Some(transparent);
+        self
+    }
+
     fn into_message(self) -> LayerProperties {
         let message = LayerProperties {
             frame: self.frame,
@@ -165,7 +173,7 @@ impl Props {
             blend_mode: self.blend_mode.map(|mode| mode as i32),
             subtree_effect: self.subtree_effect.map(SubtreeEffect::to_message),
             background_image: self.background_image.map(|url| v1::Image { url }),
-            pointer_transparent: None,
+            pointer_transparent: self.pointer_transparent,
         };
         crate::checks::props(&message);
         message
@@ -280,10 +288,14 @@ fn assert_animatable(props: &Props) {
         props.background_image.is_none(),
         "background image cannot be animated"
     );
+    assert!(
+        props.pointer_transparent.is_none(),
+        "pointer transparency cannot be animated"
+    );
 }
 
 /// Which properties a message sets.
-fn present(props: &LayerProperties) -> [bool; 15] {
+fn present(props: &LayerProperties) -> [bool; 16] {
     [
         props.frame.is_some(),
         props.opacity.is_some(),
@@ -300,6 +312,7 @@ fn present(props: &LayerProperties) -> [bool; 15] {
         props.blend_mode.is_some(),
         props.subtree_effect.is_some(),
         props.background_image.is_some(),
+        props.pointer_transparent.is_some(),
     ]
 }
 
@@ -425,7 +438,8 @@ impl Ui {
     /// # Panics
     ///
     /// If `to` sets no properties, or sets text, backface visibility, blend
-    /// mode, or a background image, which cannot be animated.
+    /// mode, a background image, or pointer transparency, which cannot be
+    /// animated.
     pub fn animate(&mut self, id: LayerId, to: Props, transition: Transition) {
         self.animate_from(id, Props::new(), to, transition);
     }
@@ -437,8 +451,8 @@ impl Ui {
     /// # Panics
     ///
     /// If `to` sets no properties, or `from` or `to` sets text, backface
-    /// visibility, blend mode, or a background image, which cannot be
-    /// animated.
+    /// visibility, blend mode, a background image, or pointer transparency,
+    /// which cannot be animated.
     pub fn animate_from(&mut self, id: LayerId, from: Props, to: Props, transition: Transition) {
         self.animate_through(id, from, Keyframes::new(), to, transition);
     }
@@ -450,8 +464,8 @@ impl Ui {
     /// # Panics
     ///
     /// If `to` sets no properties, `from`, `to`, or a keyframe sets text,
-    /// backface visibility, blend mode, or a background image, which cannot
-    /// be animated, or a keyframe does not set exactly the properties that
+    /// backface visibility, blend mode, a background image, or pointer
+    /// transparency, which cannot be animated, or a keyframe does not set exactly the properties that
     /// `to` sets.
     pub fn animate_through(
         &mut self,

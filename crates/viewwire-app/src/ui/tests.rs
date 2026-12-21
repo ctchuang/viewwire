@@ -350,6 +350,37 @@ fn rejects_keyframes_with_background_images() {
 }
 
 #[test]
+fn presses_pass_through_pointer_transparent_layers() {
+    let mut ui = Ui::new();
+    let mut scene = Scene::new();
+    let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 400.0, 300.0)));
+    let cover = ui.create_layer(
+        Props::new()
+            .frame(rect(0.0, 0.0, 400.0, 300.0))
+            .pointer_transparent(true),
+    );
+    let button = ui.create_layer(Props::new().frame(rect(10.0, 10.0, 50.0, 20.0)));
+    ui.set_children(cover, &[button]);
+    ui.set_children(root, &[cover]);
+    ui.set_root(root);
+    apply(&mut ui, &mut scene);
+    assert_eq!(scene.hit_test(200.0, 200.0, 0.0), Some(root.get()));
+    assert_eq!(scene.hit_test(20.0, 20.0, 0.0), Some(button.get()));
+}
+
+#[test]
+#[should_panic(expected = "pointer transparency cannot be animated")]
+fn rejects_animated_pointer_transparency() {
+    let mut ui = Ui::new();
+    let layer = ui.create_layer(Props::new());
+    ui.animate(
+        layer,
+        Props::new().pointer_transparent(true),
+        Transition::new(100, crate::easing::LINEAR),
+    );
+}
+
+#[test]
 #[should_panic(expected = "blend mode cannot be animated")]
 fn rejects_animated_blend_mode() {
     let mut ui = Ui::new();
