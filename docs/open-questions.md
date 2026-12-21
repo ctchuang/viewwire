@@ -293,3 +293,70 @@ knowing how wide the text is ([widgets.md](widgets.md#open-questions)).
   window moves to a display without HDR?
 - Should the app be able to send fonts after all (open question 2), so
   that a font it needs is one the viewer has?
+
+## 6. How does the viewer show editable text?
+
+**Raised:** 2026-12-22
+
+### Question
+
+Text fields and editors need what the viewer's renderers cannot draw:
+input method composition, spell checking, selection, copy and paste,
+context menus, and accessibility. The platform has controls that do all
+this, such as a `<textarea>` in a browser or an `NSTextView` on a Mac, but
+neither WebGPU nor WebGL can draw a live DOM element into a canvas, and
+Metal cannot draw an `NSView` into a texture. How should the viewer show
+editable text, and how should the protocol describe it?
+
+### Why this is hard
+
+- **Editing must happen on the viewer.** Typing that waits for a round
+  trip to the app lags visibly. As with animation (principle 5), the
+  viewer must apply keystrokes itself and report the result, the text and
+  the selection, to the app, which question 4 also touches.
+- **Compositing.** A platform control is composited by the platform, not
+  drawn by the renderer. It cannot take part in tree order, so a layer
+  that comes after it in the scene graph cannot cover it, and subtree
+  effects, lighting, and blending do not apply to it.
+- **Drawing it ourselves is a lot of work.** Line breaking, bidirectional
+  text, selection, the position of the input method's candidate window,
+  scrolling, and accessibility all fall to the viewer, in every viewer
+  (principle 8).
+- **Same pixels.** Platform controls look different on each platform and
+  browser, while the rest of the scene graph looks the same everywhere.
+
+### Options
+
+1. **A platform control over the canvas.** The viewer places a real
+   control at the layer's position, with a CSS `matrix3d` transform that
+   follows the layer's matrix, so it can turn in 3D too. Simplest, and
+   input, accessibility, and clipboard are the platform's. But the control
+   is always above (or below) the whole canvas.
+2. **Split canvases.** As option 1, but the scene graph is split at each
+   control and drawn on several stacked canvases, so layers after the
+   control can cover it. Tree order is kept, at the cost of more canvases
+   and more complex rendering. Subtree effects still do not apply to the
+   control.
+3. **Draw the text with layers, take only input from the platform.** The
+   viewer draws text, caret, and selection itself, and a hidden platform
+   control, or `NSTextInputClient` on a Mac, receives keys, input method
+   composition, and accessibility queries. Everything fits into the scene
+   graph, but it is the most work.
+4. **Draw the platform control into a texture.** The experimental
+   HTML-in-Canvas proposal (WICG) would let a canvas draw its DOM children
+   while keeping them interactive. It would combine the advantages of
+   options 1 and 3, but it cannot be relied on yet.
+
+Whichever option a viewer uses, the protocol can describe only what is
+editable, such as a layer marked as a text field with its text and
+selection, and not how the viewer implements it. A web viewer could then
+start with option 1 and move to option 3 later without changing apps.
+
+### Related questions
+
+- Is a full editor, such as a code editor or rich text, in scope, or only
+  single-line and plain multi-line fields?
+- Should other platform controls, such as video players or maps, be
+  embedded the same way?
+- How do focus and keyboard input reach a text field, given that keyboard
+  input is not specified yet?

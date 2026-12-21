@@ -10,6 +10,7 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [ ] Dragging, swiping, and scrolling, built on pointer movement. (P1)
 - [ ] Keyboard input: key down and up first; text input with an input
   method editor later. (P1)
+- [ ] Editable text fields: decide open question 6 first. (P2)
 - [x] Hover, reported as movement while no pointer is down. (P2)
 - [ ] Cursor shape. (P2)
 - [ ] Respond to input on the viewer without a round trip: decide open
