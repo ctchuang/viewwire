@@ -102,10 +102,11 @@ home screen and the app on screen at the same time, in one scene graph.
 
 Embedding is an app-side feature of `viewwire-app`, not part of the protocol.
 `Embedded` runs an app inside a layer of its host, the slot. While the
-embedded app runs, its `Ui` reports the slot's size as the viewport, and its
-`set_root` makes its root the slot's only child. The host decides which
-events the app receives, translates pointer positions into the slot's
-coordinates, and removes every layer the app created when it stops it.
+embedded app runs, its `SceneProxy` reports the slot's size as the
+viewport, and its `set_root` makes its root the slot's only child. The host
+decides which events the app receives, translates pointer positions into
+the slot's coordinates, and removes every layer the app created when it
+stops it.
 
 ### Rationale
 
@@ -114,7 +115,7 @@ coordinates, and removes every layer the app created when it stops it.
   of the host's layers.
 - Apps need no changes to be embedded: an app written for the whole viewer
   runs in a slot as it is.
-- All apps share one `Ui`, so layer IDs never collide.
+- All apps share one `SceneProxy`, so layer IDs never collide.
 
 ### Alternatives considered
 
@@ -428,7 +429,7 @@ animation on a property replaces the one running on it.
 
 ### Consequences
 
-- The app library offers `Keyframes` and `Ui::animate_through`.
+- The app library offers `Keyframes` and `SceneProxy::animate_through`.
 - A spring can be added later as an easing, if keyframes are not enough.
 
 ## 9. Images are downloaded over HTTP from the session's own origin

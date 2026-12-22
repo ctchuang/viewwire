@@ -60,7 +60,7 @@ agree on, and leaves out what serves needs ViewWire does not have.
 ### The widget tree
 
 An app's widgets form a tree, held by a `Widgets<M>`, where `M` is the
-app's message type. As `Ui` holds layers by `LayerId`, `Widgets` holds
+app's message type. As `SceneProxy` holds layers by `LayerId`, `Widgets` holds
 widgets by ID, and gives out typed handles, `WidgetRef<Label>` or
 `WidgetRef<Button<M>>`, so the app can reach a widget it made and get back
 its own type.
@@ -306,11 +306,12 @@ passes pointer events through capture and hover, calls `update` for each
 message, and runs layout before the transaction is sent. The app never
 handles raw pointer events, viewport changes, or layout passes, and cannot
 forget one. `Cx` gives access to the widgets and, for the escape hatch,
-to `Ui`.
+to `SceneProxy`.
 
-`App`, `Ui`, and `Props` remain: they are the layer API that widgets are
-written with. A `WidgetApp` and an `App` run in the same session and can
-embed each other, since both end up as an `App` sharing one `Ui`.
+`App`, `SceneProxy`, and `Props` remain: they are the layer API that
+widgets are written with. A `WidgetApp` and an `App` run in the same
+session and can embed each other, since both end up as an `App` sharing
+one `SceneProxy`.
 
 ## Widget trait
 
@@ -348,7 +349,7 @@ children, so a widget cannot get its place in the scene graph wrong.
 
 Widgets defined outside `viewwire-app`, like the demos' own, cannot add
 methods to `WidgetMut`. They change their layers through methods of their
-own that take the `Ui`, which `WidgetMut::widget_and_ui` lends together
+own that take the `SceneProxy`, which `WidgetMut::widget_and_ui` lends together
 with the widget.
 
 ## Steps

@@ -23,8 +23,8 @@ flowchart LR
     subgraph app["App"]
         direction TB
         widgets["Widgets<br/>rows, labels, buttons, icons"]
-        ui["Ui<br/>a mirror of the scene graph"]
-        widgets -- "each owns a root layer" --> ui
+        proxy["SceneProxy<br/>stands in for the scene graph:<br/>its structure, and changes to send"]
+        widgets -- "each owns a root layer" --> proxy
     end
     subgraph viewer["Viewer"]
         direction TB
@@ -32,14 +32,14 @@ flowchart LR
         renderer["Renderer<br/>WebGPU or WebGL 2"]
         scene -- "draw commands" --> renderer
     end
-    ui -- "transactions" --> scene
-    scene -- "pointer events" --> ui
+    proxy -- "transactions" --> scene
+    scene -- "pointer events" --> proxy
 ```
 
 | Level | Where | Knows about | Code |
 |---|---|---|---|
 | Widgets | App | Layout, input routing, messages, which layers form one control | `viewwire_app::widgets` |
-| Layers | App and viewer | Rectangles in a tree with properties and animations | `viewwire_app::Ui`, `viewwire_viewer::Scene` |
+| Layers | App and viewer | Rectangles in a tree with properties and animations | `viewwire_app::SceneProxy`, `viewwire_viewer::Scene` |
 | Draw commands | Viewer only | Quads in 3D, fills, gradients, text, offscreen images | `viewwire_viewer::DrawCommand`, `viewwire-web` |
 
 The viewer knows only layers. It has no idea which layers form a button,
@@ -57,7 +57,7 @@ only of layers, properties, animations, and input.
 ### Layers
 
 A **layer** is a rectangle in a tree. The app chooses its ID, a non-zero
-32-bit number; `Ui` assigns them so they never collide.
+32-bit number; `SceneProxy` assigns them so they never collide.
 
 Its properties fall into a few groups (the full table is in
 [protocol.md](protocol.md#layers)):
@@ -81,8 +81,9 @@ background image, gradient, text. Then its children are drawn on top of it.
 - The order is the order of that list, and only of the list. It is not
   the order in which the children were created or attached, and there is
   no z-index property. The app sends a parent's whole list whenever it
-  changes (`SetLayer.children`, or `Ui::set_children`), so bringing a
-  layer to the front means sending the list again with that layer last.
+  changes (`SetLayer.children`, or `SceneProxy::set_children`), so
+  bringing a layer to the front means sending the list again with that
+  layer last.
   Widgets work the same way: `set_children` of a widget lists its
   children in drawing order.
 - One layer is the **root**. Only the root and its descendants are drawn
@@ -108,13 +109,14 @@ children ordered back to front, as the cards demo does when a card turns.
 ### Transactions
 
 The app never sends a single change. During one call into the app, such as
-handling one press, `Ui` collects every change into one **transaction**:
-create or update a layer (`SetLayer`), remove one, set the root, or start an
-animation. The viewer applies a transaction as a whole, so it never shows a
+handling one press, `SceneProxy` collects every change into one
+**transaction**: create or update a layer (`SetLayer`), remove one, set the
+root, or start an animation. The viewer applies a transaction as a whole, so it never shows a
 half-updated UI.
 
-`Ui` also mirrors the structure of the tree: which layers exist, and their
-parents and children, but not their property values. The app can therefore
+`SceneProxy` stands in for the viewer's scene graph on the app side, but it
+records only the structure of the tree: which layers exist, and their
+parents and children, not their property values. The app can therefore
 tell, for example, which widget a hit layer belongs to, without asking the
 viewer.
 
@@ -306,14 +308,14 @@ so an app can animate them freely, as the cards do.
 An app can run inside another app's layer, the slot: `Embedded`, or the
 `AppView` widget. The embedded app gets its own root, which becomes the
 slot's only child, and sees the slot's size as its viewport. All apps share
-one `Ui`, so the viewer still sees one app and one scene graph
+one `SceneProxy`, so the viewer still sees one app and one scene graph
 ([design decision 2](design-decisions.md#2-apps-run-inside-other-apps-on-the-app-side)).
 
 ### Escape hatches
 
 A widget is written with layers: `mount` creates its drawing layers
-through `Ui`. An app that needs an effect no widget offers puts its own
-layers in a `Layers` widget. Both are meant to be rare: apps are written
+through `SceneProxy`. An app that needs an effect no widget offers puts its
+own layers in a `Layers` widget. Both are meant to be rare: apps are written
 with widgets.
 
 ## Example: a launcher icon

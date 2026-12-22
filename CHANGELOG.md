@@ -27,6 +27,8 @@ a one-line summary.
 
 ### Changed
 
+- `Ui` in `viewwire-app` is renamed `SceneProxy`, after its role: the
+  app's stand-in for the viewer's scene graph.
 - The calculator, the 3D cards, and the launcher are built from widgets.
 - `Particles` is a widget, and presses pass through its particles.
 - The web viewer always draws two device pixels per logical pixel,
