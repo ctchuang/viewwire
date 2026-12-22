@@ -6,7 +6,7 @@ layers). The device draws the layers and sends input back. No video is
 streamed or compressed across the network.
 
 Think of it as X11 blended with modern elements, such as GPU
-acceleration, 120fps animation, HDR, anti-aliasing, etc.
+acceleration, 60fps animation, HDR, anti-aliasing, etc.
 
 ```mermaid
 flowchart LR
