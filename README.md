@@ -32,10 +32,9 @@ flowchart LR
   stay on the server. The device only renders the output on screen.
 - **A small viewer.** Even when an app has gigabytes of data on the
   server, the browser only needs to download the web viewer, once: a
-  WebAssembly module and its JavaScript glue, about 510 KB, or 145 KB
-  compressed with gzip or zstd, with both the WebGPU and the WebGL 2
-  renderer. It is the same for every app, so an app adds no code to
-  download, only its scene graph.
+  WebAssembly module and its JavaScript glue, about 145 KB compressed
+  with gzip or zstd. It is the same for every app, so an app adds no
+  code to download, only its scene graph.
 
 More in [docs/philosophy.md](docs/philosophy.md).
 
