@@ -18,20 +18,22 @@ it. The details live elsewhere, and this document links to them:
 A UI exists at three levels. Each level is built from the one below it,
 and only the lowest one crosses the network.
 
-```
- app                                         viewer
-┌──────────────────────────────┐            ┌──────────────────────────────┐
-│ Widgets   rows, labels,      │            │                              │
-│           buttons, icons     │            │                              │
-│   │ each owns a root layer   │            │                              │
-│   ▼                          │            │                              │
-│ Ui        a mirror of the    │ transaction│ Scene     the scene graph,   │
-│           scene graph        │ ─────────► │           validated, with    │
-│                              │            │           running animations │
-│                              │  pointer   │   │ draw commands            │
-│                              │ ◄───────── │   ▼                          │
-│                              │  events    │ Renderer  WebGPU or WebGL 2  │
-└──────────────────────────────┘            └──────────────────────────────┘
+```mermaid
+flowchart LR
+    subgraph app["App"]
+        direction TB
+        widgets["Widgets<br/>rows, labels, buttons, icons"]
+        ui["Ui<br/>a mirror of the scene graph"]
+        widgets -- "each owns a root layer" --> ui
+    end
+    subgraph viewer["Viewer"]
+        direction TB
+        scene["Scene<br/>the scene graph, validated,<br/>with running animations"]
+        renderer["Renderer<br/>WebGPU or WebGL 2"]
+        scene -- "draw commands" --> renderer
+    end
+    ui -- "transactions" --> scene
+    scene -- "pointer events" --> ui
 ```
 
 | Level | Where | Knows about | Code |
@@ -204,13 +206,18 @@ not emitted. Each command carries a **quad**: the layer's rectangle and
 corner radius with the full matrix that puts it on screen. The renderer
 needs nothing else, and knows nothing about layers.
 
-For example, this small tree:
+For example, this small tree, with each layer's children from left to
+right in drawing order:
 
-```
-root            background: dark blue
-├── card        background: white, shadow, transform: rotate_y 30°
-│   └── title   text: "Hello"
-└── badge       background: red, opacity 0.5
+```mermaid
+flowchart TD
+    root["root<br/>background: dark blue"]
+    card["card<br/>background: white, shadow<br/>transform: rotate_y 30°"]
+    badge["badge<br/>background: red, opacity 0.5"]
+    title["title<br/>text: #quot;Hello#quot;"]
+    root --> card
+    root --> badge
+    card --> title
 ```
 
 becomes this list, drawn in order, each item over the ones before it:
@@ -311,18 +318,29 @@ with widgets.
 
 ## Example: a launcher icon
 
-One icon of the launcher, with the widget that owns each part:
+One icon of the launcher, with the widget that owns it, and each layer's
+children from left to right in drawing order:
 
-```
-Icon widget
-└── root layer                frame set by the home screen's layout
-    ├── tile                  opacity; scaled when the icon wobbles
-    │   ├── face              the app's color and symbol; subtree effect: lens
-    │   ├── rim               gradient: the glass's edge
-    │   ├── caustic           gradient, additive: light focused by the dome
-    │   ├── dome              gradient: the reflection of the pointer's light
-    │   └── shine             gradient band, additive, sweeping every 30 s
-    └── label                 the app's name
+```mermaid
+flowchart TD
+    subgraph icon["Icon widget"]
+        direction TB
+        root["root layer<br/>frame set by the home screen's layout"]
+        tile["tile<br/>opacity; scaled when the icon wobbles"]
+        label["label<br/>the app's name"]
+        face["face<br/>the app's color and symbol<br/>subtree effect: lens"]
+        rim["rim<br/>gradient: the glass's edge"]
+        caustic["caustic<br/>gradient, additive:<br/>light focused by the dome"]
+        dome["dome<br/>gradient: the reflection<br/>of the pointer's light"]
+        shine["shine<br/>gradient band, additive,<br/>sweeping every 30 s"]
+        root --> tile
+        root --> label
+        tile --> face
+        tile --> rim
+        tile --> caustic
+        tile --> dome
+        tile --> shine
+    end
 ```
 
 - **Drawing.** The face is drawn into an offscreen texture and shown
