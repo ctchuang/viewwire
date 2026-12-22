@@ -60,19 +60,22 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   show everything at half size; the protocol does not report pixel
   density to the app yet. (P2)
 
-## Widgets and apps
+## Widgets
 
 - [x] Widgets ([design](docs/widgets.md)): a widget tree with layout,
   pointer capture, hover, and messages; stacks, rows, columns, grids,
-  labels, images, buttons, particles, app views, and layers; the
-  calculator, cards, and launcher built from them. (P1)
+  labels, images, buttons, particles, app views, and layers. (P1)
 - [ ] Decide which widgets let presses through by default: today each
   widget that covers others sets `pointer_transparent` itself
   ([open points](docs/scene-graph.md#open-points)). (P1)
-- [ ] Animated layout (`animate_layout`), designed in
-  [widgets.md](docs/widgets.md#layout). (P2)
 - [ ] Scroll view, after pointer movement and clipping. Momentum must run
   on the viewer, so it may need a new protocol concept. (P1)
+- [ ] Animated layout (`animate_layout`), designed in
+  [widgets.md](docs/widgets.md#layout). (P2)
+
+## Apps
+
+- [x] Build the calculator, the cards, and the launcher from widgets. (P1)
 - [ ] Launcher: grow an app out of its rounded icon with clipping, instead
   of over a copy of the icon. (P2)
 
