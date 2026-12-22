@@ -2,7 +2,7 @@
 //! their children their own way, the icons, the copy of an icon that grows
 //! into an app, and the Home button.
 
-use viewwire_app::widgets::{
+use viewwire_sdk::widgets::{
     Constraints, EventCx, LayoutCx, Press, PressChange, Response, Size, Sizing, Widget, WidgetId,
     WidgetPointer,
 };

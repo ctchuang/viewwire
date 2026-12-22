@@ -4,11 +4,11 @@
 mod engine;
 
 use engine::{Engine, Key, Operator};
-use viewwire_app::widgets::{
+use viewwire_sdk::widgets::{
     Button, ButtonStyle, Cell, Column, Cx, Grid, Insets, Label, Sizing, Stack, Style, WidgetApp,
     WidgetId, WidgetRef,
 };
-use viewwire_app::{Font, HorizontalAlignment, hex};
+use viewwire_sdk::{Font, HorizontalAlignment, hex};
 
 const PADDING: f32 = 20.0;
 const BODY_CORNER_RADIUS: f32 = 28.0;
@@ -214,8 +214,8 @@ impl WidgetApp for Calculator {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_app::widgets::AppAdapter;
-    use viewwire_app::{App, LayerId, PointerEvent, PointerPhase, SceneProxy, Session};
+    use viewwire_sdk::widgets::AppAdapter;
+    use viewwire_sdk::{App, LayerId, PointerEvent, PointerPhase, SceneProxy, Session};
     use viewwire_viewer::Scene;
 
     use super::*;

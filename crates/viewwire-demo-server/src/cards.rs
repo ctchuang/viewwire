@@ -4,11 +4,11 @@
 //! hide their backs, so a flip shows the other face. Every other card is
 //! glass: its faces are translucent, so the cards behind show through.
 
-use viewwire_app::widgets::{
+use viewwire_sdk::widgets::{
     Align, Constraints, Cx, EventCx, Insets, Label, LayoutCx, Length, Press, PressChange, Response,
     Size, Sizing, Stack, Style, Widget, WidgetApp, WidgetId, WidgetPointer, WidgetRef,
 };
-use viewwire_app::{
+use viewwire_sdk::{
     Color, Font, HorizontalAlignment, Light, Shadow, Transform, Transition, easing, hex,
 };
 
@@ -309,8 +309,8 @@ impl WidgetApp for Cards {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_app::widgets::AppAdapter;
-    use viewwire_app::{App, LayerId, PointerEvent, PointerPhase, SceneProxy};
+    use viewwire_sdk::widgets::AppAdapter;
+    use viewwire_sdk::{App, LayerId, PointerEvent, PointerPhase, SceneProxy};
     use viewwire_viewer::Scene;
 
     use super::*;

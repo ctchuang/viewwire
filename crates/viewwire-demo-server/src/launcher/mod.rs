@@ -29,11 +29,11 @@
 
 use std::time::{Duration, Instant};
 
-use viewwire_app::widgets::{
+use viewwire_sdk::widgets::{
     Align, AppAdapter, AppView, Cx, Label, Length, Particles, Sizing, Stack, Style, WidgetApp,
     WidgetId, WidgetRef,
 };
-use viewwire_app::{
+use viewwire_sdk::{
     App, BlendMode, Color, CubicBezier, Font, Gradient, HorizontalAlignment, Keyframes, LayerId,
     PointerPhase, Props, Rect, SceneProxy, SubtreeEffect, Text, Transform, Transition, brighter,
     easing, hex, rect, rgba,

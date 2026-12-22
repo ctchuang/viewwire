@@ -100,7 +100,7 @@ home screen and the app on screen at the same time, in one scene graph.
 
 ### Decision
 
-Embedding is an app-side feature of `viewwire-app`, not part of the protocol.
+Embedding is an app-side feature of `viewwire-sdk`, not part of the protocol.
 `Embedded` runs an app inside a layer of its host, the slot. While the
 embedded app runs, its `SceneProxy` reports the slot's size as the
 viewport, and its `set_root` makes its root the slot's only child. The host

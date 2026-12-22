@@ -21,7 +21,7 @@ use axum::response::Response;
 use axum::routing::get;
 use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeader;
-use viewwire_app::Session;
+use viewwire_sdk::Session;
 
 use remote_images::{IMAGES, RemoteImages};
 
@@ -125,7 +125,7 @@ async fn upgrade(socket: WebSocketUpgrade) -> Response {
     socket.on_upgrade(|socket| {
         run_session(
             socket,
-            Session::new(Box::new(viewwire_app::widgets::AppAdapter::new(
+            Session::new(Box::new(viewwire_sdk::widgets::AppAdapter::new(
                 launcher::Launcher::new(),
             ))),
         )

@@ -1,4 +1,4 @@
-use viewwire_app::PointerEvent;
+use viewwire_sdk::PointerEvent;
 use viewwire_viewer::{DrawCommand, Scene};
 
 use super::*;

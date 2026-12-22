@@ -3,7 +3,7 @@
 **Status:** Accepted; steps 1 to 6 implemented\
 **Date:** 2026-12-21
 
-This document designs the widgets of `viewwire-app`: the objects an app
+This document designs the widgets of `viewwire-sdk`: the objects an app
 builds its UI from. It sets out what a widget is, the basic widgets and how
 they fit together, how widgets are laid out and receive input, and what
 was left out of the toolkits this design learns from.
@@ -193,7 +193,7 @@ change.
 ### Text has no measured size yet
 
 The viewer lays out text with its own fonts
-([`text.rs`](../crates/viewwire-app/src/text.rs)), and the app, which has
+([`text.rs`](../crates/viewwire-sdk/src/text.rs)), and the app, which has
 no fonts (principle 1), cannot know how wide a string will be. A `Label`
 with `Fit` width needs that width. In the first version:
 
@@ -347,7 +347,7 @@ send messages, and ask for layout. The tree creates each widget's root
 layer and keeps the root layer's children in step with the widget's
 children, so a widget cannot get its place in the scene graph wrong.
 
-Widgets defined outside `viewwire-app`, like the demos' own, cannot add
+Widgets defined outside `viewwire-sdk`, like the demos' own, cannot add
 methods to `WidgetMut`. They change their layers through methods of their
 own that take the `SceneProxy`, which `WidgetMut::widget_and_ui` lends together
 with the widget.

@@ -27,7 +27,9 @@ a one-line summary.
 
 ### Changed
 
-- `Ui` in `viewwire-app` is renamed `SceneProxy`, after its role: the
+- The `viewwire-app` crate is renamed `viewwire-sdk`: it is the framework
+  that apps are written with, not an app.
+- `Ui` in `viewwire-sdk` is renamed `SceneProxy`, after its role: the
   app's stand-in for the viewer's scene graph.
 - The calculator, the 3D cards, and the launcher are built from widgets.
 - `Particles` is a widget, and presses pass through its particles.
@@ -165,10 +167,10 @@ A WebGPU renderer, HDR colors and highlights, and a debug overlay.
   Light no longer clamps such colors to 1. The WebGPU renderer shows them on
   HDR displays with a half-float canvas and extended tone mapping, and the
   debug overlay says whether HDR is on and, if not, why. `brighter` in
-  `viewwire-app` scales a color's brightness.
+  `viewwire-sdk` scales a color's brightness.
 - A light's `highlight_brightness` lets its highlight get brighter than SDR
   white on HDR displays; SDR displays draw the highlight as before.
-  `Light::highlight_brightness` in `viewwire-app`.
+  `Light::highlight_brightness` in `viewwire-sdk`.
 - The centers of the launcher's particles are three times as bright as SDR
   white, and the cards demo's highlight four times, so they shine on HDR
   displays.
@@ -197,18 +199,18 @@ on the launcher.
   by `scripts/make-touch-icon.py`.
 - Repeating animations in the protocol: `Animate` can repeat a number of
   times or forever, and autoreverse, ending at its start value. In
-  `viewwire-app`, `Transition::plays`, `forever`, and `autoreverse`.
+  `viewwire-sdk`, `Transition::plays`, `forever`, and `autoreverse`.
 - Gradients in the protocol: `background_gradient`, linear or radial with up
   to 8 stops, drawn over the background color and interpolated in
   premultiplied alpha; it animates between gradients of the same form. The
   web viewer computes it per pixel, with the stops in a float texture.
-  `Gradient` in `viewwire-app`.
+  `Gradient` in `viewwire-sdk`.
 - Additive blending in the protocol: `blend_mode` `add` adds a layer's own
-  content to what is beneath it. `BlendMode` in `viewwire-app`.
-- `Particles` widget in `viewwire-app`: glowing particles that drift and
+  content to what is beneath it. `BlendMode` in `viewwire-sdk`.
+- `Particles` widget in `viewwire-sdk`: glowing particles that drift and
   breathe, entirely with animations that repeat on the viewer.
 - The launcher's home screen has particles behind the icons.
-- `rgba` in `viewwire-app` builds a color with alpha.
+- `rgba` in `viewwire-sdk` builds a color with alpha.
 
 ### Changed
 
@@ -221,7 +223,7 @@ A launcher that opens apps with a zoom transition, and rounded corners.
 
 ### Added
 
-- `Embedded` in `viewwire-app` runs an app inside a layer of another app:
+- `Embedded` in `viewwire-sdk` runs an app inside a layer of another app:
   the embedded app sees the layer's size as its viewport, its root goes into
   the layer, and stopping it removes every layer it created.
 - Launcher app: a home screen with a grid of app icons, and a bar with a
@@ -230,8 +232,8 @@ A launcher that opens apps with a zoom transition, and rounded corners.
   shadow, and hit area with circular corners, limited to half the shorter
   side. The web viewer draws the corners antialiased from a signed distance
   and blurs rounded shadows in the fragment shader. `Props::corner_radius`
-  in `viewwire-app`; the launcher icons, cards, and calculator are rounded.
-- `Ui::animate_from` in `viewwire-app` animates from explicit start values.
+  in `viewwire-sdk`; the launcher icons, cards, and calculator are rounded.
+- `Ui::animate_from` in `viewwire-sdk` animates from explicit start values.
 - Launcher transitions: an app grows out of its icon as the home screen
   zooms past, and shrinks back into the icon on Home before it is removed.
 
@@ -261,7 +263,7 @@ A launcher that opens apps with a zoom transition, and rounded corners.
   mapping the pointer back onto each layer's plane.
 - Web viewer draws transformed layers with perspective-correct texturing,
   clips text in the fragment shader, and mipmaps text textures.
-- `Transform` and the new properties in `viewwire-app`.
+- `Transform` and the new properties in `viewwire-sdk`.
 - Cards example app at `/?app=cards`: a cover flow of cards that flip over.
 - Shadows and light in the protocol: a layer's `shadow` draws a blurred
   copy of its frame beneath it, in its own plane; `child_light` lights a
@@ -274,7 +276,7 @@ A launcher that opens apps with a zoom transition, and rounded corners.
   perspective eye, so it slides across a layer as it turns.
 - A shadow is drawn only outside its layer's frame, so it does not show
   through a translucent background.
-- `Shadow` and `Light` in `viewwire-app`. The cards example is lit, casts
+- `Shadow` and `Light` in `viewwire-sdk`. The cards example is lit, casts
   shadows, flashes a highlight as a card turns toward the light, and has
   glass cards that the cards behind show through.
 
@@ -296,7 +298,7 @@ Text, pointer input, the app framework, and a calculator example.
   and reports the topmost layer.
 - Web viewer reports its viewport size and pointer presses, and passes the
   page's query string on to the WebSocket URL.
-- `viewwire-app` crate, the app-side framework: `Ui` for building and
+- `viewwire-sdk` crate, the app-side framework: `Ui` for building and
   changing the layer tree, a transport-independent `Session` that validates
   input from the viewer, an `App` trait, `Text` and `Font`, and widgets:
   `Button` and `GridLayout`.
@@ -308,7 +310,7 @@ Text, pointer input, the app framework, and a calculator example.
 
 ### Changed
 
-- The demo server runs apps through `viewwire-app` sessions and selects the
+- The demo server runs apps through `viewwire-sdk` sessions and selects the
   app with the `app` query parameter. The animation demo moved to
   `/?app=demo`.
 

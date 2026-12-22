@@ -2057,15 +2057,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
-name = "viewwire-app"
-version = "0.1.7"
-dependencies = [
- "prost",
- "viewwire-protocol",
- "viewwire-viewer",
-]
-
-[[package]]
 name = "viewwire-demo-server"
 version = "0.1.7"
 dependencies = [
@@ -2074,7 +2065,7 @@ dependencies = [
  "reqwest",
  "tokio",
  "tower-http 0.7.1",
- "viewwire-app",
+ "viewwire-sdk",
  "viewwire-viewer",
 ]
 
@@ -2085,6 +2076,15 @@ dependencies = [
  "prost",
  "prost-build",
  "protox",
+]
+
+[[package]]
+name = "viewwire-sdk"
+version = "0.1.7"
+dependencies = [
+ "prost",
+ "viewwire-protocol",
+ "viewwire-viewer",
 ]
 
 [[package]]

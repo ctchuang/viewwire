@@ -1,5 +1,5 @@
 [package]
-name = "viewwire-app"
+name = "viewwire-sdk"
 description = "App-side ViewWire framework: layer management, input handling, and widgets."
 version.workspace = true
 edition.workspace = true

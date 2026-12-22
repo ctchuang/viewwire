@@ -38,8 +38,8 @@ flowchart LR
 
 | Level | Where | Knows about | Code |
 |---|---|---|---|
-| Widgets | App | Layout, input routing, messages, which layers form one control | `viewwire_app::widgets` |
-| Layers | App and viewer | Rectangles in a tree with properties and animations | `viewwire_app::SceneProxy`, `viewwire_viewer::Scene` |
+| Widgets | App | Layout, input routing, messages, which layers form one control | `viewwire_sdk::widgets` |
+| Layers | App and viewer | Rectangles in a tree with properties and animations | `viewwire_sdk::SceneProxy`, `viewwire_viewer::Scene` |
 | Draw commands | Viewer only | Quads in 3D, fills, gradients, text, offscreen images | `viewwire_viewer::DrawCommand`, `viewwire-web` |
 
 The viewer knows only layers. It has no idea which layers form a button,
