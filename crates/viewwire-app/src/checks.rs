@@ -1,8 +1,8 @@
 //! Debug-build checks that the app sends only values the viewer accepts.
 //!
-//! The viewer rejects a whole transaction for one invalid value, and `Ui`
-//! has already recorded the transaction by then, so the app and the viewer
-//! fall out of step until the viewer reconnects. Catching the value where
+//! The viewer rejects a whole transaction for one invalid value, and
+//! `SceneProxy` has already recorded the transaction by then, so the app and
+//! the viewer fall out of step until the viewer reconnects. Catching the value where
 //! the app makes it, with a message that names it, is far easier to debug.
 //! The limits follow the Validation section of docs/protocol.md; the viewer
 //! stays the authority, and release builds check nothing here.
@@ -214,7 +214,7 @@ fn gradient(gradient: &v1::Gradient) {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Gradient, Props, SubtreeEffect, Ui, rect, rgba};
+    use crate::{Gradient, Props, SceneProxy, SubtreeEffect, rect, rgba};
 
     // Each case the viewer would reject panics in a debug build before the
     // transaction is sent.
@@ -222,13 +222,13 @@ mod tests {
     #[test]
     #[should_panic(expected = "opacity is 1.5")]
     fn an_opacity_above_one() {
-        Ui::new().create_layer(Props::new().opacity(1.5));
+        SceneProxy::new().create_layer(Props::new().opacity(1.5));
     }
 
     #[test]
     #[should_panic(expected = "negative size")]
     fn a_negative_frame() {
-        Ui::new().create_layer(Props::new().frame(rect(0.0, 0.0, -1.0, 1.0)));
+        SceneProxy::new().create_layer(Props::new().frame(rect(0.0, 0.0, -1.0, 1.0)));
     }
 
     #[test]
@@ -237,7 +237,7 @@ mod tests {
         let gradient = (0..9).fold(Gradient::linear([0.0; 2], [1.0; 2]), |gradient, _| {
             gradient.stop(0.5, rgba(1.0, 1.0, 1.0, 1.0))
         });
-        Ui::new().create_layer(Props::new().background_gradient(gradient));
+        SceneProxy::new().create_layer(Props::new().background_gradient(gradient));
     }
 
     #[test]
@@ -246,18 +246,18 @@ mod tests {
         let gradient = Gradient::linear([0.0; 2], [1.0; 2])
             .stop(0.6, rgba(1.0, 1.0, 1.0, 1.0))
             .stop(0.4, rgba(1.0, 1.0, 1.0, 1.0));
-        Ui::new().create_layer(Props::new().background_gradient(gradient));
+        SceneProxy::new().create_layer(Props::new().background_gradient(gradient));
     }
 
     #[test]
     #[should_panic(expected = "lens strength")]
     fn a_lens_too_strong() {
-        Ui::new().create_layer(Props::new().subtree_effect(SubtreeEffect::lens(0.95)));
+        SceneProxy::new().create_layer(Props::new().subtree_effect(SubtreeEffect::lens(0.95)));
     }
 
     #[test]
     #[should_panic(expected = "background color")]
     fn a_color_too_bright() {
-        Ui::new().create_layer(Props::new().background_color(rgba(17.0, 0.0, 0.0, 1.0)));
+        SceneProxy::new().create_layer(Props::new().background_color(rgba(17.0, 0.0, 0.0, 1.0)));
     }
 }

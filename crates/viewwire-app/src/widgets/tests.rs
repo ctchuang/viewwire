@@ -3,10 +3,10 @@
 use viewwire_viewer::{DrawCommand, Scene};
 
 use super::*;
-use crate::{Font, HorizontalAlignment, Transition, Ui, easing, hex, rect};
+use crate::{Font, HorizontalAlignment, SceneProxy, Transition, easing, hex, rect};
 
 struct Harness {
-    ui: Ui,
+    ui: SceneProxy,
     scene: Scene,
     widgets: Widgets<()>,
 }
@@ -15,7 +15,7 @@ impl Harness {
     /// A harness whose root is `root`.
     fn new(root: Stack) -> (Harness, WidgetRef<Stack>) {
         let mut harness = Harness {
-            ui: Ui::new(),
+            ui: SceneProxy::new(),
             scene: Scene::new(),
             widgets: Widgets::new(),
         };

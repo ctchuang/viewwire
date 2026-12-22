@@ -6,7 +6,7 @@ use viewwire_protocol::v1::{
     AppToViewer, ViewerToApp, app_to_viewer, pointer_event::Phase, viewer_to_app,
 };
 
-use crate::{App, LayerId, PointerEvent, PointerPhase, Ui};
+use crate::{App, LayerId, PointerEvent, PointerPhase, SceneProxy};
 
 /// Why a message from the viewer was dropped. The session stays usable.
 #[derive(Debug)]
@@ -34,7 +34,7 @@ impl std::error::Error for InputError {}
 /// [`Session::take_message`] returns.
 pub struct Session {
     app: Box<dyn App>,
-    ui: Ui,
+    ui: SceneProxy,
     started: bool,
 }
 
@@ -42,7 +42,7 @@ impl Session {
     pub fn new(app: Box<dyn App>) -> Self {
         Session {
             app,
-            ui: Ui::new(),
+            ui: SceneProxy::new(),
             started: false,
         }
     }
@@ -142,17 +142,17 @@ mod tests {
     struct Recorder(Arc<Mutex<Vec<String>>>);
 
     impl App for Recorder {
-        fn start(&mut self, ui: &mut Ui) {
+        fn start(&mut self, ui: &mut SceneProxy) {
             let (w, h) = ui.viewport();
             let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, w, h)));
             ui.set_root(root);
             self.0.lock().unwrap().push(format!("start {w}x{h}"));
         }
-        fn viewport_changed(&mut self, ui: &mut Ui) {
+        fn viewport_changed(&mut self, ui: &mut SceneProxy) {
             let (w, h) = ui.viewport();
             self.0.lock().unwrap().push(format!("viewport {w}x{h}"));
         }
-        fn pointer(&mut self, _ui: &mut Ui, event: &PointerEvent) {
+        fn pointer(&mut self, _ui: &mut SceneProxy, event: &PointerEvent) {
             self.0
                 .lock()
                 .unwrap()

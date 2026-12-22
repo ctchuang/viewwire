@@ -44,7 +44,7 @@ impl Icon {
     /// Lights the tile from a pointer at (`x`, `y`) in the icon's
     /// coordinates if it is over the tile, swelling it as the pointer
     /// enters; otherwise lets it settle.
-    pub(super) fn hover_at(&mut self, ui: &mut Ui, x: f32, y: f32) {
+    pub(super) fn hover_at(&mut self, ui: &mut SceneProxy, x: f32, y: f32) {
         let over = (0.0..TILE_SIZE).contains(&x) && (0.0..TILE_SIZE).contains(&y);
         if !over {
             self.unhover(ui);
@@ -59,7 +59,7 @@ impl Icon {
     }
 
     /// Swells the tile and lets it wobble back to its size.
-    fn wobble(&self, ui: &mut Ui) {
+    fn wobble(&self, ui: &mut SceneProxy) {
         let scale = |s| Props::new().transform(Transform::new().scale(s, s));
         let keyframes = JELLY_KEYFRAMES
             .iter()
@@ -77,7 +77,7 @@ impl Icon {
     }
 
     /// Lets the tile settle back, if the pointer lit it.
-    pub(super) fn unhover(&mut self, ui: &mut Ui) {
+    pub(super) fn unhover(&mut self, ui: &mut SceneProxy) {
         if std::mem::take(&mut self.hovered) {
             let release = Transition::new(HOVER_RELEASE_MS, easing::EASE_OUT);
             self.light(ui, DOME_LIGHT, false, release);
@@ -86,7 +86,7 @@ impl Icon {
 
     /// Moves the glass's lighting to a highlight at `highlight`, in fractions
     /// of the icon's size, under the pointer's stronger light if `lit`.
-    fn light(&self, ui: &mut Ui, highlight: [f32; 2], lit: bool, transition: Transition) {
+    fn light(&self, ui: &mut SceneProxy, highlight: [f32; 2], lit: bool, transition: Transition) {
         let color = hex(ENTRIES[self.index].color);
         let layers = self.layers();
         ui.animate(
@@ -127,7 +127,11 @@ fn normalize([x, y, z]: [f32; 3]) -> [f32; 3] {
 /// side, the dome's reflection of the light, and the band of light, which
 /// sweeps across `delay_ms` after the first icon's. Returns the tile, the
 /// reflection, and the focused light.
-pub(super) fn glass_tile(ui: &mut Ui, entry: &Entry, delay_ms: u32) -> (LayerId, LayerId, LayerId) {
+pub(super) fn glass_tile(
+    ui: &mut SceneProxy,
+    entry: &Entry,
+    delay_ms: u32,
+) -> (LayerId, LayerId, LayerId) {
     let whole = rect(0.0, 0.0, TILE_SIZE, TILE_SIZE);
     let layer = |props: Props| props.frame(whole).corner_radius(TILE_CORNER_RADIUS);
     let face = ui.create_layer(

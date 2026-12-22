@@ -5,7 +5,7 @@ use super::*;
 
 struct Harness {
     app: AppAdapter<Launcher>,
-    ui: Ui,
+    ui: SceneProxy,
     scene: Scene,
     now: f64,
     /// Whether `sync` removes a closing app at once, as if its
@@ -17,7 +17,7 @@ impl Harness {
     fn new() -> Self {
         let mut harness = Harness {
             app: AppAdapter::new(Launcher::new()),
-            ui: Ui::new(),
+            ui: SceneProxy::new(),
             scene: Scene::new(),
             now: 0.0,
             finish_closing: true,
@@ -322,7 +322,7 @@ fn an_icon_still_covered_by_its_closing_app_opens_it_again() {
 
 #[test]
 fn fit_shrinks_one_rectangle_onto_another() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let from = rect(0.0, 48.0, 800.0, 552.0);
     let to = rect(61.6, 61.6, 88.0, 88.0);

@@ -12,7 +12,7 @@ const STYLE: ButtonStyle = ButtonStyle {
 
 /// A button that sends 7, centered in the viewport.
 struct Harness {
-    ui: Ui,
+    ui: SceneProxy,
     scene: Scene,
     widgets: Widgets<u32>,
     button: WidgetRef<Button<u32>>,
@@ -21,7 +21,7 @@ struct Harness {
 
 impl Harness {
     fn new() -> Harness {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let mut widgets = Widgets::new();
         let root = widgets.add(&mut ui, Stack::new());
         let button = widgets.add(&mut ui, Button::new("7", STYLE).on_tap(7));

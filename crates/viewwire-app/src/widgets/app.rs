@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use super::{Sizing, Style, Widget, WidgetId, WidgetMut, WidgetRef, Widgets};
-use crate::{App, PointerEvent, Rect, Transition, Ui};
+use crate::{App, PointerEvent, Rect, SceneProxy, Transition};
 
 /// An app made of widgets, run as an [`App`] by [`AppAdapter`].
 ///
@@ -34,11 +34,11 @@ pub trait WidgetApp: Send + 'static {
 /// need, the layers beneath them.
 pub struct Cx<'a, M> {
     widgets: &'a mut Widgets<M>,
-    ui: &'a mut Ui,
+    ui: &'a mut SceneProxy,
 }
 
 impl<'a, M: 'static> Cx<'a, M> {
-    pub fn new(widgets: &'a mut Widgets<M>, ui: &'a mut Ui) -> Cx<'a, M> {
+    pub fn new(widgets: &'a mut Widgets<M>, ui: &'a mut SceneProxy) -> Cx<'a, M> {
         Cx { widgets, ui }
     }
 
@@ -99,7 +99,7 @@ impl<'a, M: 'static> Cx<'a, M> {
     }
 
     /// The layers beneath the widgets, for what no widget offers.
-    pub fn ui(&mut self) -> &mut Ui {
+    pub fn ui(&mut self) -> &mut SceneProxy {
         self.ui
     }
 }
@@ -135,17 +135,17 @@ impl<A: WidgetApp> AppAdapter<A> {
 }
 
 impl<A: WidgetApp> App for AppAdapter<A> {
-    fn start(&mut self, ui: &mut Ui) {
+    fn start(&mut self, ui: &mut SceneProxy) {
         let root = self.app.start(&mut Cx::new(&mut self.widgets, ui));
         self.widgets.set_root(ui, root);
         self.widgets.layout(ui);
     }
 
-    fn viewport_changed(&mut self, ui: &mut Ui) {
+    fn viewport_changed(&mut self, ui: &mut SceneProxy) {
         self.widgets.layout(ui);
     }
 
-    fn pointer(&mut self, ui: &mut Ui, event: &PointerEvent) {
+    fn pointer(&mut self, ui: &mut SceneProxy, event: &PointerEvent) {
         for message in self.widgets.pointer(ui, event) {
             self.app
                 .update(&mut Cx::new(&mut self.widgets, ui), message);
@@ -158,7 +158,7 @@ impl<A: WidgetApp> App for AppAdapter<A> {
         self.app.tick_interval().into_iter().chain(widgets).min()
     }
 
-    fn tick(&mut self, ui: &mut Ui) {
+    fn tick(&mut self, ui: &mut SceneProxy) {
         for message in self.widgets.tick(ui) {
             self.app
                 .update(&mut Cx::new(&mut self.widgets, ui), message);
@@ -218,7 +218,7 @@ mod tests {
 
     #[test]
     fn an_app_of_widgets_runs_as_an_app() {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let mut app = AppAdapter::new(Counter::default());
         app.start(&mut ui);
         let mut scene = Scene::new();

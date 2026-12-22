@@ -90,7 +90,7 @@ mod tests {
     use viewwire_viewer::Scene;
 
     use super::*;
-    use crate::{Ui, hex, rect};
+    use crate::{SceneProxy, hex, rect};
 
     #[test]
     fn a_style_sets_only_what_it_names() {
@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn the_viewer_accepts_every_property_of_a_style() {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let layer = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 10.0, 10.0)));
         ui.set_root(layer);
         let style = Style::new()

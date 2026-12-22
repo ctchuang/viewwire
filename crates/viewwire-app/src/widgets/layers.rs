@@ -4,9 +4,10 @@ use crate::{LayerId, Props};
 /// A widget whose layers the app makes itself: the escape hatch for what no
 /// widget offers.
 ///
-/// The app creates layers with [`Ui::create_layer`](crate::Ui::create_layer)
-/// and puts them under the widget with [`WidgetMut::set_layers`]. It sets
-/// their frames itself, in the widget's coordinates; the widget's size is
+/// The app creates layers with
+/// [`SceneProxy::create_layer`](crate::SceneProxy::create_layer) and puts
+/// them under the widget with [`WidgetMut::set_layers`]. It sets their
+/// frames itself, in the widget's coordinates; the widget's size is
 /// its frame after layout, [`Widgets::frame`](super::Widgets::frame), or its
 /// sizing if that is fixed. Like an image, the widget fills the space it is
 /// given unless its sizing says otherwise.
@@ -47,7 +48,7 @@ impl<M: 'static> Widget<M> for Layers {
 impl<M: 'static> WidgetMut<'_, Layers, M> {
     /// Replaces the layers under the widget, which are drawn in this order,
     /// the last on top. Layers no longer listed stay, without a parent, as
-    /// with [`Ui::set_children`](crate::Ui::set_children).
+    /// with [`SceneProxy::set_children`](crate::SceneProxy::set_children).
     pub fn set_layers(&mut self, layers: &[LayerId]) {
         let root = self.layer();
         self.ui().set_children(root, layers);
@@ -70,11 +71,11 @@ mod tests {
 
     use super::*;
     use crate::widgets::{Align, Stack, Widgets};
-    use crate::{PointerEvent, PointerPhase, Ui, hex, rect};
+    use crate::{PointerEvent, PointerPhase, SceneProxy, hex, rect};
 
     #[test]
     fn the_app_draws_with_its_own_layers() {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let mut widgets: Widgets<()> = Widgets::new();
         let root = widgets.add(&mut ui, Stack::new().align(Align::Start, Align::Start));
         let canvas = widgets.add(&mut ui, Layers::new());
@@ -124,7 +125,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "layers instead of widget children")]
     fn it_has_no_widget_children() {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let mut widgets: Widgets<()> = Widgets::new();
         let canvas = widgets.add(&mut ui, Layers::new());
         let child = widgets.add(&mut ui, Stack::new());

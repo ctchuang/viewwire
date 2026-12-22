@@ -5,7 +5,7 @@ use crate::{hex, rect};
 
 /// Applies the pending changes to a viewer-side scene, which validates
 /// them exactly as a real viewer would.
-fn apply(ui: &mut Ui, scene: &mut Scene) {
+fn apply(ui: &mut SceneProxy, scene: &mut Scene) {
     if let Some(transaction) = ui.take_transaction() {
         scene.apply(&transaction, 0.0).expect("viewer rejected");
     }
@@ -13,7 +13,7 @@ fn apply(ui: &mut Ui, scene: &mut Scene) {
 
 #[test]
 fn assigns_distinct_nonzero_ids() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let a = ui.create_layer(Props::new());
     let b = ui.create_layer(Props::new());
     assert_ne!(a, b);
@@ -22,7 +22,7 @@ fn assigns_distinct_nonzero_ids() {
 
 #[test]
 fn mirrors_tree_and_viewer_accepts_it() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 100.0, 100.0)));
     let a = ui.create_layer(Props::new().background_color(hex(0xff0000)));
@@ -46,7 +46,7 @@ fn mirrors_tree_and_viewer_accepts_it() {
 
 #[test]
 fn is_within_tolerates_unknown_layers() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let root = ui.create_layer(Props::new());
     assert!(!ui.is_within(LayerId(999), root));
 }
@@ -54,7 +54,7 @@ fn is_within_tolerates_unknown_layers() {
 #[test]
 #[should_panic(expected = "twice")]
 fn rejects_a_child_listed_twice() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let parent = ui.create_layer(Props::new());
     let child = ui.create_layer(Props::new());
     ui.set_children(parent, &[child, child]);
@@ -63,7 +63,7 @@ fn rejects_a_child_listed_twice() {
 #[test]
 #[should_panic(expected = "cycle")]
 fn rejects_cycles() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let a = ui.create_layer(Props::new());
     let b = ui.create_layer(Props::new());
     ui.set_children(a, &[b]);
@@ -72,7 +72,7 @@ fn rejects_cycles() {
 
 #[test]
 fn viewer_accepts_text() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let text = Text::new("Hello").font(crate::Font::new("serif", 20.0).weight(700));
     let layer = ui.create_layer(Props::new().text(text).text_color(hex(0x123456)));
@@ -87,7 +87,7 @@ fn viewer_accepts_text() {
 
 #[test]
 fn viewer_accepts_transforms() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let stage = ui.create_layer(
         Props::new()
@@ -116,7 +116,7 @@ fn viewer_accepts_transforms() {
 
 #[test]
 fn viewer_accepts_shadows_and_lights() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let stage = ui.create_layer(
         Props::new()
@@ -151,7 +151,7 @@ fn viewer_accepts_shadows_and_lights() {
 
 #[test]
 fn viewer_accepts_gradients_blending_and_repeats() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let glow = |alpha| {
         Gradient::radial([0.5, 0.5], [0.5, 0.5])
@@ -198,7 +198,7 @@ fn viewer_accepts_gradients_blending_and_repeats() {
 
 #[test]
 fn viewer_accepts_keyframes() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let layer = ui.create_layer(
         Props::new()
@@ -238,7 +238,7 @@ fn viewer_accepts_keyframes() {
 #[test]
 #[should_panic(expected = "a keyframe sets exactly the properties of the target")]
 fn keyframes_set_the_properties_of_the_target() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let layer = ui.create_layer(Props::new());
     ui.animate_through(
         layer,
@@ -251,7 +251,7 @@ fn keyframes_set_the_properties_of_the_target() {
 
 #[test]
 fn viewer_accepts_subtree_effects() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 400.0, 300.0)));
     let glass = ui.create_layer(
@@ -294,7 +294,7 @@ fn viewer_accepts_subtree_effects() {
 
 #[test]
 fn viewer_draws_background_images() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let root = ui.create_layer(
         Props::new()
@@ -314,7 +314,7 @@ fn viewer_draws_background_images() {
 #[test]
 #[should_panic(expected = "background image cannot be animated")]
 fn rejects_animated_background_images() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let layer = ui.create_layer(Props::new());
     ui.animate(
         layer,
@@ -326,7 +326,7 @@ fn rejects_animated_background_images() {
 #[test]
 #[should_panic(expected = "an animation needs a target")]
 fn rejects_animations_without_a_target() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let layer = ui.create_layer(Props::new());
     ui.animate(
         layer,
@@ -338,7 +338,7 @@ fn rejects_animations_without_a_target() {
 #[test]
 #[should_panic(expected = "background image cannot be animated")]
 fn rejects_keyframes_with_background_images() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let layer = ui.create_layer(Props::new());
     ui.animate_through(
         layer,
@@ -351,7 +351,7 @@ fn rejects_keyframes_with_background_images() {
 
 #[test]
 fn presses_pass_through_pointer_transparent_layers() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 400.0, 300.0)));
     let cover = ui.create_layer(
@@ -371,7 +371,7 @@ fn presses_pass_through_pointer_transparent_layers() {
 #[test]
 #[should_panic(expected = "pointer transparency cannot be animated")]
 fn rejects_animated_pointer_transparency() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let layer = ui.create_layer(Props::new());
     ui.animate(
         layer,
@@ -383,7 +383,7 @@ fn rejects_animated_pointer_transparency() {
 #[test]
 #[should_panic(expected = "blend mode cannot be animated")]
 fn rejects_animated_blend_mode() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let layer = ui.create_layer(Props::new());
     ui.animate(
         layer,
@@ -394,7 +394,7 @@ fn rejects_animated_blend_mode() {
 
 #[test]
 fn animations_can_start_from_given_values() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 400.0, 300.0)));
     let layer = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 100.0, 100.0)));
@@ -416,7 +416,7 @@ fn animations_can_start_from_given_values() {
 #[test]
 #[should_panic(expected = "text cannot be animated")]
 fn rejects_animated_text() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let layer = ui.create_layer(Props::new());
     ui.animate(
         layer,
@@ -427,7 +427,7 @@ fn rejects_animated_text() {
 
 #[test]
 fn take_transaction_drains() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     assert!(ui.take_transaction().is_none());
     ui.create_layer(Props::new());
     assert_eq!(ui.take_transaction().unwrap().operations.len(), 1);
@@ -435,7 +435,7 @@ fn take_transaction_drains() {
 }
 
 /// The last operation sent, which must be an animation.
-fn last_animation(ui: &mut Ui) -> v1::Animate {
+fn last_animation(ui: &mut SceneProxy) -> v1::Animate {
     let transaction = ui.take_transaction().expect("a transaction");
     match transaction.operations.last().and_then(|op| op.kind.clone()) {
         Some(Kind::Animate(animate)) => animate,
@@ -445,7 +445,7 @@ fn last_animation(ui: &mut Ui) -> v1::Animate {
 
 #[test]
 fn transitions_count_plays_as_repeats() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let layer = ui.create_layer(Props::new());
     let fade = Transition::new(100, crate::easing::LINEAR);
     ui.animate(layer, Props::new().opacity(0.5), fade.plays(3));
@@ -481,7 +481,7 @@ fn keyframe_offsets_increase_strictly_between_0_and_1() {
 
 #[test]
 fn eased_segments_number_one_more_than_the_keyframes() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let layer = ui.create_layer(Props::new());
     let linear = Transition::new(100, crate::easing::LINEAR);
     let through = |keyframes: Keyframes| keyframes.ease_each(crate::easing::EASE_IN_OUT);
@@ -510,7 +510,7 @@ fn eased_segments_number_one_more_than_the_keyframes() {
 
 #[test]
 fn a_child_moved_away_survives_its_old_parent() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let (a, b, c) = (
         ui.create_layer(Props::new()),

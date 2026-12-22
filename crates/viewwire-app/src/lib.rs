@@ -1,7 +1,8 @@
 //! App-side ViewWire framework.
 //!
-//! An app implements [`App`] and changes its UI through [`Ui`], which assigns
-//! layer IDs, mirrors the layer tree, and collects changes into transactions.
+//! An app implements [`App`] and changes its UI through [`SceneProxy`], the
+//! app's stand-in for the viewer's scene graph, which assigns layer IDs,
+//! records the structure of the tree, and collects changes into transactions.
 //! A [`Session`] connects an app to one viewer: it decodes and validates what
 //! the viewer sends and encodes what the app changed. It does no networking,
 //! so any transport that moves whole messages can carry it.
@@ -26,23 +27,23 @@ pub use embed::Embedded;
 pub use session::{InputError, Session};
 pub use text::{Font, HorizontalAlignment, Text, VerticalAlignment};
 pub use transform::Transform;
-pub use ui::{Keyframes, LayerId, Props, Transition, Ui};
+pub use ui::{Keyframes, LayerId, Props, SceneProxy, Transition};
 pub use viewwire_protocol::v1::{BlendMode, Color, CubicBezier, Rect};
 
 /// An application driven by one viewer.
 ///
-/// All methods receive the [`Ui`] to change; the changes made during one call
-/// reach the viewer as one transaction.
+/// All methods receive the [`SceneProxy`] to change; the changes made during
+/// one call reach the viewer as one transaction.
 pub trait App: Send {
-    /// Builds the initial UI. [`Ui::viewport`] is already the viewer's size
-    /// if the viewer reported it in time.
-    fn start(&mut self, ui: &mut Ui);
+    /// Builds the initial UI. [`SceneProxy::viewport`] is already the viewer's
+    /// size if the viewer reported it in time.
+    fn start(&mut self, ui: &mut SceneProxy);
 
     /// Called when the viewer's drawing area changed size.
-    fn viewport_changed(&mut self, _ui: &mut Ui) {}
+    fn viewport_changed(&mut self, _ui: &mut SceneProxy) {}
 
     /// Called for each validated pointer event.
-    fn pointer(&mut self, _ui: &mut Ui, _event: &PointerEvent) {}
+    fn pointer(&mut self, _ui: &mut SceneProxy, _event: &PointerEvent) {}
 
     /// How often [`App::tick`] should be called, if at all.
     fn tick_interval(&self) -> Option<Duration> {
@@ -50,7 +51,7 @@ pub trait App: Send {
     }
 
     /// Called every [`App::tick_interval`].
-    fn tick(&mut self, _ui: &mut Ui) {}
+    fn tick(&mut self, _ui: &mut SceneProxy) {}
 }
 
 /// What a pointer did.
@@ -78,7 +79,7 @@ pub struct PointerEvent {
     pub x: f32,
     pub y: f32,
     /// The deepest layer the viewer found under the pointer. It may name a
-    /// layer that no longer exists; use [`Ui::is_within`] to test it.
+    /// layer that no longer exists; use [`SceneProxy::is_within`] to test it.
     pub layer: Option<LayerId>,
 }
 
@@ -159,7 +160,7 @@ mod tests {
 
     #[test]
     fn the_viewer_accepts_colors_brighter_than_sdr_white() {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let layer = ui.create_layer(
             Props::new()
                 .frame(rect(0.0, 0.0, 10.0, 10.0))

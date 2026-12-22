@@ -1,13 +1,13 @@
 use viewwire_viewer::Scene;
 
 use super::*;
-use crate::Ui;
+use crate::SceneProxy;
 use crate::widgets::{Align, Sizing, Stack, WidgetRef, Widgets};
 
 /// A grid at the top left of the viewport, holding stacks of the given
 /// sizes, or filling their cells for `None`.
 struct Harness {
-    ui: Ui,
+    ui: SceneProxy,
     scene: Scene,
     widgets: Widgets<()>,
     grid: WidgetRef<Grid>,
@@ -16,7 +16,7 @@ struct Harness {
 
 impl Harness {
     fn new(grid: Grid, sizing: Sizing, children: &[Option<(f32, f32)>]) -> Harness {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let mut widgets = Widgets::new();
         let root = widgets.add(&mut ui, Stack::new().align(Align::Start, Align::Start));
         let grid = widgets.add(&mut ui, grid);

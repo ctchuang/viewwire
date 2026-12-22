@@ -66,7 +66,7 @@ impl Widget<()> for Thief {
 }
 
 struct Harness {
-    ui: Ui,
+    ui: SceneProxy,
     scene: Scene,
     widgets: Widgets<()>,
 }
@@ -74,7 +74,7 @@ struct Harness {
 impl Harness {
     fn new() -> Harness {
         Harness {
-            ui: Ui::new(),
+            ui: SceneProxy::new(),
             scene: Scene::new(),
             widgets: Widgets::new(),
         }
@@ -286,14 +286,14 @@ impl Widget<u64> for Clock {
         cx.send(self.interval.unwrap_or(0));
     }
 
-    fn unmount(&mut self, _ui: &mut Ui) {
+    fn unmount(&mut self, _ui: &mut SceneProxy) {
         self.counts[1].fetch_add(1, Ordering::Relaxed);
     }
 }
 
 #[test]
 fn widgets_tick_and_hear_when_they_are_removed() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut widgets: Widgets<u64> = Widgets::new();
     assert_eq!(widgets.tick_interval(), None);
     let counts: Arc<[AtomicU32; 2]> = Arc::default();
@@ -319,7 +319,7 @@ fn widgets_tick_and_hear_when_they_are_removed() {
 
 #[test]
 fn a_widget_and_the_layers_can_be_borrowed_together() {
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut widgets: Widgets<()> = Widgets::new();
     let leaf = widgets.add(&mut ui, Leaf::new(10.0, 10.0));
     let mut leaf = widgets.get(&mut ui, leaf);

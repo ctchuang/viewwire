@@ -8,7 +8,7 @@ use crate::{
     BlendMode, Color, CubicBezier, Gradient, Light, Rect, Shadow, SubtreeEffect, Text, Transform,
 };
 
-/// Identifies a layer. Assigned by [`Ui::create_layer`]; never 0.
+/// Identifies a layer. Assigned by [`SceneProxy::create_layer`]; never 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct LayerId(u32);
 
@@ -322,16 +322,17 @@ struct Node {
     children: Vec<LayerId>,
 }
 
-/// The app's handle on the viewer's layer tree.
+/// The app's stand-in for the viewer's scene graph.
 ///
 /// Every change is recorded as an operation and sent to the viewer as part of
-/// the next transaction. `Ui` also mirrors the structure of the tree, so that
-/// the app can tell which widget a hit layer belongs to.
+/// the next transaction. `SceneProxy` also records the structure of the tree,
+/// its parents and children but not property values, so that the app can
+/// tell which widget a hit layer belongs to.
 ///
 /// Referring to a layer that does not exist is a bug in the app and panics,
 /// because the viewer would reject the whole transaction anyway.
 #[derive(Debug)]
-pub struct Ui {
+pub struct SceneProxy {
     next_id: u32,
     nodes: HashMap<LayerId, Node>,
     operations: Vec<Operation>,
@@ -351,18 +352,18 @@ pub(crate) struct Embedding {
     pub(crate) created: Vec<LayerId>,
 }
 
-impl Default for Ui {
+impl Default for SceneProxy {
     fn default() -> Self {
-        Ui::new()
+        SceneProxy::new()
     }
 }
 
-impl Ui {
+impl SceneProxy {
     /// The viewport assumed until the viewer reports its own.
     pub const DEFAULT_VIEWPORT: (f32, f32) = (800.0, 600.0);
 
     pub fn new() -> Self {
-        Ui {
+        SceneProxy {
             next_id: 1,
             nodes: HashMap::new(),
             operations: Vec::new(),
@@ -386,7 +387,7 @@ impl Ui {
         &mut self,
         slot: LayerId,
         viewport: (f32, f32),
-        f: impl FnOnce(&mut Ui) -> R,
+        f: impl FnOnce(&mut SceneProxy) -> R,
     ) -> (R, Vec<LayerId>) {
         self.node(slot);
         let outer = self.embedding.replace(Embedding {

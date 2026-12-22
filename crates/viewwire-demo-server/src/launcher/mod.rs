@@ -35,8 +35,8 @@ use viewwire_app::widgets::{
 };
 use viewwire_app::{
     App, BlendMode, Color, CubicBezier, Font, Gradient, HorizontalAlignment, Keyframes, LayerId,
-    PointerPhase, Props, Rect, SubtreeEffect, Text, Transform, Transition, Ui, brighter, easing,
-    hex, rect, rgba,
+    PointerPhase, Props, Rect, SceneProxy, SubtreeEffect, Text, Transform, Transition, brighter,
+    easing, hex, rect, rgba,
 };
 
 use crate::{calculator, cards};

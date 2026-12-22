@@ -215,7 +215,7 @@ impl WidgetApp for Calculator {
 #[cfg(test)]
 mod tests {
     use viewwire_app::widgets::AppAdapter;
-    use viewwire_app::{App, LayerId, PointerEvent, PointerPhase, Session, Ui};
+    use viewwire_app::{App, LayerId, PointerEvent, PointerPhase, SceneProxy, Session};
     use viewwire_viewer::Scene;
 
     use super::*;
@@ -224,7 +224,7 @@ mod tests {
     /// they are drawn and letting the viewer hit-test them.
     struct Harness {
         calculator: AppAdapter<Calculator>,
-        ui: Ui,
+        ui: SceneProxy,
         scene: Scene,
         now: f64,
     }
@@ -233,7 +233,7 @@ mod tests {
         fn new() -> Self {
             let mut harness = Harness {
                 calculator: AppAdapter::new(Calculator::new()),
-                ui: Ui::new(),
+                ui: SceneProxy::new(),
                 scene: Scene::new(),
                 now: 0.0,
             };

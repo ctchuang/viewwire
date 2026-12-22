@@ -1,5 +1,5 @@
 use super::{Constraints, LayoutCx, Size, Widget, WidgetMut};
-use crate::{LayerId, Props, Ui};
+use crate::{LayerId, Props, SceneProxy};
 
 /// An image that the viewer downloads over HTTP from the server the session
 /// came from, and stretches over the widget.
@@ -24,7 +24,7 @@ impl Image {
 }
 
 impl<M: 'static> Widget<M> for Image {
-    fn mount(&mut self, ui: &mut Ui, layer: LayerId) {
+    fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
         ui.set(layer, Props::new().background_image(self.path.clone()));
     }
 
@@ -73,7 +73,7 @@ mod tests {
 
     #[test]
     fn an_image_fills_its_space_unless_sized() {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let mut widgets: Widgets<()> = Widgets::new();
         let root = widgets.add(&mut ui, Stack::new().align(Align::Start, Align::Start));
         let photo = widgets.add(&mut ui, Image::new("/images/photo.jpg"));

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::{App, LayerId, PointerEvent, Rect, Ui};
+use crate::{App, LayerId, PointerEvent, Rect, SceneProxy};
 
 /// An app running inside a layer of its host, the slot.
 ///
@@ -32,7 +32,12 @@ pub struct Embedded {
 impl Embedded {
     /// Starts `app` in `slot`, whose frame in the viewer's drawing area is
     /// `frame`. The slot should have no children of its own.
-    pub fn start(mut app: Box<dyn App>, ui: &mut Ui, slot: LayerId, frame: Rect) -> Embedded {
+    pub fn start(
+        mut app: Box<dyn App>,
+        ui: &mut SceneProxy,
+        slot: LayerId,
+        frame: Rect,
+    ) -> Embedded {
         let ((), layers) = ui.embedded(slot, (frame.width, frame.height), |ui| app.start(ui));
         Embedded {
             app,
@@ -43,7 +48,7 @@ impl Embedded {
     }
 
     /// Tells the app that the slot moved or changed size.
-    pub fn set_frame(&mut self, ui: &mut Ui, frame: Rect) {
+    pub fn set_frame(&mut self, ui: &mut SceneProxy, frame: Rect) {
         let resized = (frame.width, frame.height) != (self.frame.width, self.frame.height);
         self.frame = frame;
         if resized {
@@ -52,7 +57,7 @@ impl Embedded {
     }
 
     /// Passes a pointer event to the app, in its own coordinates.
-    pub fn pointer(&mut self, ui: &mut Ui, event: &PointerEvent) {
+    pub fn pointer(&mut self, ui: &mut SceneProxy, event: &PointerEvent) {
         let event = PointerEvent {
             x: event.x - self.frame.x,
             y: event.y - self.frame.y,
@@ -65,12 +70,12 @@ impl Embedded {
         self.app.tick_interval()
     }
 
-    pub fn tick(&mut self, ui: &mut Ui) {
+    pub fn tick(&mut self, ui: &mut SceneProxy) {
         self.run(ui, |app, ui| app.tick(ui));
     }
 
     /// Removes every layer the app created.
-    pub fn stop(self, ui: &mut Ui) {
+    pub fn stop(self, ui: &mut SceneProxy) {
         // Removing a layer removes its descendants, so some may be gone
         // already.
         for id in self.layers {
@@ -80,7 +85,7 @@ impl Embedded {
         }
     }
 
-    fn run(&mut self, ui: &mut Ui, f: impl FnOnce(&mut dyn App, &mut Ui)) {
+    fn run(&mut self, ui: &mut SceneProxy, f: impl FnOnce(&mut dyn App, &mut SceneProxy)) {
         let viewport = (self.frame.width, self.frame.height);
         let app = &mut *self.app;
         let ((), created) = ui.embedded(self.slot, viewport, |ui| f(app, ui));
@@ -105,7 +110,7 @@ mod tests {
     }
 
     impl App for Panel {
-        fn start(&mut self, ui: &mut Ui) {
+        fn start(&mut self, ui: &mut SceneProxy) {
             let (width, height) = ui.viewport();
             let root = ui.create_layer(
                 Props::new()
@@ -118,7 +123,7 @@ mod tests {
             self.root = Some(root);
         }
 
-        fn viewport_changed(&mut self, ui: &mut Ui) {
+        fn viewport_changed(&mut self, ui: &mut SceneProxy) {
             let (width, height) = ui.viewport();
             ui.set(
                 self.root.unwrap(),
@@ -126,7 +131,7 @@ mod tests {
             );
         }
 
-        fn pointer(&mut self, ui: &mut Ui, event: &PointerEvent) {
+        fn pointer(&mut self, ui: &mut SceneProxy, event: &PointerEvent) {
             self.seen.lock().unwrap().push((event.x, event.y));
             // A layer created later is cleaned up too.
             ui.create_layer(Props::new());
@@ -134,14 +139,14 @@ mod tests {
     }
 
     struct Host {
-        ui: Ui,
+        ui: SceneProxy,
         scene: Scene,
         slot: LayerId,
     }
 
     impl Host {
         fn new() -> Host {
-            let mut ui = Ui::new();
+            let mut ui = SceneProxy::new();
             let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 800.0, 600.0)));
             let slot = ui.create_layer(Props::new().frame(rect(0.0, 40.0, 800.0, 560.0)));
             ui.set_children(root, &[slot]);
@@ -224,7 +229,7 @@ mod tests {
 
     #[test]
     fn nested_layers_belong_to_the_outer_app() {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let outer = ui.create_layer(Props::new());
         let ((), created) = ui.embedded(outer, (10.0, 10.0), |ui| {
             let inner = ui.create_layer(Props::new());
@@ -236,6 +241,6 @@ mod tests {
             assert_eq!(ui.viewport(), (10.0, 10.0));
         });
         assert_eq!(created.len(), 2);
-        assert_eq!(ui.viewport(), Ui::DEFAULT_VIEWPORT);
+        assert_eq!(ui.viewport(), SceneProxy::DEFAULT_VIEWPORT);
     }
 }

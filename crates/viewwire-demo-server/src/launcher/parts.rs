@@ -120,7 +120,7 @@ impl Icon {
     }
 
     /// Shows the tile pressed or not.
-    fn show_pressed(&self, ui: &mut Ui, pressed: bool) {
+    fn show_pressed(&self, ui: &mut SceneProxy, pressed: bool) {
         let opacity = if pressed {
             PRESSED_OPACITY * ICON_OPACITY
         } else {
@@ -131,7 +131,7 @@ impl Icon {
 }
 
 impl Widget<Msg> for Icon {
-    fn mount(&mut self, ui: &mut Ui, layer: LayerId) {
+    fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
         let entry = &ENTRIES[self.index];
         let (tile, dome, caustic) = glass_tile(ui, entry, self.index as u32 * SHINE_STAGGER_MS);
         let label = ui.create_layer(
@@ -205,7 +205,7 @@ impl Zoom {
 }
 
 impl Widget<Msg> for Zoom {
-    fn mount(&mut self, ui: &mut Ui, layer: LayerId) {
+    fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
         let copy = ui.create_layer(Props::new().text_color(hex(0xffffff)).opacity(0.0));
         ui.set(layer, Props::new().pointer_transparent(true));
         ui.set_children(layer, &[copy]);
@@ -239,7 +239,7 @@ pub(super) struct HomeButton {
 }
 
 impl Widget<Msg> for HomeButton {
-    fn mount(&mut self, ui: &mut Ui, layer: LayerId) {
+    fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
         ui.set(
             layer,
             Props::new()

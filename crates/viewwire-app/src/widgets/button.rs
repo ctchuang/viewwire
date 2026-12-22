@@ -3,7 +3,9 @@ use super::{
     Constraints, EventCx, Insets, LayoutCx, Press, PressChange, Response, Size, Style, Widget,
     WidgetMut, WidgetPointer,
 };
-use crate::{Color, Font, HorizontalAlignment, LayerId, Props, Text, Transition, Ui, easing};
+use crate::{
+    Color, Font, HorizontalAlignment, LayerId, Props, SceneProxy, Text, Transition, easing,
+};
 
 /// Colors of a button.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,7 +91,7 @@ impl<M> Button<M> {
 }
 
 impl<M: Clone + Send + 'static> Widget<M> for Button<M> {
-    fn mount(&mut self, ui: &mut Ui, layer: LayerId) {
+    fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
         let props = Props::from(self.background())
             .text(self.content())
             .text_color(self.style.text);

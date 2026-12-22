@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::{Constraints, EventCx, LayoutCx, Response, Size, Widget, WidgetMut, WidgetPointer};
-use crate::{App, Embedded, PointerEvent, PointerPhase, Ui, rect};
+use crate::{App, Embedded, PointerEvent, PointerPhase, SceneProxy, rect};
 
 /// Runs another app inside it, as if that app had a viewer the widget's
 /// size: the widget form of [`Embedded`].
@@ -35,7 +35,7 @@ impl AppView {
         self.app.is_some()
     }
 
-    fn pass(&mut self, ui: &mut Ui, event: &WidgetPointer, phase: PointerPhase) {
+    fn pass(&mut self, ui: &mut SceneProxy, event: &WidgetPointer, phase: PointerPhase) {
         if let Some(app) = &mut self.app {
             let event = PointerEvent {
                 phase,
@@ -117,7 +117,7 @@ impl<M: 'static> Widget<M> for AppView {
         }
     }
 
-    fn unmount(&mut self, ui: &mut Ui) {
+    fn unmount(&mut self, ui: &mut SceneProxy) {
         if let Some(app) = self.app.take() {
             app.stop(ui);
         }
@@ -163,7 +163,7 @@ mod tests {
     }
 
     impl Recorder {
-        fn fill(&self, ui: &mut Ui) {
+        fn fill(&self, ui: &mut SceneProxy) {
             let (width, height) = ui.viewport();
             ui.set(
                 self.root.unwrap(),
@@ -177,18 +177,18 @@ mod tests {
     }
 
     impl App for Recorder {
-        fn start(&mut self, ui: &mut Ui) {
+        fn start(&mut self, ui: &mut SceneProxy) {
             let root = ui.create_layer(Props::new().background_color(hex(0x336699)));
             ui.set_root(root);
             self.root = Some(root);
             self.fill(ui);
         }
 
-        fn viewport_changed(&mut self, ui: &mut Ui) {
+        fn viewport_changed(&mut self, ui: &mut SceneProxy) {
             self.fill(ui);
         }
 
-        fn pointer(&mut self, _ui: &mut Ui, event: &PointerEvent) {
+        fn pointer(&mut self, _ui: &mut SceneProxy, event: &PointerEvent) {
             let PointerEvent { phase, x, y, .. } = *event;
             self.log.lock().unwrap().push(format!("{phase:?} {x} {y}"));
         }
@@ -197,14 +197,14 @@ mod tests {
             Some(Duration::from_millis(16))
         }
 
-        fn tick(&mut self, _ui: &mut Ui) {
+        fn tick(&mut self, _ui: &mut SceneProxy) {
             self.log.lock().unwrap().push("tick".to_owned());
         }
     }
 
     #[test]
     fn an_app_runs_inside_the_view() {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let mut widgets: Widgets<()> = Widgets::new();
         // The view lies below a 40 pixel bar.
         let root = widgets.add(
@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn starting_an_app_stops_the_one_running() {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let mut widgets: Widgets<()> = Widgets::new();
         let view = widgets.add(&mut ui, AppView::new());
         widgets.set_root(&mut ui, view);

@@ -310,14 +310,14 @@ impl WidgetApp for Cards {
 #[cfg(test)]
 mod tests {
     use viewwire_app::widgets::AppAdapter;
-    use viewwire_app::{App, LayerId, PointerEvent, PointerPhase, Ui};
+    use viewwire_app::{App, LayerId, PointerEvent, PointerPhase, SceneProxy};
     use viewwire_viewer::Scene;
 
     use super::*;
 
     struct Harness {
         app: AppAdapter<Cards>,
-        ui: Ui,
+        ui: SceneProxy,
         scene: Scene,
         now: f64,
     }
@@ -326,7 +326,7 @@ mod tests {
         fn new() -> Self {
             let mut harness = Harness {
                 app: AppAdapter::new(Cards::new()),
-                ui: Ui::new(),
+                ui: SceneProxy::new(),
                 scene: Scene::new(),
                 now: 0.0,
             };

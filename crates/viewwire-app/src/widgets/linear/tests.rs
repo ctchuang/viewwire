@@ -2,11 +2,11 @@ use viewwire_viewer::Scene;
 
 use super::*;
 use crate::widgets::{Sizing, Stack, WidgetRef, Widgets};
-use crate::{Rect, Ui, rect};
+use crate::{Rect, SceneProxy, rect};
 
 /// A root stack that puts its child at the top left.
 struct Harness {
-    ui: Ui,
+    ui: SceneProxy,
     scene: Scene,
     widgets: Widgets<()>,
     root: WidgetRef<Stack>,
@@ -14,7 +14,7 @@ struct Harness {
 
 impl Harness {
     fn new() -> Harness {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let mut widgets = Widgets::new();
         let root = widgets.add(&mut ui, Stack::new().align(Align::Start, Align::Start));
         widgets.set_root(&mut ui, root);

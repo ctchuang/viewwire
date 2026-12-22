@@ -88,7 +88,7 @@ impl Widget<&'static str> for Probe {
 
 /// A root probe filling the viewport, with a 50 by 50 child at (100, 100).
 struct Harness {
-    ui: Ui,
+    ui: SceneProxy,
     scene: Scene,
     widgets: Widgets<&'static str>,
     child: WidgetRef<Probe>,
@@ -98,7 +98,7 @@ struct Harness {
 impl Harness {
     fn new(root: impl FnOnce(Probe) -> Probe, child: impl FnOnce(Probe) -> Probe) -> Harness {
         let log = Log::default();
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let mut widgets = Widgets::new();
         let root = widgets.add(&mut ui, root(Probe::new("root", 800.0, &log)));
         let child = widgets.add(&mut ui, child(Probe::new("child", 50.0, &log)));
@@ -275,7 +275,7 @@ fn a_removed_widget_loses_its_pointers() {
 struct Layered(Arc<Mutex<Vec<Option<LayerId>>>>);
 
 impl Widget<()> for Layered {
-    fn mount(&mut self, ui: &mut Ui, layer: LayerId) {
+    fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
         let inner = ui.create_layer(crate::Props::new().frame(crate::rect(0.0, 0.0, 10.0, 10.0)));
         ui.set_children(layer, &[inner]);
     }
@@ -295,7 +295,7 @@ impl Widget<()> for Layered {
 #[test]
 fn a_widget_sees_which_of_its_layers_was_hit() {
     let seen = Arc::new(Mutex::new(Vec::new()));
-    let mut ui = Ui::new();
+    let mut ui = SceneProxy::new();
     let mut widgets = Widgets::new();
     let widget = widgets.add(&mut ui, Layered(seen.clone()));
     widgets.set_root(&mut ui, widget);

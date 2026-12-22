@@ -12,8 +12,8 @@
 
 use super::{Constraints, LayoutCx, Size, Widget, WidgetMut};
 use crate::{
-    BlendMode, Color, Gradient, LayerId, Props, Rect, Transform, Transition, Ui, brighter, easing,
-    rect, rgba,
+    BlendMode, Color, Gradient, LayerId, Props, Rect, SceneProxy, Transform, Transition, brighter,
+    easing, rect, rgba,
 };
 
 /// Diameter of a particle's bright core, in logical pixels.
@@ -97,7 +97,7 @@ pub struct Particles {
 
 impl Particle {
     /// Starts breathing from the bright end, small and opaque.
-    fn breathe(&self, ui: &mut Ui) {
+    fn breathe(&self, ui: &mut SceneProxy) {
         ui.set(
             self.glow,
             Props::new()
@@ -134,7 +134,7 @@ impl Particles {
     }
 
     /// Makes the particles' layers under `layer`.
-    fn create(&mut self, ui: &mut Ui, layer: LayerId) {
+    fn create(&mut self, ui: &mut SceneProxy, layer: LayerId) {
         let mut random = Random(self.seed.max(1));
         let palette = &self.palette;
         let mut particles = Vec::with_capacity(self.count);
@@ -199,7 +199,7 @@ impl Particles {
     }
 
     /// Puts `particle` where it rests and starts it drifting from there.
-    fn drift(&self, ui: &mut Ui, particle: &Particle) {
+    fn drift(&self, ui: &mut SceneProxy, particle: &Particle) {
         let rest = self.rest(particle);
         ui.set(particle.drift, Props::new().frame(rest));
         let (dx, dy) = particle.offset;
@@ -223,7 +223,7 @@ impl Particles {
     /// The glow keeps breathing; growing on the layer that holds it scales
     /// it from whatever size its breath has reached, and only its opacity
     /// changes, so a particle never flares up.
-    fn burst(&self, ui: &mut Ui, layer: LayerId) {
+    fn burst(&self, ui: &mut SceneProxy, layer: LayerId) {
         let (width, height) = self.area;
         // Far enough to leave the area from anywhere in it.
         let distance = width.hypot(height);
@@ -276,7 +276,7 @@ impl Particles {
 
     /// Brings the particles back to where they drift, breathing, and fades
     /// them in over `fade_ms`.
-    fn gather(&self, ui: &mut Ui, layer: LayerId, fade_ms: u32) {
+    fn gather(&self, ui: &mut SceneProxy, layer: LayerId, fade_ms: u32) {
         for particle in &self.particles {
             ui.set(particle.drift, Props::new().transform(Transform::IDENTITY));
             self.drift(ui, particle);
@@ -292,7 +292,7 @@ impl Particles {
 }
 
 impl<M: 'static> Widget<M> for Particles {
-    fn mount(&mut self, ui: &mut Ui, layer: LayerId) {
+    fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
         self.create(ui, layer);
     }
 
@@ -343,7 +343,7 @@ mod tests {
     const PALETTE: [Color; 2] = [hex(0x7fb2ff), hex(0xffc56b)];
 
     struct Harness {
-        ui: Ui,
+        ui: SceneProxy,
         widgets: Widgets<()>,
         particles: WidgetRef<Particles>,
         scene: Scene,
@@ -351,7 +351,7 @@ mod tests {
 
     /// `count` particles filling the default viewport, on a viewer.
     fn harness(count: usize, seed: u32) -> Harness {
-        let mut ui = Ui::new();
+        let mut ui = SceneProxy::new();
         let mut widgets = Widgets::new();
         let particles = widgets.add(&mut ui, Particles::new(count, &PALETTE, seed));
         widgets.set_root(&mut ui, particles);

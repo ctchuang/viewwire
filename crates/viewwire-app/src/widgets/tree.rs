@@ -11,7 +11,7 @@ mod input;
 pub use input::{EventCx, Response, WidgetPointer};
 
 use super::{Constraints, Size, Sizing, Style};
-use crate::{LayerId, Props, Rect, Transition, Ui, rect};
+use crate::{LayerId, Props, Rect, SceneProxy, Transition, rect};
 
 /// Something on screen: the type every widget implements.
 ///
@@ -22,7 +22,7 @@ use crate::{LayerId, Props, Rect, Transition, Ui, rect};
 pub trait Widget<M>: Any + Send {
     /// Called once, when the widget joins a tree, with its root layer: the
     /// time to give the layer the widget's content.
-    fn mount(&mut self, _ui: &mut Ui, _layer: LayerId) {}
+    fn mount(&mut self, _ui: &mut SceneProxy, _layer: LayerId) {}
 
     /// Whether the widget takes a share of the space left over along a row
     /// or a column, as if it filled that axis, while fitting its content
@@ -72,7 +72,7 @@ pub trait Widget<M>: Any + Send {
     /// Called when the widget is removed, before its layers are: the time
     /// to clean up what the tree does not know about, such as layers the
     /// widget made outside its root layer.
-    fn unmount(&mut self, _ui: &mut Ui) {}
+    fn unmount(&mut self, _ui: &mut SceneProxy) {}
 }
 
 /// Identifies a widget in its tree. IDs are never reused.
@@ -140,9 +140,9 @@ struct Node<M> {
 
 /// The widgets of one app, as a tree, and their layout.
 ///
-/// Changes reach the viewer through the [`Ui`] passed in. Frames are set
-/// only by [`Widgets::layout`], which lays out again only the widgets that
-/// changed, and sends only the frames that moved.
+/// Changes reach the viewer through the [`SceneProxy`] passed in. Frames are
+/// set only by [`Widgets::layout`], which lays out again only the widgets
+/// that changed, and sends only the frames that moved.
 ///
 /// Referring to a widget that does not exist is a bug in the app and panics.
 pub struct Widgets<M> {
@@ -179,7 +179,7 @@ impl<M: 'static> Widgets<M> {
     }
 
     /// Adds a widget, with no parent, and creates its root layer.
-    pub fn add<T: Widget<M>>(&mut self, ui: &mut Ui, mut widget: T) -> WidgetRef<T> {
+    pub fn add<T: Widget<M>>(&mut self, ui: &mut SceneProxy, mut widget: T) -> WidgetRef<T> {
         let layer = ui.create_layer(Props::new());
         widget.mount(ui, layer);
         let id = WidgetId(self.next_id);
@@ -209,7 +209,7 @@ impl<M: 'static> Widgets<M> {
     /// The widget, to read or change it.
     pub fn get<'a, T: Widget<M>>(
         &'a mut self,
-        ui: &'a mut Ui,
+        ui: &'a mut SceneProxy,
         widget: WidgetRef<T>,
     ) -> WidgetMut<'a, T, M> {
         self.node(widget.id);
@@ -235,7 +235,7 @@ impl<M: 'static> Widgets<M> {
     }
 
     /// Makes `id` the widget that fills the viewport.
-    pub fn set_root(&mut self, ui: &mut Ui, id: impl Into<WidgetId>) {
+    pub fn set_root(&mut self, ui: &mut SceneProxy, id: impl Into<WidgetId>) {
         let id = id.into();
         assert!(self.node(id).parent.is_none(), "the root has no parent");
         ui.set_root(self.node(id).layer);
@@ -252,7 +252,7 @@ impl<M: 'static> Widgets<M> {
     /// child stays, without a parent.
     pub fn set_children(
         &mut self,
-        ui: &mut Ui,
+        ui: &mut SceneProxy,
         parent: impl Into<WidgetId>,
         children: &[WidgetId],
     ) {
@@ -286,7 +286,7 @@ impl<M: 'static> Widgets<M> {
     }
 
     /// Removes a widget, its descendants, and their layers.
-    pub fn remove(&mut self, ui: &mut Ui, id: impl Into<WidgetId>) {
+    pub fn remove(&mut self, ui: &mut SceneProxy, id: impl Into<WidgetId>) {
         let id = id.into();
         let layer = self.node(id).layer;
         if let Some(parent) = self.node(id).parent {
@@ -375,14 +375,14 @@ impl<M: 'static> Widgets<M> {
 
     /// Sets the widget's style at once, cancelling animations of the
     /// properties it sets.
-    pub fn set_style(&mut self, ui: &mut Ui, id: impl Into<WidgetId>, style: Style) {
+    pub fn set_style(&mut self, ui: &mut SceneProxy, id: impl Into<WidgetId>, style: Style) {
         ui.set(self.layer(id), style.into());
     }
 
     /// Animates the widget from its current style to `to`.
     pub fn animate(
         &mut self,
-        ui: &mut Ui,
+        ui: &mut SceneProxy,
         id: impl Into<WidgetId>,
         to: Style,
         transition: Transition,
@@ -393,7 +393,7 @@ impl<M: 'static> Widgets<M> {
     /// Animates the widget from `from` to `to`.
     pub fn animate_from(
         &mut self,
-        ui: &mut Ui,
+        ui: &mut SceneProxy,
         id: impl Into<WidgetId>,
         from: Style,
         to: Style,
@@ -411,7 +411,7 @@ impl<M: 'static> Widgets<M> {
     }
 
     /// Ticks every widget that wants it, and returns the messages they sent.
-    pub fn tick(&mut self, ui: &mut Ui) -> Vec<M> {
+    pub fn tick(&mut self, ui: &mut SceneProxy) -> Vec<M> {
         let ticking: Vec<WidgetId> = self
             .nodes
             .iter()
@@ -433,7 +433,7 @@ impl<M: 'static> Widgets<M> {
 
     /// Lays out the widgets that changed, giving the root exactly the
     /// viewport, and sends the frames that moved.
-    pub fn layout(&mut self, ui: &mut Ui) {
+    pub fn layout(&mut self, ui: &mut SceneProxy) {
         let Some(root) = self.root else {
             return;
         };
@@ -442,7 +442,7 @@ impl<M: 'static> Widgets<M> {
         self.place(ui, root, 0.0, 0.0);
     }
 
-    fn measure(&mut self, ui: &mut Ui, id: WidgetId, constraints: Constraints) -> Size {
+    fn measure(&mut self, ui: &mut SceneProxy, id: WidgetId, constraints: Constraints) -> Size {
         let node = self.node_mut(id);
         let constraints = node.sizing.apply(constraints);
         if !node.dirty
@@ -463,7 +463,7 @@ impl<M: 'static> Widgets<M> {
         size
     }
 
-    fn place(&mut self, ui: &mut Ui, id: WidgetId, x: f32, y: f32) {
+    fn place(&mut self, ui: &mut SceneProxy, id: WidgetId, x: f32, y: f32) {
         let node = self.node_mut(id);
         let (_, size) = node
             .measured
@@ -513,7 +513,7 @@ impl<M: 'static> Widgets<M> {
 /// What a widget can do while it is laid out.
 pub struct LayoutCx<'a, M> {
     tree: &'a mut Widgets<M>,
-    ui: &'a mut Ui,
+    ui: &'a mut SceneProxy,
     id: WidgetId,
 }
 
@@ -564,7 +564,7 @@ impl<M: 'static> LayoutCx<'_, M> {
         self.tree.node(self.id).layer
     }
 
-    pub fn ui(&mut self) -> &mut Ui {
+    pub fn ui(&mut self) -> &mut SceneProxy {
         self.ui
     }
 
@@ -584,7 +584,7 @@ impl<M: 'static> LayoutCx<'_, M> {
 /// have changed.
 pub struct WidgetMut<'a, T, M> {
     tree: &'a mut Widgets<M>,
-    ui: &'a mut Ui,
+    ui: &'a mut SceneProxy,
     id: WidgetId,
     kind: PhantomData<fn() -> T>,
 }
@@ -596,8 +596,8 @@ impl<T: Widget<M>, M: 'static> WidgetMut<'_, T, M> {
 
     /// The widget and the layers, at once: for widgets defined outside this
     /// crate, which cannot add methods to `WidgetMut`, and change their
-    /// layers through methods of their own that take the [`Ui`].
-    pub fn widget_and_ui(&mut self) -> (&mut T, &mut Ui) {
+    /// layers through methods of their own that take the [`SceneProxy`].
+    pub fn widget_and_ui(&mut self) -> (&mut T, &mut SceneProxy) {
         let widget: &mut dyn Widget<M> = self
             .tree
             .node_mut(self.id)
@@ -616,7 +616,7 @@ impl<T: Widget<M>, M: 'static> WidgetMut<'_, T, M> {
         self.tree.node(self.id).layer
     }
 
-    pub fn ui(&mut self) -> &mut Ui {
+    pub fn ui(&mut self) -> &mut SceneProxy {
         self.ui
     }
 

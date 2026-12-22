@@ -1,5 +1,5 @@
 use super::{Constraints, LayoutCx, Size, Widget, WidgetMut};
-use crate::{Color, Font, HorizontalAlignment, LayerId, Props, Text, Transition, Ui, hex};
+use crate::{Color, Font, HorizontalAlignment, LayerId, Props, SceneProxy, Text, Transition, hex};
 
 /// The width of an average character, as a share of the font size. The app
 /// cannot measure text, since only the viewer has the fonts, so a label's
@@ -69,7 +69,7 @@ pub(crate) fn estimate(text: &str, font: &Font) -> Size {
 }
 
 impl<M: 'static> Widget<M> for Label {
-    fn mount(&mut self, ui: &mut Ui, layer: LayerId) {
+    fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
         ui.set(
             layer,
             Props::new().text(self.content()).text_color(self.color),

@@ -2,7 +2,7 @@
 
 use super::{Widget, WidgetId, Widgets};
 use crate::widgets::{Size, Style};
-use crate::{LayerId, PointerEvent, PointerPhase, Transition, Ui};
+use crate::{LayerId, PointerEvent, PointerPhase, SceneProxy, Transition};
 
 /// A pointer event as a widget sees it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,7 +37,7 @@ pub enum Response {
 /// What a widget can do while it handles an event.
 pub struct EventCx<'a, M> {
     tree: &'a mut Widgets<M>,
-    ui: &'a mut Ui,
+    ui: &'a mut SceneProxy,
     id: WidgetId,
 }
 
@@ -58,7 +58,7 @@ impl<M: 'static> EventCx<'_, M> {
         Size::new(frame.width, frame.height)
     }
 
-    pub fn ui(&mut self) -> &mut Ui {
+    pub fn ui(&mut self) -> &mut SceneProxy {
         self.ui
     }
 
@@ -88,7 +88,7 @@ impl<M: 'static> Widgets<M> {
     /// captured it, unless an ancestor takes it over. Movement of a pointer
     /// that is not down goes to the widget under it, then its ancestors,
     /// which are told when it enters and leaves them.
-    pub fn pointer(&mut self, ui: &mut Ui, event: &PointerEvent) -> Vec<M> {
+    pub fn pointer(&mut self, ui: &mut SceneProxy, event: &PointerEvent) -> Vec<M> {
         let hit = event.layer.and_then(|layer| self.widget_at(ui, layer));
         let captor = self.captures.get(&event.pointer_id).copied();
         match (event.phase, captor) {
@@ -105,7 +105,7 @@ impl<M: 'static> Widgets<M> {
         std::mem::take(&mut self.messages)
     }
 
-    fn press(&mut self, ui: &mut Ui, event: &PointerEvent, hit: Option<WidgetId>) {
+    fn press(&mut self, ui: &mut SceneProxy, event: &PointerEvent, hit: Option<WidgetId>) {
         let Some(hit) = hit else {
             return;
         };
@@ -128,7 +128,13 @@ impl<M: 'static> Widgets<M> {
         }
     }
 
-    fn drag(&mut self, ui: &mut Ui, event: &PointerEvent, hit: Option<WidgetId>, captor: WidgetId) {
+    fn drag(
+        &mut self,
+        ui: &mut SceneProxy,
+        event: &PointerEvent,
+        hit: Option<WidgetId>,
+        captor: WidgetId,
+    ) {
         // Ancestors may take the pointer over, the outermost first.
         let ancestors = self.ancestors(captor);
         for &id in ancestors[1..].iter().rev() {
@@ -145,7 +151,7 @@ impl<M: 'static> Widgets<M> {
         self.deliver(ui, captor, event, hit);
     }
 
-    fn hover_at(&mut self, ui: &mut Ui, event: &PointerEvent, hit: Option<WidgetId>) {
+    fn hover_at(&mut self, ui: &mut SceneProxy, event: &PointerEvent, hit: Option<WidgetId>) {
         let chain = hit.map(|hit| self.ancestors(hit)).unwrap_or_default();
         self.hover_chain(ui, event.pointer_id, chain.clone());
         for id in chain {
@@ -157,7 +163,7 @@ impl<M: 'static> Widgets<M> {
 
     /// Makes `chain`, deepest first, the widgets a pointer is over, telling
     /// those it left and those it entered.
-    fn hover_chain(&mut self, ui: &mut Ui, pointer_id: u32, chain: Vec<WidgetId>) {
+    fn hover_chain(&mut self, ui: &mut SceneProxy, pointer_id: u32, chain: Vec<WidgetId>) {
         let old = self.hovered.remove(&pointer_id).unwrap_or_default();
         for &id in &old {
             if !chain.contains(&id) && self.exists(id) {
@@ -176,7 +182,7 @@ impl<M: 'static> Widgets<M> {
 
     fn intercepts(
         &mut self,
-        ui: &mut Ui,
+        ui: &mut SceneProxy,
         id: WidgetId,
         event: &PointerEvent,
         hit: Option<WidgetId>,
@@ -187,7 +193,7 @@ impl<M: 'static> Widgets<M> {
 
     fn deliver(
         &mut self,
-        ui: &mut Ui,
+        ui: &mut SceneProxy,
         id: WidgetId,
         event: &PointerEvent,
         hit: Option<WidgetId>,
@@ -198,7 +204,7 @@ impl<M: 'static> Widgets<M> {
 
     pub(super) fn call<R>(
         &mut self,
-        ui: &mut Ui,
+        ui: &mut SceneProxy,
         id: WidgetId,
         f: impl FnOnce(&mut dyn Widget<M>, &mut EventCx<'_, M>) -> R,
     ) -> R {
@@ -231,7 +237,7 @@ impl<M: 'static> Widgets<M> {
     }
 
     /// The widget that owns `layer`: the nearest whose root layer contains it.
-    fn widget_at(&self, ui: &Ui, layer: LayerId) -> Option<WidgetId> {
+    fn widget_at(&self, ui: &SceneProxy, layer: LayerId) -> Option<WidgetId> {
         let mut current = Some(layer);
         while let Some(layer) = current {
             if let Some(&id) = self.layers.get(&layer) {
