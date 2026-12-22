@@ -47,9 +47,7 @@ Open `http://localhost:8080/`: a launcher with a calculator and 3D cards.
 From another machine, a plain `http://` address is not a secure context,
 so the browser offers no WebGPU and the viewer draws with WebGL 2; see
 [Troubleshooting](docs/troubleshooting.md#not-webgpu-insecure-context).
-The server downloads the launcher's background photo from Wikimedia
-Commons when it starts; without access to the internet, the background is
-a plain color.
+
 The demos look best on an HDR display, in a browser that shows HDR
 through WebGPU, such as Chrome: highlights and glows can then be brighter
 than white. On other displays they are clipped to white; see
