@@ -30,12 +30,12 @@ flowchart LR
   device plays it on its own clock.
 - **Secure.** Code, data, credentials, and the libraries the app uses
   stay on the server. The device only renders the output on screen.
-- **A small viewer.** The browser downloads the web viewer once: a
+- **A small viewer.** Even when an app has gigabytes of data on the
+  server, the browser only needs to download the web viewer, once: a
   WebAssembly module and its JavaScript glue, about 510 KB, or 145 KB
   compressed with gzip or zstd, with both the WebGPU and the WebGL 2
-  renderer.
-  It is the same for every app, so an app adds no code to download, only
-  its scene graph.
+  renderer. It is the same for every app, so an app adds no code to
+  download, only its scene graph.
 
 More in [docs/philosophy.md](docs/philosophy.md).
 
