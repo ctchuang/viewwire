@@ -40,8 +40,57 @@ Ways to get WebGPU:
   ```
 
   Then open `http://localhost:8080/`.
-- **Serve the page over HTTPS.** The demo server does not support HTTPS yet;
-  it is planned together with WebSocket Secure in [TODO.md](../TODO.md).
+- **Serve the page over HTTPS**, behind a reverse proxy, as the next
+  section describes. This is the way for a server that others connect to.
+
+## Serving the demo over HTTPS
+
+The demo server speaks plain HTTP and WebSocket. To serve it on the
+internet, put a reverse proxy in front of it that terminates TLS. The
+proxy listens on ports 80 and 443 and forwards everything, the WebSocket
+at `/ws` included, to the demo server on a local port. Nothing in ViewWire
+changes: on a page served over HTTPS, the web viewer connects with `wss:`
+to the same host, and downloads images from it.
+
+This also gives the page a secure context, so it gets WebGPU (see the
+previous section), and it means the demo server needs no privileged port.
+
+With [Caddy](https://caddyserver.com/), which obtains and renews the
+certificate from Let's Encrypt by itself, on Debian or Ubuntu:
+
+1. Point a DNS name, such as `demo.example.com`, at the server, and allow
+   TCP ports 80 and 443 through its firewall. Port 80 is needed for the
+   certificate authority's challenge and to redirect to HTTPS.
+2. Install Caddy: `sudo apt install caddy`. It runs as a systemd service.
+3. Replace `/etc/caddy/Caddyfile` with:
+
+   ```
+   demo.example.com {
+       reverse_proxy 127.0.0.1:8080
+   }
+   ```
+
+4. Run the demo server on that local port only, so that it is reachable
+   through the proxy alone:
+
+   ```sh
+   cargo run -p viewwire-demo-server -- --listen 127.0.0.1:8080
+   ```
+
+5. Reload Caddy: `sudo systemctl reload caddy`. Its log
+   (`journalctl -u caddy`) says `certificate obtained successfully` once
+   the certificate is in place, and `https://demo.example.com/` then
+   opens the launcher.
+
+Domains under some top-level domains, such as `.dev` and `.app`, are on
+the browsers' HSTS preload list: browsers open them only over HTTPS, so
+`http://` addresses do not work in a browser even before the certificate
+is obtained.
+
+Without a proxy, the demo server can listen on port 80 itself, but only as
+root or with the capability to bind privileged ports, which on Linux is
+granted with `sudo setcap cap_net_bind_service=+ep <binary>` and lost
+whenever the binary is rebuilt.
 
 ## "Not WebGPU: this browser does not offer WebGPU"
 
