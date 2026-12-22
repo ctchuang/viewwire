@@ -53,9 +53,24 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   question 3. (P2)
 - [ ] Switch the WebGPU canvas between HDR and SDR when the window moves to
   a display with a different range, without a reload. (P2)
+- [x] Draw at a fixed two device pixels per logical pixel, whatever the
+  browser's zoom, and keep the browser from zooming the page. (P1)
+- [ ] Choose the web viewer's scale for the display instead of always two
+  device pixels per logical pixel, so that a low-density display does not
+  show everything at half size; the protocol does not report pixel
+  density to the app yet. (P2)
 
 ## Widgets and apps
 
+- [x] Widgets ([design](docs/widgets.md)): a widget tree with layout,
+  pointer capture, hover, and messages; stacks, rows, columns, grids,
+  labels, images, buttons, particles, app views, and layers; the
+  calculator, cards, and launcher built from them. (P1)
+- [ ] Decide which widgets let presses through by default: today each
+  widget that covers others sets `pointer_transparent` itself
+  ([open points](docs/scene-graph.md#open-points)). (P1)
+- [ ] Animated layout (`animate_layout`), designed in
+  [widgets.md](docs/widgets.md#layout). (P2)
 - [ ] Scroll view, after pointer movement and clipping. Momentum must run
   on the viewer, so it may need a new protocol concept. (P1)
 - [ ] Launcher: grow an app out of its rounded icon with clipping, instead
@@ -76,10 +91,11 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 
 ## Transport and deployment
 
-- [ ] Support WSS (WebSocket Secure): serve the demo server over TLS, so
-  the viewer can connect from an https page. The web viewer already uses
-  `wss:` when its page is served over https. Document deployment on public
-  ports (privileged ports, reverse proxy) along with it. (P2)
+- [x] Support WSS (WebSocket Secure): serve the demo over HTTPS and WSS
+  behind a reverse proxy that terminates TLS, documented in
+  [troubleshooting.md](docs/troubleshooting.md#serving-the-demo-over-https).
+  (P2)
+- [ ] Move the demo server to a repository of its own. (P2)
 
 ## Native viewers and bundled apps
 
