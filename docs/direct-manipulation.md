@@ -2,9 +2,10 @@
 
 How the viewer can move layers with the user's finger at once, without
 waiting for the app, for a slider's knob, a toggle, a scroll view, and the
-like. This is a design proposal for option 2 of
-[open question 4](open-questions.md#4-should-the-viewer-respond-to-input-without-a-round-trip):
-nothing here is implemented yet, and its questions are open.
+like. This is the design for option 2 of
+[open question 4](open-questions.md#4-should-the-viewer-respond-to-input-without-a-round-trip).
+Steps 1 to 4 below are implemented; the rest is a proposal, and its
+questions are open.
 
 ## The problem
 
