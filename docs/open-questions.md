@@ -376,3 +376,69 @@ start with option 1 and move to option 3 later without changing apps.
   embedded the same way?
 - How do focus and keyboard input reach a text field, given that keyboard
   input is not specified yet?
+
+## 7. Should the web viewer keep drawing the same pixels with WebGL 2?
+
+**Raised:** 2026-12-23
+
+### Question
+
+The web viewer renders with WebGPU, and with WebGL 2 where WebGPU is
+missing, and both renderers must draw the same pixels
+([design decision 4](design-decisions.md#4-the-web-viewer-renders-with-webgpu-and-with-webgl-2-as-a-fallback)).
+Is that still worth what it costs, and for how long?
+
+### Where WebGL 2 is still needed
+
+As of mid-2026, and to be checked again before deciding:
+
+- iPhones and iPads that cannot run iOS 26, since Safari offers WebGPU
+  from version 26 and every browser on iOS uses Safari's engine. This is
+  probably the largest group.
+- Firefox on Linux and Android, where WebGPU had not shipped yet.
+- Chrome on Linux, where WebGPU shipped later and only for some GPUs and
+  drivers.
+- Older Android devices and GPUs whose drivers browsers block.
+- Some embedded browsers, such as web views, TVs, and cars, and managed
+  computers where policy turns WebGPU off.
+
+A machine without a GPU does not need WebGL 2: Chrome runs WebGPU in
+software, as `scripts/screenshots.py` does.
+
+### What it costs
+
+- Two shaders to keep in step. The vertices are built once for both, so
+  what is duplicated is the shaders and the GPU setup, about a thousand
+  lines. Differences still slip in: rounded corners narrower than a pixel
+  were antialiased differently until the slider scene showed it.
+- Every change to what the viewer draws is checked with both renderers.
+- Features WebGL 2 cannot provide hold back the rule: HDR output already
+  works only with WebGPU.
+
+### What it gives
+
+- ViewWire's promise is that any device can be a viewer. The devices that
+  lack WebGPU, such as older iPhones, are those that gain most from an app
+  that runs elsewhere.
+- More places to test the viewer, such as Firefox.
+
+### Options
+
+1. **Keep the rule**: both renderers draw the same pixels, for every
+   feature.
+2. **Degrade on WebGL 2**: the core, such as layers, text, transforms,
+   shadows, and gradients, still draws the same pixels, but new features
+   may come to WebGPU first or only, and show a simpler form on WebGL 2,
+   as HDR does. The screenshots compare the renderers only on the core.
+3. **Drop WebGL 2** once few enough viewers lack WebGPU, for example when
+   nearly all iPhones run iOS 26 or later.
+
+Option 2 now, and option 3 later, seems the best balance: it keeps old
+devices working without letting them shape new features.
+
+### Related questions
+
+- What share of viewers is "few enough" for option 3, and how would it be
+  measured without tracking users?
+- Should a viewer tell the app which renderer it uses, so that an app can
+  avoid a feature that would only degrade? This ties into open question 5.
