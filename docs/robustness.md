@@ -1,0 +1,110 @@
+# Robustness
+
+What the web viewer does when something it depends on fails: the GPU, the
+connection to the app, a picture's download, or the app itself. The aim is
+that the viewer recovers by itself whenever it can, without the user
+reloading the page, and that it says what is wrong while it cannot.
+
+## Losing the GPU
+
+### What happens
+
+The browser can take the GPU away from a page at any time: when the GPU
+driver restarts or is updated, when the GPU process crashes, when the
+system runs short of GPU memory, or when a laptop switches between GPUs.
+The page then has:
+
+- for WebGPU, a **lost device**: its `lost` promise resolves, and every
+  call on it does nothing;
+- for WebGL 2, a **lost context**: the canvas fires `webglcontextlost`,
+  and every call on it does nothing;
+- for 2D canvases, which the viewer draws text in, a **lost context** as
+  well, which draws nothing, and which Chrome may take long to give back.
+
+Everything that lived on the GPU is gone: buffers, textures, pipelines,
+the text and the pictures uploaded, and the offscreen images. What the
+viewer keeps outside the GPU is not: the scene graph, its animations, the
+connection to the app, and the pictures as downloaded.
+
+### What the viewer does
+
+1. **It notices.** WebGPU's `lost` promise, `isContextLost()` on the WebGL
+   and 2D contexts, and the `webglcontextlost` event mark the renderer as
+   lost. The viewer then skips drawing, and keeps the scene dirty, so that
+   it draws as soon as it can again. It warns in the console, and says in
+   its status line that it is setting the renderer up again.
+2. **It sets up a new renderer**, of the same API, on the same canvas:
+   - a WebGPU device can be asked for again at once, from a new adapter;
+   - a WebGL context is given back only to a page that asked for it, by
+     cancelling the `webglcontextlost` event, and only when the browser
+     fires `webglcontextrestored`, so the viewer waits for that;
+   - a lost 2D canvas for text is not waited for but replaced by a new
+     one, since text drawn while it is lost would be blank, and would stay
+     blank in the text cache.
+
+   The new renderer starts with empty caches: text is drawn again, and
+   pictures uploaded again, as frames use them.
+3. **It retries.** If setting up fails, for example while the GPU process
+   is still restarting, it tries again after 250 ms, and after each
+   further failure waits twice as long, up to 8 s.
+4. **It draws again**, the scene as it is at that moment, with animations
+   at the point they have reached, and clears its status line.
+
+It stays with the same API: a canvas that had a WebGPU context cannot get
+a WebGL one, so a viewer that cannot get a WebGPU device again keeps
+trying rather than falling back to WebGL. The app is not told: to the app,
+the viewer only missed some frames.
+
+The code is in `crates/viewwire-web/src/renderer/mod.rs`
+(`Renderer::start_recovery` and `Renderer::finish_recovery`) and
+`renderer/recovery.rs`, which decides when to try.
+
+### How it is tested
+
+`scripts/screenshots.py` has a scene, `gpu-crash`, that crashes the
+browser's GPU process through the DevTools Protocol
+(`Browser.crashGpuProcess`), waits until the viewer has set its renderer
+up again, without the page's time passing, and must then draw exactly the
+pixels of the `home` scene, with both renderers. Other ways to lose the
+GPU, used while developing it:
+
+- `device.destroy()` on the WebGPU device, which can be reached by
+  wrapping `GPUAdapter.prototype.requestDevice` in an init script;
+- the `WEBGL_lose_context` extension's `loseContext()` and
+  `restoreContext()` on the WebGL context.
+
+`chrome://gpucrash` does nothing in headless Chrome.
+
+## Losing the connection
+
+When the WebSocket closes, the viewer says so in its status line and
+connects again after 1 s, and again after each failure. Each connection is
+a new session: the viewer starts from an empty scene graph, sends its
+viewport first, and the app builds its scene from scratch. Until the
+viewer is connected again, the old scene stays on screen.
+
+Not done yet: the app's state is lost with the session, since sessions
+cannot be resumed; and the wait between attempts does not grow.
+
+## Failing to download a picture
+
+A picture that fails to download, or to decode, is drawn as nothing, and
+downloaded again when a frame uses it after a wait that starts at 5 s and
+doubles with each failure, up to 5 minutes. See
+`crates/viewwire-web/src/renderer/pictures.rs`.
+
+## A faulty app
+
+- **A transaction the viewer rejects**, for example one that refers to a
+  layer that does not exist, is dropped whole, so the scene graph is never
+  left half changed, and the viewer warns in the console. In debug builds
+  the app framework panics where an app sets such a value, naming it,
+  rather than sending it.
+- **A message that cannot be decoded** is dropped, with a warning.
+
+## Open points
+
+- Whether the viewer should tell the app that it lost the GPU, for
+  example so that the app can lighten a heavy scene.
+- Resuming a session after the connection is lost, so that the app keeps
+  its state.

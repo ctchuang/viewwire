@@ -84,6 +84,8 @@ a stateless web service that forgets each request once it has answered.
   hostile app, and what is left to the app
 - [Performance](docs/performance.md): budgets, measurements, and what
   scenes with many layers cost
+- [Robustness](docs/robustness.md): how the viewer recovers when the GPU,
+  the connection, or a download fails
 - [Troubleshooting](docs/troubleshooting.md)
 - [Changelog](CHANGELOG.md)
 
