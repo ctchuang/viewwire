@@ -66,6 +66,10 @@ pub struct Props {
     /// Whether presses pass through the layer itself to the layers beneath
     /// it; its children are still hit. Cannot be animated.
     pub pointer_transparent: Option<bool>,
+    /// Whether the layer clips its descendants to its frame, following its
+    /// rounded corners, which flattens them into its plane. Cannot be
+    /// animated.
+    pub clips_children: Option<bool>,
 }
 
 impl Props {
@@ -170,6 +174,11 @@ impl Props {
         self
     }
 
+    pub fn clips_children(mut self, clips: bool) -> Self {
+        self.clips_children = Some(clips);
+        self
+    }
+
     fn into_message(self) -> LayerProperties {
         let message = LayerProperties {
             frame: self.frame,
@@ -188,6 +197,7 @@ impl Props {
             subtree_effect: self.subtree_effect.map(SubtreeEffect::to_message),
             background_image: self.background_image.map(|url| v1::Image { url }),
             pointer_transparent: self.pointer_transparent,
+            clips_children: self.clips_children,
         };
         crate::checks::props(&message);
         message
@@ -494,10 +504,14 @@ fn assert_animatable(props: &Props) {
         props.pointer_transparent.is_none(),
         "pointer transparency cannot be animated"
     );
+    assert!(
+        props.clips_children.is_none(),
+        "clipping cannot be animated"
+    );
 }
 
 /// Which properties a message sets.
-fn present(props: &LayerProperties) -> [bool; 16] {
+fn present(props: &LayerProperties) -> [bool; 17] {
     [
         props.frame.is_some(),
         props.opacity.is_some(),
@@ -515,6 +529,7 @@ fn present(props: &LayerProperties) -> [bool; 16] {
         props.subtree_effect.is_some(),
         props.background_image.is_some(),
         props.pointer_transparent.is_some(),
+        props.clips_children.is_some(),
     ]
 }
 

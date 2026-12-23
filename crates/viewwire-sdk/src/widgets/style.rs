@@ -63,6 +63,12 @@ impl Style {
         Style(self.0.pointer_transparent(transparent))
     }
 
+    /// Clips the widget's children to its frame, following its rounded
+    /// corners. They are flattened into its plane. Cannot be animated.
+    pub fn clips_children(self, clips: bool) -> Style {
+        Style(self.0.clips_children(clips))
+    }
+
     /// Perspective for the children.
     pub fn child_perspective(self, distance: f32) -> Style {
         Style(self.0.child_perspective(distance))

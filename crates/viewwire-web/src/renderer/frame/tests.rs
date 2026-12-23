@@ -373,6 +373,7 @@ fn a_picture_covers_its_frame_and_is_cropped_on_the_overflowing_sides() {
         width,
         height,
         corner_radius: 0.0,
+        clips: [None; viewwire_viewer::MAX_CLIPS],
     };
     // 4:1 on 2:1: half the width shows, in the middle.
     let wide = cover_uv(&quad(100.0, 50.0), [0.0, 0.0, 100.0, 50.0], (400, 100));

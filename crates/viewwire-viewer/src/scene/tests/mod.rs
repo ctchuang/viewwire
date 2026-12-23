@@ -5,6 +5,7 @@ use super::*;
 use crate::Error;
 
 mod animation;
+mod clipping;
 mod content;
 mod effects;
 mod gestures;

@@ -25,10 +25,8 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 
 ## Rendering
 
-- [ ] Clipping: a layer clips its children to its frame, following its
-  rounded corners. Needs a design decision, since layers are drawn in tree
-  order, and only subtree effects use offscreen buffers (perhaps with a
-  stencil buffer). (P1)
+- [x] Clipping: a layer clips its children to its frame, following its
+  rounded corners (design decision 14). (P1)
 - [x] Background images downloaded by the viewer with HTTP GET from the
   session's own origin (design decision 9). (P2)
 - [ ] The rest of large content over HTTP: private content, content IDs,

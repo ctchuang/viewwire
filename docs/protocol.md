@@ -62,6 +62,7 @@ A layer has fifteen visual properties and one for input, grouped in
 | `subtree_effect` | `SubtreeEffect` | None | Draws the layer and its descendants as one image, through an effect such as a lens |
 | `background_image` | `Image` | None | An image the viewer downloads over HTTP, drawn over the background color |
 | `pointer_transparent` | bool | false | Whether presses pass through the layer itself to the layers beneath |
+| `clips_children` | bool | false | Whether the layer clips its descendants to its frame and rounded corners |
 
 Every property is optional in the message. `SetLayer` uses this to send only
 what changed: a property that is absent takes its default when the layer is
@@ -173,6 +174,17 @@ itself to whatever lies beneath it; its children are still hit. A
 container that covers the screen, such as one that only positions a
 button at the bottom, then does not catch the presses meant for the
 layers beneath it.
+
+`clips_children` set to true clips the layer's descendants to its frame,
+following its rounded corners: they are drawn, and hit, only inside it.
+The layer's own content and shadow are not clipped, but its descendants'
+shadows are. Clipping flattens the descendants into the layer's plane, as
+a subtree effect does, without drawing them into an image: their
+transforms and the layer's `child_perspective` still place them, but none
+stands out of the plane toward the eye or away from it. Clips nest. A
+viewer keeps at least the innermost two around each layer, and drops an
+outer clip that contains a whole inner one, so that only deeper nesting
+of clips that cross can lose an outer clip (design decision 14).
 
 #### Design notes
 
@@ -510,8 +522,8 @@ The rules:
 Interpolation is linear and per component: x, y, width, and height for a
 frame; red, green, blue, and alpha for a color; each component of a
 transform, shadow, light, or gradient. `text`, `backface_visible`,
-`blend_mode`, `background_image`, and `pointer_transparent` cannot be
-animated; `text_color`,
+`blend_mode`, `background_image`, `pointer_transparent`, and
+`clips_children` cannot be animated; `text_color`,
 `child_perspective`, `shadow`, `child_light`, `corner_radius`,
 `background_gradient`, and `subtree_effect` can, though a light only
 between two lights, a gradient
@@ -738,8 +750,8 @@ The following are invalid:
 - Selecting a root layer that does not exist
 - Animating a layer that does not exist, an `Animate` whose `to` contains no
   properties, or an `Animate` whose `to` or `from` contains text,
-  `backface_visible`, `blend_mode`, `background_image`, or
-  `pointer_transparent`
+  `backface_visible`, `blend_mode`, `background_image`,
+  `pointer_transparent`, or `clips_children`
 - Setting looks on a layer that does not exist, or a look whose
   properties include anything other than `opacity`, `background_color`,
   `text_color`, `transform`, and `shadow`
@@ -839,8 +851,8 @@ nor is a layer that is `pointer_transparent`, though its children can be.
 A frame contains a point on its left or top edge but not on its right or
 bottom edge, and not in the parts that rounded corners cut off. The
 background color does not matter, so a fully transparent layer can be hit,
-and a layer can be hit outside its parent's frame because there is no
-clipping. A subtree effect changes none of this: presses hit the layers
+and a layer can be hit outside its parent's frame unless an ancestor clips
+it there with `clips_children`. A subtree effect changes none of this: presses hit the layers
 where they are without it, unless it hides its whole subtree.
 
 The app receives the deepest layer and decides which of its ancestors should

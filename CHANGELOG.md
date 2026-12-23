@@ -16,6 +16,10 @@ a one-line summary.
   released, or moves to the next on a tap, with a transition (design
   decision 13). The SDK sets them with `GestureValue::relative`,
   `snap_points`, `tap_to_next_snap_point`, and `transition`.
+- `clips_children` on a layer clips its descendants to its frame and
+  rounded corners, in drawing and in hit testing, and flattens them into
+  its plane (design decision 14). The SDK sets it with
+  `Props::clips_children` and `Style::clips_children`.
 
 ### Changed
 

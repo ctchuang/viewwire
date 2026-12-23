@@ -21,6 +21,9 @@ pub struct Quad {
     pub height: f32,
     /// Radius of the corners, at most half the shorter side.
     pub corner_radius: f32,
+    /// What the quad is clipped to, innermost first: the frames of the
+    /// nearest ancestors that clip their descendants.
+    pub clips: [Option<Clip>; MAX_CLIPS],
 }
 
 impl Quad {
@@ -28,16 +31,130 @@ impl Quad {
     /// rounded rectangle. The left and top edges are inside, the right and
     /// bottom edges are not.
     pub fn contains(&self, x: f32, y: f32) -> bool {
-        if !(x >= 0.0 && x < self.width && y >= 0.0 && y < self.height) {
-            return false;
-        }
-        let r = self.corner_radius;
-        // The distance past the straight part of the edges, toward the
-        // nearest corner.
-        let dx = (r - x).max(x - (self.width - r)).max(0.0);
-        let dy = (r - y).max(y - (self.height - r)).max(0.0);
-        dx * dx + dy * dy <= r * r
+        rounded_rect_contains(self.width, self.height, self.corner_radius, x, y)
     }
+
+    /// Whether the point (`x`, `y`) of the layer's coordinates is inside
+    /// every clip.
+    pub fn clips_contain(&self, x: f32, y: f32) -> bool {
+        self.clips
+            .iter()
+            .flatten()
+            .all(|clip| clip.map(x, y).is_some_and(|(cx, cy)| clip.contains(cx, cy)))
+    }
+}
+
+/// The most clips a quad carries. A layer inside more clipping layers is
+/// clipped only by the innermost of them, unless an outer one does not
+/// clip anything that an inner one does not.
+pub const MAX_CLIPS: usize = 2;
+
+/// A rounded rectangle that a quad is clipped to: the frame of a layer that
+/// clips its descendants, from (0, 0) to (`width`, `height`) in that
+/// layer's coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clip {
+    /// From the coordinates of the quad to those of the clipping layer, in
+    /// which only x, y, and w of a point are used.
+    pub transform: Mat4,
+    pub width: f32,
+    pub height: f32,
+    /// Radius of the corners, at most half the shorter side.
+    pub corner_radius: f32,
+}
+
+impl Clip {
+    /// The point (`x`, `y`) of the quad's coordinates in the clipping
+    /// layer's, or `None` if it is behind the eye.
+    pub fn map(&self, x: f32, y: f32) -> Option<(f32, f32)> {
+        let [cx, cy, _, w] = self.transform.project(x, y);
+        (w > 0.0).then(|| (cx / w, cy / w))
+    }
+
+    /// Whether the point (`x`, `y`) of the clipping layer's coordinates is
+    /// inside, as for [`Quad::contains`].
+    pub fn contains(&self, x: f32, y: f32) -> bool {
+        rounded_rect_contains(self.width, self.height, self.corner_radius, x, y)
+    }
+}
+
+/// Whether the point (`x`, `y`) lies in the rectangle from the origin to
+/// (`width`, `height`) with corners of radius `r`, its left and top edges
+/// included.
+fn rounded_rect_contains(width: f32, height: f32, r: f32, x: f32, y: f32) -> bool {
+    if !(x >= 0.0 && x < width && y >= 0.0 && y < height) {
+        return false;
+    }
+    // The distance past the straight part of the edges, toward the
+    // nearest corner.
+    let dx = (r - x).max(x - (width - r)).max(0.0);
+    let dy = (r - y).max(y - (height - r)).max(0.0);
+    dx * dx + dy * dy <= r * r
+}
+
+/// Drops the z coordinate of a point: what a layer that clips its
+/// descendants does to them, so that they lie in its plane.
+const FLATTEN: Mat4 = Mat4([
+    1.0, 0.0, 0.0, 0.0, //
+    0.0, 1.0, 0.0, 0.0, //
+    0.0, 0.0, 0.0, 0.0, //
+    0.0, 0.0, 0.0, 1.0, //
+]);
+
+/// The clips of the children of a layer of `width` by `height` with
+/// corners of `corner_radius` that clips them, from `clips`, the layer's
+/// own, and `to_layer`, which maps the children's coordinates to the
+/// layer's. A clip of the layer's that contains its whole frame clips
+/// nothing more and is dropped; past [`MAX_CLIPS`], so are the outermost.
+fn children_clips(
+    clips: &[Option<Clip>; MAX_CLIPS],
+    width: f32,
+    height: f32,
+    corner_radius: f32,
+    to_layer: &Mat4,
+) -> [Option<Clip>; MAX_CLIPS] {
+    let corners = [(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)];
+    let mut out = [None; MAX_CLIPS];
+    out[0] = Some(Clip {
+        transform: *to_layer,
+        width,
+        height,
+        corner_radius,
+    });
+    let to_layer = FLATTEN.mul(to_layer);
+    let kept = clips.iter().flatten().filter(|clip| {
+        !corners.iter().all(|&(x, y)| {
+            clip.map(x, y).is_some_and(|(cx, cy)| {
+                // Closed: a clip exactly the size of the layer is redundant.
+                let slack = 1e-3;
+                let r = clip.corner_radius;
+                let (x, y) = (cx.clamp(0.0, clip.width), cy.clamp(0.0, clip.height));
+                (cx - x).abs() <= slack && (cy - y).abs() <= slack && {
+                    let dx = (r - x).max(x - (clip.width - r)).max(0.0);
+                    let dy = (r - y).max(y - (clip.height - r)).max(0.0);
+                    (dx * dx + dy * dy).sqrt() <= r + slack
+                }
+            })
+        })
+    });
+    for (slot, clip) in out[1..].iter_mut().zip(kept) {
+        *slot = Some(Clip {
+            transform: clip.transform.mul(&to_layer),
+            ..*clip
+        });
+    }
+    out
+}
+
+/// `clips` mapped onto a layer whose coordinates map by `local` to those
+/// they apply to.
+fn clips_in(clips: &[Option<Clip>; MAX_CLIPS], local: &Mat4) -> [Option<Clip>; MAX_CLIPS] {
+    clips.map(|clip| {
+        clip.map(|clip| Clip {
+            transform: clip.transform.mul(local),
+            ..clip
+        })
+    })
 }
 
 /// Where the eye is, in the scene's 3D space.
@@ -395,6 +512,8 @@ struct Inherited {
     opacity: f32,
     light: Option<SceneLight>,
     eye: Eye,
+    /// What the children are clipped to, from the parent's coordinates.
+    clips: [Option<Clip>; MAX_CLIPS],
 }
 
 impl Scene {
@@ -413,30 +532,33 @@ impl Scene {
         mut visit: impl FnMut(Visit<'a>),
     ) {
         enum Step<'a> {
-            Enter(u32, Inherited),
-            Exit(Placed<'a>),
+            /// A layer, and the index of what it inherits.
+            Enter(u32, usize),
+            // Boxed: only layers with an effect are exited, and a placed
+            // layer is large.
+            Exit(Box<Placed<'a>>),
         }
         let Some(root) = self.root else {
             return;
         };
         // An explicit stack keeps a deep tree from overflowing the call
         // stack.
-        let mut stack = vec![Step::Enter(
-            root,
-            Inherited {
-                to_screen: Mat4::IDENTITY,
-                to_target: Mat4::IDENTITY,
-                to_space: Mat4::IDENTITY,
-                opacity: 1.0,
-                light: None,
-                eye: Eye::Infinite,
-            },
-        )];
+        // What each parent passes on, shared by its children.
+        let mut inherits = vec![Inherited {
+            to_screen: Mat4::IDENTITY,
+            to_target: Mat4::IDENTITY,
+            to_space: Mat4::IDENTITY,
+            opacity: 1.0,
+            light: None,
+            eye: Eye::Infinite,
+            clips: [None; MAX_CLIPS],
+        }];
+        let mut stack = vec![Step::Enter(root, 0)];
         while let Some(step) = stack.pop() {
             let (id, inherited) = match step {
-                Step::Enter(id, inherited) => (id, inherited),
+                Step::Enter(id, inherited) => (id, inherits[inherited]),
                 Step::Exit(placed) => {
-                    visit(Visit::EndEffect(placed));
+                    visit(Visit::EndEffect(*placed));
                     continue;
                 }
             };
@@ -483,11 +605,13 @@ impl Scene {
                 .min(frame.width / 2.0)
                 .min(frame.height / 2.0)
                 .max(0.0);
+            let clips = clips_in(&inherited.clips, &local);
             let quad = |transform| Quad {
                 transform,
                 width: frame.width,
                 height: frame.height,
                 corner_radius,
+                clips,
             };
             // A layer with an effect draws itself and its descendants into
             // its own image, in its own coordinates, starting from full
@@ -546,18 +670,38 @@ impl Scene {
                 composite,
             };
             if composite.is_some() {
-                stack.push(Step::Exit(placed));
+                stack.push(Step::Exit(Box::new(placed)));
             }
+            // A layer that clips its children flattens them into its plane.
+            let (children_clips, flatten) = if layer.clips_children {
+                let clips = children_clips(
+                    &clips,
+                    frame.width,
+                    frame.height,
+                    corner_radius,
+                    &projection,
+                );
+                (clips, FLATTEN)
+            } else {
+                (clips, Mat4::IDENTITY)
+            };
             let children = Inherited {
-                to_screen: to_screen.mul(&projection),
-                to_target: drawn.mul(&projection),
+                to_screen: to_screen.mul(&flatten).mul(&projection),
+                to_target: drawn.mul(&flatten).mul(&projection),
                 to_space,
                 opacity: content_opacity,
                 light: children_light,
                 eye: children_eye,
+                clips: children_clips,
             };
-            for &child in layer.children.iter().rev() {
-                stack.push(Step::Enter(child, children));
+            // Nothing shows inside a clip without an area.
+            let clipped_away = layer.clips_children && (frame.width <= 0.0 || frame.height <= 0.0);
+            if !clipped_away && !layer.children.is_empty() {
+                inherits.push(children);
+                let children = inherits.len() - 1;
+                for &child in layer.children.iter().rev() {
+                    stack.push(Step::Enter(child, children));
+                }
             }
             visit(Visit::Layer(placed));
         }
@@ -725,7 +869,8 @@ impl Scene {
     /// perspective. A frame contains its left and top edges but not its right
     /// and bottom edges, and not the parts its rounded corners cut off.
     /// Background color does not matter, but a layer that faces away and
-    /// hides its back is not hit, nor is a pointer-transparent one.
+    /// hides its back is not hit, nor is a pointer-transparent one, nor the
+    /// part of a layer that is clipped away.
     pub fn hit_test(&self, x: f32, y: f32, now: f64) -> Option<u32> {
         let mut hit = None;
         // The last layer that contains the point is the one drawn on top.
@@ -741,6 +886,7 @@ impl Scene {
                 }
                 if let Some((lx, ly)) = placed.quad.transform.unproject(x, y)
                     && placed.quad.contains(lx, ly)
+                    && placed.quad.clips_contain(lx, ly)
                 {
                     hit = Some(placed.id);
                 }

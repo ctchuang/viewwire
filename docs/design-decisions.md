@@ -692,3 +692,61 @@ toggle needs.
 - The app can still turn a toggle on or off; the knob slides there with
   the transition.
 
+## 14. Clipping flattens the descendants and clips them in the shader
+
+**Status:** Accepted\
+**Date:** 2026-12-24
+
+### Context
+
+A scroll view must hide what is scrolled out of it, and an app that grows
+out of a rounded icon must be clipped to the icon's corners. Layers are
+drawn in tree order, one quad at a time, and until now only a subtree
+effect clipped, by drawing into an offscreen image.
+
+### Decision
+
+- `clips_children` on a layer clips its descendants to its frame and its
+  rounded corners. Its own content and shadow are not clipped.
+- A clipping layer flattens its descendants into its plane, as a subtree
+  effect does, but without an image.
+- Each quad carries its clips: for each, a matrix from the quad's
+  coordinates to the clipping layer's, and the clip's size and corner
+  radius. The vertices carry their position in each clip, and the fragment
+  shader multiplies the coverage by how much of the pixel is inside each
+  clip, antialiased like rounded corners.
+- A quad carries at most two clips, the innermost. A clip that contains a
+  whole inner clip is dropped, since it clips nothing more, so only clips
+  that cross, nested more than two deep, lose an outer one.
+- Hit testing applies the same clips.
+
+### Rationale
+
+- Flattening makes clipping well defined: a descendant lifted toward the
+  eye would otherwise be seen beside its clip rather than inside it. CSS
+  flattens under `overflow: hidden` for the same reason.
+- Clipping in the shader keeps drawing in one pass, in tree order, with
+  exact rounded corners, under any transform and perspective, and costs
+  nothing where nothing clips. An offscreen image per clip would cost
+  memory and a pass for every scroll view.
+- Two clips cover a scroll view inside a clipped window, and the common
+  deeper nesting, a scroll view inside a scroll view inside a window,
+  usually has inner clips inside outer ones.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| A stencil buffer | Needs a stencil attachment on every pass and a draw per clip; antialiased rounded corners are hard |
+| Scissor rectangles | Only axis-aligned rectangles on screen: no rounded corners, rotation, or perspective |
+| An offscreen image per clip | A pass and memory per clip, and a blurrier image under some transforms |
+| Clipping in 3D without flattening | A descendant out of the plane has no single place inside the clip |
+
+### Consequences
+
+- Each vertex grows by 12 floats.
+- Descendants of a clipping layer lose their own depth; an app that wants
+  3D inside a clip puts a layer with `child_perspective` inside it.
+- Layers entirely outside their clips are still drawn, invisibly, until
+  the draw walk skips them.
+

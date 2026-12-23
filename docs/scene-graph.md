@@ -69,6 +69,7 @@ Its properties fall into a few groups (the full table is in
 | For the children | `child_perspective`, `child_light` | The descendants, not the layer itself |
 | Group | `opacity` (multiplied down), `subtree_effect` | The layer and its subtree |
 | Input | `pointer_transparent` | The layer alone; children are still hit |
+| Clipping | `clips_children` | The descendants, drawn and hit only inside the frame |
 
 A layer's content is drawn in this order: shadow, background color,
 background image, gradient, text. Then its children are drawn on top of it.
@@ -91,7 +92,8 @@ background image, gradient, text. Then its children are drawn on top of it.
 - A child's **frame** is in its parent's coordinates: logical pixels, the
   origin at the parent's top-left corner, y pointing down.
 - A layer is not clipped by its parent: a child can draw, and be hit,
-  outside its parent's frame. Only a subtree effect clips.
+  outside its parent's frame, unless an ancestor sets `clips_children`
+  or has a subtree effect.
 
 ### Coordinate spaces in 3D
 

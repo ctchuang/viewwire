@@ -22,7 +22,7 @@ mod transaction;
 #[cfg(test)]
 mod tests;
 
-pub use draw::{DrawCommand, Eye, Highlight, Quad};
+pub use draw::{Clip, DrawCommand, Eye, Highlight, MAX_CLIPS, Quad};
 pub use gestures::{GestureEvent, GesturePhase, MAX_BINDINGS, MAX_SNAP_POINTS};
 pub use looks::PointerPhase;
 
@@ -56,6 +56,7 @@ struct Layer {
     background_image: Option<Rc<str>>,
     /// Whether presses pass through the layer itself.
     pointer_transparent: bool,
+    clips_children: bool,
     frame_animation: Option<Animation<Rect>>,
     opacity_animation: Option<Animation<f32>>,
     background_color_animation: Option<Animation<Color>>,
@@ -96,6 +97,7 @@ impl Default for Layer {
             subtree_effect: None,
             background_image: None,
             pointer_transparent: false,
+            clips_children: false,
             frame_animation: None,
             opacity_animation: None,
             background_color_animation: None,
@@ -155,6 +157,9 @@ impl Layer {
         }
         if let Some(transparent) = properties.pointer_transparent {
             self.pointer_transparent = transparent;
+        }
+        if let Some(clips) = properties.clips_children {
+            self.clips_children = clips;
         }
         if let Some(shadow) = properties.shadow {
             self.shadow = shadow;

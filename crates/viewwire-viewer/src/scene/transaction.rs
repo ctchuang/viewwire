@@ -287,6 +287,9 @@ impl Txn<'_> {
         if to.pointer_transparent.is_some() || from.pointer_transparent.is_some() {
             return Err(Error::NotAnimatable(op.layer_id, "pointer_transparent"));
         }
+        if to.clips_children.is_some() || from.clips_children.is_some() {
+            return Err(Error::NotAnimatable(op.layer_id, "clips_children"));
+        }
         if to.blend_mode.is_some() || from.blend_mode.is_some() {
             return Err(Error::NotAnimatable(op.layer_id, "blend_mode"));
         }

@@ -381,6 +381,37 @@ fn rejects_animated_pointer_transparency() {
 }
 
 #[test]
+fn presses_miss_what_a_layer_clips_away() {
+    let mut ui = SceneProxy::new();
+    let mut scene = Scene::new();
+    let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 400.0, 300.0)));
+    let window = ui.create_layer(
+        Props::new()
+            .frame(rect(100.0, 100.0, 100.0, 100.0))
+            .clips_children(true),
+    );
+    let content = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 300.0, 300.0)));
+    ui.set_children(window, &[content]);
+    ui.set_children(root, &[window]);
+    ui.set_root(root);
+    apply(&mut ui, &mut scene);
+    assert_eq!(scene.hit_test(150.0, 150.0, 0.0), Some(content.get()));
+    assert_eq!(scene.hit_test(250.0, 250.0, 0.0), Some(root.get()));
+}
+
+#[test]
+#[should_panic(expected = "clipping cannot be animated")]
+fn rejects_animated_clipping() {
+    let mut ui = SceneProxy::new();
+    let layer = ui.create_layer(Props::new());
+    ui.animate(
+        layer,
+        Props::new().clips_children(true),
+        Transition::new(100, crate::easing::LINEAR),
+    );
+}
+
+#[test]
 #[should_panic(expected = "blend mode cannot be animated")]
 fn rejects_animated_blend_mode() {
     let mut ui = SceneProxy::new();

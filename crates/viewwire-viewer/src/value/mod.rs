@@ -237,6 +237,7 @@ pub(crate) struct Properties {
     /// The image's path; `Some(None)` removes the image.
     pub background_image: Option<Option<Rc<str>>>,
     pub pointer_transparent: Option<bool>,
+    pub clips_children: Option<bool>,
 }
 
 impl Properties {
@@ -300,13 +301,14 @@ impl Properties {
                 .map(image_from_message)
                 .transpose()?,
             pointer_transparent: message.pointer_transparent,
+            clips_children: message.clips_children,
         })
     }
 
     /// The name of the first property that is set, in the order of
     /// [`Properties::present`], or an empty string if none is.
     pub fn first_name(&self) -> &'static str {
-        const NAMES: [&str; 16] = [
+        const NAMES: [&str; 17] = [
             "frame",
             "opacity",
             "background_color",
@@ -323,6 +325,7 @@ impl Properties {
             "subtree_effect",
             "background_image",
             "pointer_transparent",
+            "clips_children",
         ];
         self.present()
             .iter()
@@ -332,7 +335,7 @@ impl Properties {
 
     /// Which properties are set, one flag each, for comparing the sets of
     /// properties that two messages set.
-    pub fn present(&self) -> [bool; 16] {
+    pub fn present(&self) -> [bool; 17] {
         [
             self.frame.is_some(),
             self.opacity.is_some(),
@@ -350,6 +353,7 @@ impl Properties {
             self.subtree_effect.is_some(),
             self.background_image.is_some(),
             self.pointer_transparent.is_some(),
+            self.clips_children.is_some(),
         ]
     }
 
@@ -370,6 +374,7 @@ impl Properties {
             && self.subtree_effect.is_none()
             && self.background_image.is_none()
             && self.pointer_transparent.is_none()
+            && self.clips_children.is_none()
     }
 }
 

@@ -22,8 +22,8 @@ pub use easing::CubicBezier;
 pub use error::Error;
 pub use matrix::Mat4;
 pub use scene::{
-    DrawCommand, Eye, GestureEvent, GesturePhase, Highlight, MAX_BINDINGS, MAX_SNAP_POINTS,
-    PointerPhase, Quad, Scene,
+    Clip, DrawCommand, Eye, GestureEvent, GesturePhase, Highlight, MAX_BINDINGS, MAX_CLIPS,
+    MAX_SNAP_POINTS, PointerPhase, Quad, Scene,
 };
 pub use value::{
     BlendMode, Color, Font, Gradient, GradientShape, GradientStop, HorizontalAlignment, Lens,

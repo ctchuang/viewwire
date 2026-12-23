@@ -205,6 +205,18 @@ message LayerProperties {
   // or `from` contains it is invalid.
   // Default: false.
   optional bool pointer_transparent = 16;
+
+  // Whether the layer clips its descendants to its frame, following its
+  // rounded corners: they are drawn, and hit, only inside it. The layer's
+  // own content and shadow are not clipped. A clipping layer flattens its
+  // descendants into its plane, as a layer with a subtree effect does, but
+  // without drawing them into an image: their 3D transforms and the
+  // layer's child_perspective still place them, but they do not stand out
+  // of its plane. Clips nest, except that a viewer may keep only the
+  // innermost two clips of a layer. Cannot be animated: an Animate whose
+  // `to` or `from` contains it is invalid.
+  // Default: false.
+  optional bool clips_children = 17;
 }
 
 // An image that the viewer downloads; see LayerProperties.background_image.
