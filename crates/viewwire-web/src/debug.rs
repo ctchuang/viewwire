@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn says_why_webgpu_is_not_used() {
         let info = DebugInfo {
-            build: "v0.2.0-3-g1a2b3c4+20261224T000000Z",
+            build: "v0.2.0-3-g1a2b3c4",
             api: "WebGL 2",
             fallback_reason: Some("insecure context: WebGPU needs HTTPS or localhost".into()),
             hdr: Err("WebGL cannot show HDR"),
@@ -154,7 +154,7 @@ mod tests {
         };
         assert_eq!(
             info.text(),
-            "Build: v0.2.0-3-g1a2b3c4+20261224T000000Z\n\
+            "Build: v0.2.0-3-g1a2b3c4\n\
              Renderer: WebGL 2\n\
              Not WebGPU: insecure context: WebGPU needs HTTPS or localhost\n\
              HDR: off (WebGL cannot show HDR)\n\
@@ -168,7 +168,7 @@ mod tests {
     #[test]
     fn webgpu_needs_no_reason() {
         let info = DebugInfo {
-            build: "v0.2.0-3-g1a2b3c4+20261224T000000Z",
+            build: "v0.2.0-3-g1a2b3c4",
             api: "WebGPU",
             fallback_reason: None,
             hdr: Ok(()),

@@ -22,11 +22,14 @@ if [ "$found" != "$wanted" ]; then
 fi
 
 # A page that runs another build reloads when it connects again.
-# The ID names the release and the commits since it, such as
-# v0.2.0-3-g1a2b3c4, marked dirty if built from uncommitted changes, and
-# ends with the time, so that two builds of the same changes differ.
-version="$(git describe --tags --always --dirty 2>/dev/null || echo unknown)"
-build_id="$version+$(date -u +%Y%m%dT%H%M%SZ)"
+# The ID names the release and the commits since it, such as v0.2.0 or
+# v0.2.0-3-g1a2b3c4. A build of uncommitted changes is marked dirty, with
+# the time, such as v0.2.0-3-g1a2b3c4-dirty.175533, so that two of them
+# differ; two builds of one commit are the same viewer.
+build_id="$(git describe --tags --always --dirty 2>/dev/null || echo unknown)"
+case "$build_id" in
+*-dirty) build_id="$build_id.$(date -u +%H%M%S)" ;;
+esac
 VIEWWIRE_BUILD_ID="$build_id" \
     cargo build -p viewwire-web --target wasm32-unknown-unknown --release
 wasm-bindgen \
