@@ -22,7 +22,13 @@ if [ "$found" != "$wanted" ]; then
 fi
 
 # A page that runs another build reloads when it connects again.
-build_id="$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+# Built from uncommitted changes, it is marked dirty, since the commit
+# alone does not say what it contains.
+commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+    commit="$commit-dirty"
+fi
+build_id="$(date -u +%Y%m%dT%H%M%SZ)-$commit"
 VIEWWIRE_BUILD_ID="$build_id" \
     cargo build -p viewwire-web --target wasm32-unknown-unknown --release
 wasm-bindgen \
