@@ -1,11 +1,11 @@
-//! An app of sliders that mix a color, for trying the viewer's direct
-//! manipulation: each knob follows the finger on the viewer, while the
-//! swatch, which the app colors as it hears the values, follows a round
-//! trip later.
+//! An app of sliders that mix a color, and a toggle that inverts it, for
+//! trying the viewer's direct manipulation: each knob follows the finger
+//! on the viewer, while the swatch, which the app colors as it hears the
+//! values, follows a round trip later.
 
 use viewwire_sdk::widgets::{
-    Align, Column, Cx, Insets, Label, Length, Row, Sizing, Slider, SliderStyle, Stack, Style,
-    WidgetApp, WidgetId, WidgetRef,
+    Align, Column, Cx, Insets, Label, Length, Row, Sizing, Slider, SliderStyle, Spacer, Stack,
+    Style, Toggle, ToggleStyle, WidgetApp, WidgetId, WidgetRef,
 };
 use viewwire_sdk::{Color, Font, HorizontalAlignment, hex, rgba};
 
@@ -32,14 +32,21 @@ const CHANNELS: [(Channel, &str, u32); 3] = [
     (Channel::Blue, "Blue", 0x0a84ff),
 ];
 
-/// A slider moved: its channel and its value, from 0 to 1.
+/// What the controls send.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Msg(pub Channel, pub f32);
+pub enum Msg {
+    /// A slider moved: its channel and its value, from 0 to 1.
+    Mix(Channel, f32),
+    /// The toggle flipped.
+    Invert(bool),
+}
 
 pub struct Controls {
     /// Red, green, and blue, from 0 to 1.
     color: [f32; 3],
+    inverted: bool,
     swatch: Option<WidgetId>,
+    toggle: Option<WidgetRef<Toggle<Msg>>>,
     sliders: Vec<WidgetRef<Slider<Msg>>>,
     values: Vec<WidgetRef<Label>>,
 }
@@ -48,7 +55,9 @@ impl Controls {
     pub fn new() -> Controls {
         Controls {
             color: [0.2, 0.6, 0.8],
+            inverted: false,
             swatch: None,
+            toggle: None,
             sliders: Vec::new(),
             values: Vec::new(),
         }
@@ -63,7 +72,11 @@ impl Controls {
     }
 
     fn swatch_color(&self) -> Color {
-        let [red, green, blue] = self.color;
+        let [red, green, blue] = if self.inverted {
+            self.color.map(|channel| 1.0 - channel)
+        } else {
+            self.color
+        };
         rgba(red, green, blue, 1.0)
     }
 }
@@ -126,7 +139,7 @@ impl WidgetApp for Controls {
                 knob: hex(0xffffff),
             };
             let slider =
-                cx.add(Slider::new(value, style).on_change(move |value| Msg(channel, value)));
+                cx.add(Slider::new(value, style).on_change(move |value| Msg::Mix(channel, value)));
             cx.set_sizing(slider, Sizing::new(Length::Fill, Length::Fit));
             let shown = label(cx, &percent(value), VALUE_WIDTH, HorizontalAlignment::Right);
             cx.set_children(row, &[name.id(), slider.id(), shown.id()]);
@@ -134,16 +147,34 @@ impl WidgetApp for Controls {
             self.values.push(shown);
             rows.push(row.id());
         }
+        let row = cx.add(Row::new().gap(12.0).align(Align::Start, Align::Center));
+        cx.set_sizing(row, Sizing::new(Length::Fill, Length::Fit));
+        let name = label(cx, "Invert", NAME_WIDTH, HorizontalAlignment::Left);
+        let space = cx.add(Spacer::new());
+        let style = ToggleStyle {
+            off: hex(0x3a4254),
+            on: hex(0x32d74b),
+            knob: hex(0xffffff),
+        };
+        let toggle = cx.add(Toggle::new(self.inverted, style).on_change(Msg::Invert));
+        cx.set_children(row, &[name.id(), space.id(), toggle.id()]);
+        self.toggle = Some(toggle);
+        rows.push(row.id());
         cx.set_children(panel, &rows);
         cx.set_children(background, &[panel.id()]);
         self.swatch = Some(swatch.id());
         background.id()
     }
 
-    fn update(&mut self, cx: &mut Cx<'_, Msg>, Msg(channel, value): Msg) {
-        let index = Controls::index(channel);
-        self.color[index] = value;
-        cx.get(self.values[index]).set_text(&percent(value));
+    fn update(&mut self, cx: &mut Cx<'_, Msg>, msg: Msg) {
+        match msg {
+            Msg::Mix(channel, value) => {
+                let index = Controls::index(channel);
+                self.color[index] = value;
+                cx.get(self.values[index]).set_text(&percent(value));
+            }
+            Msg::Invert(inverted) => self.inverted = inverted,
+        }
         let color = self.swatch_color();
         cx.set_style(
             self.swatch.expect("started"),
@@ -160,40 +191,80 @@ mod tests {
 
     use super::*;
 
+    /// The controls, running against a viewer scene.
+    struct Harness {
+        app: AppAdapter<Controls>,
+        ui: SceneProxy,
+        scene: Scene,
+    }
+
+    impl Harness {
+        fn new() -> Harness {
+            let mut harness = Harness {
+                app: AppAdapter::new(Controls::new()),
+                ui: SceneProxy::new(),
+                scene: Scene::new(),
+            };
+            harness.app.start(&mut harness.ui);
+            harness.sync();
+            harness
+        }
+
+        fn sync(&mut self) {
+            if let Some(transaction) = self.ui.take_transaction() {
+                self.scene
+                    .apply(&transaction, 0.0)
+                    .expect("viewer rejected");
+            }
+        }
+
+        /// Reports pointer events to the viewer's scene, and the gesture
+        /// values they change to the app.
+        fn pointer(&mut self, events: &[(PointerPhase, f32, f32)]) {
+            for &(phase, x, y) in events {
+                let layer = self.scene.hit_test(x, y, 0.0);
+                self.scene.pointer(phase, 1, layer, (x, y), 0.0);
+            }
+            for event in self.scene.take_gesture_events() {
+                let event = GestureEvent {
+                    phase: match event.phase {
+                        ViewerGesturePhase::Began => GesturePhase::Began,
+                        ViewerGesturePhase::Changed => GesturePhase::Changed,
+                        ViewerGesturePhase::Ended => GesturePhase::Ended,
+                    },
+                    layer: LayerId::from_wire(event.layer).expect("a layer"),
+                    value: event.value,
+                };
+                self.app.gesture(&mut self.ui, &event);
+            }
+            self.sync();
+        }
+    }
+
     #[test]
     fn dragging_a_slider_sets_its_channel() {
-        let mut app = AppAdapter::new(Controls::new());
-        let mut ui = SceneProxy::new();
-        let mut scene = Scene::new();
-        app.start(&mut ui);
-        let transaction = ui.take_transaction().expect("the first transaction");
-        scene.apply(&transaction, 0.0).expect("viewer rejected");
-
-        // The viewer drags the green slider to its end.
-        let slider = app.app().sliders[1];
-        let frame = app.widgets().frame_in_viewport(slider);
+        let mut harness = Harness::new();
+        let slider = harness.app.app().sliders[1];
+        let frame = harness.app.widgets().frame_in_viewport(slider);
         let y = frame.y + frame.height / 2.0;
         let end = frame.x + frame.width - KNOB_SIZE / 2.0;
-        for (phase, x) in [(PointerPhase::Down, frame.x + 1.0), (PointerPhase::Up, end)] {
-            let layer = scene.hit_test(x, y, 0.0);
-            scene.pointer(phase, 1, layer, (x, y), 0.0);
-        }
-        for event in scene.take_gesture_events() {
-            let event = GestureEvent {
-                phase: match event.phase {
-                    ViewerGesturePhase::Began => GesturePhase::Began,
-                    ViewerGesturePhase::Changed => GesturePhase::Changed,
-                    ViewerGesturePhase::Ended => GesturePhase::Ended,
-                },
-                layer: LayerId::from_wire(event.layer).expect("a layer"),
-                value: event.value,
-            };
-            app.gesture(&mut ui, &event);
-        }
-        assert_eq!(app.app().color, [0.2, 1.0, 0.8]);
-        let label = app.app().values[1];
-        assert_eq!(app.widgets().widget(label).text(), "100%");
-        let transaction = ui.take_transaction().expect("an update");
-        scene.apply(&transaction, 0.0).expect("viewer rejected");
+        harness.pointer(&[
+            (PointerPhase::Down, frame.x + 1.0, y),
+            (PointerPhase::Up, end, y),
+        ]);
+        assert_eq!(harness.app.app().color, [0.2, 1.0, 0.8]);
+        let label = harness.app.app().values[1];
+        assert_eq!(harness.app.widgets().widget(label).text(), "100%");
+    }
+
+    #[test]
+    fn tapping_the_toggle_inverts_the_color() {
+        let mut harness = Harness::new();
+        let toggle = harness.app.app().toggle.expect("started");
+        let frame = harness.app.widgets().frame_in_viewport(toggle);
+        let (x, y) = (frame.x + 10.0, frame.y + frame.height / 2.0);
+        harness.pointer(&[(PointerPhase::Down, x, y), (PointerPhase::Up, x, y)]);
+        assert!(harness.app.app().inverted);
+        assert!(harness.app.widgets().widget(toggle).is_on());
     }
 }

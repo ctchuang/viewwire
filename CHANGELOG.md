@@ -21,6 +21,7 @@ a one-line summary.
 
 - `Toggle` flips on the viewer as soon as it is tapped, and its knob can
   be dragged across; the app hears where it settled.
+- The Controls app has a toggle that inverts the color.
 
 ## [0.2.0] - 2026-12-24
 
