@@ -6,9 +6,11 @@ layers to a viewer on the user's device, which renders it locally. See
 before making design decisions. Decisions already made, with their rationale,
 are recorded in [docs/design-decisions.md](docs/design-decisions.md); add new
 ones there. Questions that are raised but not yet decided go in
-[docs/open-questions.md](docs/open-questions.md). Planned work is tracked
-in [TODO.md](TODO.md), by section, each item marked `[ ]` or `[x]` and
-ending with its priority, `(P1)`, `(P2)`, or `(P3)`.
+[docs/open-questions.md](docs/open-questions.md). List every document in
+[docs/overview.md](docs/overview.md), as a main document or a special
+topic. Planned work is tracked in [TODO.md](TODO.md), by section, each item
+marked `[ ]` or `[x]` and ending with its priority, `(P1)`, `(P2)`, or
+`(P3)`.
 
 ## Language
 

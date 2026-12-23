@@ -72,24 +72,10 @@ a stateless web service that forgets each request once it has answered.
 
 ## Learn more
 
-- [Widgets, layers, and the scene graph](docs/scene-graph.md): how a UI
-  is built, drawn, and pressed, from widgets down to draw commands
-- [Protocol](docs/protocol.md), defined in
-  [`proto/viewwire/v1/viewwire.proto`](proto/viewwire/v1/viewwire.proto)
-- [Design decisions](docs/design-decisions.md) and
-  [open questions](docs/open-questions.md)
-- [Offscreen subtrees and subtree effects](docs/offscreen-subtrees.md),
-  such as the glass lens on the launcher's icons
-- [Security](docs/security.md): what the viewer guarantees against a
-  hostile app, and what is left to the app
-- [Direct manipulation](docs/direct-manipulation.md): a proposal for
-  moving layers with the finger on the viewer, without a round trip
-- [Performance](docs/performance.md): budgets, measurements, and what
-  scenes with many layers cost
-- [Robustness](docs/robustness.md): how the viewer recovers when the GPU,
-  the connection, or a download fails
-- [Troubleshooting](docs/troubleshooting.md)
-- [Changelog](CHANGELOG.md)
+The [documentation overview](docs/overview.md) lists the main documents,
+from the design philosophy to the protocol, and the special topics, such
+as security and performance. Changes are recorded in the
+[changelog](CHANGELOG.md).
 
 Early development: the protocol may still change incompatibly.
 Licensed under [MIT](LICENSE).
