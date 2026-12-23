@@ -21,8 +21,10 @@ Read these in order to understand ViewWire:
 
 - [Offscreen subtrees and subtree effects](offscreen-subtrees.md), such as
   the glass lens on the launcher's icons
-- [Direct manipulation](direct-manipulation.md): a proposal for moving
-  layers with the finger on the viewer, without a round trip
+- [Direct manipulation](direct-manipulation.md): moving layers with the
+  finger on the viewer, without a round trip
+- [Improving the widgets](widget-roadmap.md): what current UI frameworks
+  suggest for the widgets, and what to do next, in order
 - [Security](security.md): what the viewer guarantees against a hostile
   app, and what is left to the app
 - [Performance](performance.md): budgets, measurements, and what scenes

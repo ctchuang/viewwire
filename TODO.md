@@ -78,7 +78,17 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   viewer ([direct manipulation](docs/direct-manipulation.md)). (P1)
 - [ ] Rubber banding at a scroll view's ends, with springs
   ([direct manipulation](docs/direct-manipulation.md), step 5). (P1)
-- [ ] Lazy lists: rows the app supplies as they come into view. (P2)
+- [ ] A test harness in the SDK that runs widgets against a viewer
+  `Scene`, with taps, drags, and finders
+  ([widget roadmap](docs/widget-roadmap.md), item 1). (P1)
+- [ ] Builders that make a widget subtree in one expression (widget
+  roadmap, item 2). (P2)
+- [ ] Drop property sets that repeat what was sent, and stop layout
+  changes at widgets whose size is fixed (widget roadmap, item 3). (P2)
+- [ ] Lazy lists: rows the app supplies as they come into view (widget
+  roadmap, item 4). (P2)
+- [ ] Semantics on widgets, for accessibility, tests, and focus (widget
+  roadmap, item 6). (P2)
 - [ ] Animated layout (`animate_layout`), designed in
   [widgets.md](docs/widgets.md#layout). (P2)
 
