@@ -80,6 +80,8 @@ a stateless web service that forgets each request once it has answered.
   [open questions](docs/open-questions.md)
 - [Offscreen subtrees and subtree effects](docs/offscreen-subtrees.md),
   such as the glass lens on the launcher's icons
+- [Security](docs/security.md): what the viewer guarantees against a
+  hostile app, and what is left to the app
 - [Troubleshooting](docs/troubleshooting.md)
 - [Changelog](CHANGELOG.md)
 
