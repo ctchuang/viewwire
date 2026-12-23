@@ -45,6 +45,13 @@ a one-line summary.
 - The layer-based `widgets::Button`; the widget tree's `Button` replaces
   it.
 
+### Security
+
+- The web viewer's page sets a Content Security Policy: scripts, styles,
+  and images only from the page's origin, no inline script, and Trusted
+  Types. Its style and script move from `index.html` to `viewer.css` and
+  `main.js`.
+
 ## [0.1.7] - 2026-12-21
 
 Hardening from a review of the whole codebase: the viewer bounds and

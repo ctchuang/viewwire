@@ -50,6 +50,12 @@ anything the app sends into such a place:
 - The viewer has no code that calls `innerHTML`, `eval`, or a similar API
   that turns a string into markup or code. [`clippy.toml`](../clippy.toml)
   bans them, so `./scripts/check.sh` fails if one is added.
+- The page's Content Security Policy stops what might still slip through.
+  It allows scripts, styles, and images only from the page's origin, runs
+  no inline script, and requires Trusted Types, so the browser itself
+  throws when anything assigns a string to `innerHTML` or a similar sink.
+  Its `img-src` and `connect-src` also hold the viewer to the page's
+  origin, whatever its code does.
 
 ### The app cannot make the device contact anyone else
 
@@ -116,7 +122,5 @@ These are not done yet:
 
 - The demo server has no authentication and does not check the WebSocket's
   `Origin`. It is a demo, not a template for production.
-- The page sets no Content Security Policy, which would stop injected
-  scripts from running even if a bug let markup into the page.
 - Neither side limits the size or rate of messages beyond the defaults of
   the WebSocket libraries.

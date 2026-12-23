@@ -2,68 +2,24 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- Even if a bug let markup into the page, it could not run a script or
+       load anything from another origin; see docs/security.md. Trusted
+       Types makes innerHTML and other sinks that parse strings throw. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none';
+    script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self';
+    connect-src 'self'; base-uri 'none'; form-action 'none';
+    require-trusted-types-for 'script'; trusted-types 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ViewWire demo</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <!-- Generated from favicon.svg by scripts/make-touch-icon.py. -->
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <style>
-    html, body {
-      margin: 0;
-      height: 100%;
-      overflow: hidden;
-      background: #000;
-    }
-    #viewwire {
-      display: block;
-      /* The body's size, which is the visible area: on phones 100vh is the
-         height with the address bar hidden, and hides part of the scene. */
-      width: 100%;
-      height: 100%;
-      /* Presses go to the app instead of scrolling or zooming the page. */
-      touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-    #viewwire-status {
-      position: fixed;
-      left: 12px;
-      bottom: 12px;
-      color: #aaa;
-      font: 13px system-ui, sans-serif;
-    }
-    #viewwire-status:empty {
-      display: none;
-    }
-    /* Filled in by the viewer: renderer, HDR, frame rate, and traffic. */
-    #viewwire-debug {
-      position: fixed;
-      right: 8px;
-      bottom: 8px;
-      max-width: min(420px, calc(100vw - 16px));
-      padding: 6px 8px;
-      border-radius: 6px;
-      background: rgba(0, 0, 0, 0.55);
-      color: #ddd;
-      font: 11px/1.4 ui-monospace, Menlo, Consolas, monospace;
-      white-space: pre-wrap;
-      /* Presses go through to the app. */
-      pointer-events: none;
-    }
-    #viewwire-debug:empty {
-      display: none;
-    }
-  </style>
+  <link rel="stylesheet" href="viewer.css">
 </head>
 <body>
   <canvas id="viewwire"></canvas>
   <div id="viewwire-status">Loading</div>
   <div id="viewwire-debug"></div>
-  <script type="module">
-    import init from "./pkg/viewwire_web.js";
-    init().catch((error) => {
-      document.getElementById("viewwire-status").textContent = `Failed to start: ${error}`;
-    });
-  </script>
+  <script type="module" src="main.js"></script>
 </body>
 </html>
