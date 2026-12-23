@@ -10,6 +10,7 @@ use crate::animation::{Animation, Repeat, Timeline, displayed};
 use crate::value::Properties;
 use crate::{CubicBezier, Error};
 
+use super::looks::Looks;
 use super::{Layer, MAX_DEPTH, MAX_LAYERS, Scene};
 
 impl Scene {
@@ -104,6 +105,7 @@ impl Txn<'_> {
             Some(Kind::RemoveLayer(op)) => self.remove_layer(op.id),
             Some(Kind::SetRoot(op)) => self.select_root(op.id),
             Some(Kind::Animate(op)) => self.animate(op, now),
+            Some(Kind::SetLooks(op)) => self.set_looks(op),
             // An operation from a newer protocol version that this viewer
             // does not know.
             None => Ok(()),
@@ -198,6 +200,12 @@ impl Txn<'_> {
         {
             self.set_root(None);
         }
+        Ok(())
+    }
+
+    fn set_looks(&mut self, op: &v1::SetLooks) -> Result<(), Error> {
+        let looks = Looks::from_message(op)?;
+        self.layer_mut(op.layer_id)?.looks = looks.map(Box::new);
         Ok(())
     }
 

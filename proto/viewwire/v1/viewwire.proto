@@ -55,6 +55,7 @@ message Operation {
     RemoveLayer remove_layer = 2;
     SetRoot set_root = 3;
     Animate animate = 4;
+    SetLooks set_looks = 5;
   }
 }
 
@@ -523,6 +524,49 @@ message RemoveLayer {
 // cleared.
 message SetRoot {
   uint32 id = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Looks
+// ---------------------------------------------------------------------------
+
+// Sets the looks the viewer gives a layer by itself, without waiting for
+// the app: while a pointer that is not down is over the layer or one of its
+// descendants (hover), and while a pointer that went down on the layer or
+// one of its descendants is down and still over them (pressed). Each look is
+// a set of property values that the viewer displays on top of the layer's
+// own, fading to them when the state begins and back when it ends. The
+// pressed look is applied after the hover look, so it wins where both set a
+// property.
+//
+// The app is not told when a look begins or ends: it still receives every
+// pointer event, and the viewer only changes what it displays. A look does
+// not change the layer's own values, so properties the app sets or animates
+// while a look is shown are displayed under it.
+//
+// Each SetLooks replaces both looks of the layer; a look that is absent
+// removes it at once. Setting looks on a layer that does not exist is
+// invalid.
+message SetLooks {
+  uint32 layer_id = 1;
+  Look hover = 2;
+  Look pressed = 3;
+}
+
+// A look: property values, and the transitions to and from them.
+message Look {
+  // Only opacity, background_color, text_color, transform, and shadow may
+  // be set; any other property makes the look invalid. Transform
+  // components that are absent take their defaults, as in SetLayer.
+  LayerProperties properties = 1;
+
+  // The fade to the look when its state begins.
+  uint32 enter_ms = 2;
+  CubicBezier enter_easing = 3;
+
+  // The fade back when its state ends.
+  uint32 exit_ms = 4;
+  CubicBezier exit_easing = 5;
 }
 
 // ---------------------------------------------------------------------------

@@ -10,8 +10,10 @@ use crate::value::{
     BlendMode, Gradient, Light, Perspective, Properties, Shadow, SubtreeEffect, Transform,
 };
 use crate::{Color, Rect, Text};
+use looks::Looks;
 
 mod draw;
+mod looks;
 mod transaction;
 
 #[cfg(test)]
@@ -60,6 +62,8 @@ struct Layer {
     corner_radius_animation: Option<Animation<f32>>,
     background_gradient_animation: Option<Animation<Gradient>>,
     subtree_effect_animation: Option<Animation<SubtreeEffect>>,
+    /// The hover and pressed looks, if the layer has any.
+    looks: Option<Box<Looks>>,
     parent: Option<u32>,
     children: Vec<u32>,
 }
@@ -94,6 +98,7 @@ impl Default for Layer {
             corner_radius_animation: None,
             background_gradient_animation: None,
             subtree_effect_animation: None,
+            looks: None,
             parent: None,
             children: Vec::new(),
         }

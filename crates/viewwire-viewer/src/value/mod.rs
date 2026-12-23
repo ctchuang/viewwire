@@ -303,6 +303,33 @@ impl Properties {
         })
     }
 
+    /// The name of the first property that is set, in the order of
+    /// [`Properties::present`], or an empty string if none is.
+    pub fn first_name(&self) -> &'static str {
+        const NAMES: [&str; 16] = [
+            "frame",
+            "opacity",
+            "background_color",
+            "text",
+            "text_color",
+            "transform",
+            "child_perspective",
+            "backface_visible",
+            "shadow",
+            "child_light",
+            "corner_radius",
+            "background_gradient",
+            "blend_mode",
+            "subtree_effect",
+            "background_image",
+            "pointer_transparent",
+        ];
+        self.present()
+            .iter()
+            .position(|&set| set)
+            .map_or("", |index| NAMES[index])
+    }
+
     /// Which properties are set, one flag each, for comparing the sets of
     /// properties that two messages set.
     pub fn present(&self) -> [bool; 16] {

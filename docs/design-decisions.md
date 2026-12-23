@@ -532,3 +532,55 @@ checks.
   bounded, and drawing visits each layer once.
 - The app framework checks the same limits in debug builds, so an app
   finds its mistake where it makes it.
+
+## 11. The viewer shows hover and pressed looks by itself
+
+**Status:** Accepted\
+**Date:** 2026-12-23
+
+### Context
+
+A button that darkens while pressed, or an icon that lights up while
+hovered, waited a round trip for the app to answer the pointer event, so
+on a slow connection a press looked unanswered. These are the simplest
+case of [direct manipulation](direct-manipulation.md), and of option 2 of
+open question 4: a fixed vocabulary of responses to input, sent as data.
+
+### Decision
+
+- A new operation, `SetLooks`, gives a layer a hover look and a pressed
+  look: values of opacity, background color, text color, transform, and
+  shadow, with a transition in and a transition out.
+- The viewer tracks the pointers itself, and shows a look while its state
+  holds: hover while a pointer that is not down is over the layer's
+  subtree, pressed while a pointer that went down on it is down and over
+  it. Pressed is applied after hover.
+- A look is shown on top of the layer's values and never changes them; the
+  app is not told when one begins or ends.
+
+### Rationale
+
+- Principle 5: what the user must see at once runs on the viewer, as
+  animations do, and the network only carries what changes the app's
+  state.
+- Principle 6: a look is data within the same bounds as properties, and
+  the viewer runs no app code.
+- Keeping looks off the layer's own values means that the app's sets and
+  animations need no special rules while a look is shown, and that a look
+  fades back to whatever the layer is by then.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Looks as fields of `LayerProperties` | Looks would become animatable and could nest, and setting one would be confused with setting a value |
+| Telling the app when a look begins and ends | The app already gets every pointer event; a second report would only be redundant |
+| Every property in a look | Text, images, gradients, and effects either cannot be interpolated or only under conditions; five properties cover presses and hovers |
+| Animations started by the viewer on the layer's own properties | A set or an animation by the app would cancel them, and the end value would overwrite the app's |
+
+### Consequences
+
+- `Button` shows its pressed background through a look, and no longer
+  animates it when the app hears the press.
+- The viewer core learns about pointers, which it did not before: a viewer
+  must report each pointer event to its scene, as well as to the app.

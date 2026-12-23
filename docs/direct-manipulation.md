@@ -181,7 +181,8 @@ gestures the viewer runs, and must agree with it for those it does not.
 Each step is to be designed in detail before it is built, with the
 decisions recorded in `docs/design-decisions.md`:
 
-1. Pressed and hover looks applied by the viewer, used by `Button`.
+1. Pressed and hover looks applied by the viewer, used by `Button`:
+   `SetLooks` (design decision 11).
 2. Gesture values with clamping and bindings, used by `Slider`.
 3. Snap points and taps, used by `Toggle`.
 4. Momentum, and a `ScrollView` widget, after clipping.

@@ -579,6 +579,62 @@ replaced, and is cancelled as one animation.
   slightly darker intermediate colors than premultiplied interpolation would
   give.
 
+## Looks
+
+`SetLooks` gives a layer looks that the viewer shows by itself, as soon as
+the pointer does something, without a round trip to the app: a button that
+darkens while pressed, an icon that lights up while hovered.
+
+| Field | Meaning |
+|---|---|
+| `layer_id` | The layer |
+| `hover` | The look while a pointer that is not down is over the layer or one of its descendants |
+| `pressed` | The look while a pointer that went down on the layer or one of its descendants is down and still over them |
+
+A `Look` has `properties`, the values to show, and the transitions to and
+from them: `enter_ms` and `enter_easing` when its state begins, `exit_ms`
+and `exit_easing` when it ends. Only `opacity`, `background_color`,
+`text_color`, `transform`, and `shadow` may be set in a look.
+
+The rules:
+
+1. **A look is shown on top of the layer's own values.** It does not change
+   them: what the app sets or animates while a look is shown is displayed
+   under it, and shows again once the look fades out. A look and an
+   animation of the same property do not cancel each other.
+2. **Pressed wins over hover.** The pressed look is applied after the hover
+   look, so where both set a property, the pressed value is shown.
+3. **A pressed look follows the pointer.** It fades out when the pointer
+   that went down moves off the layer and its descendants, and back in if
+   it returns, as a button shows that releasing there would not tap it.
+4. **Hit testing decides what is under the pointer**, as for the
+   `layer_id` of a pointer event, and a look changes what is hit as it
+   changes the layer: a pressed look that scales a layer down also shrinks
+   the area that hits it.
+5. **The app is not told.** It still receives every pointer event, and
+   decides on its own what a press means. The viewer only changes what it
+   displays.
+6. **Each `SetLooks` replaces both looks** of the layer; a look that is
+   absent removes it at once, and a look replaced while it is shown shows
+   its new values at once.
+
+### Design notes
+
+- **Looks are the first step of direct manipulation** (see
+  [direct-manipulation.md](direct-manipulation.md)): responses to the
+  pointer that the viewer runs, described by the app as data. They are the
+  declarative bindings of open question 4, for presses and hovers.
+- **Looks are not properties.** A look is a state of the layer with its own
+  transitions, not a value to animate, so it is set by an operation of its
+  own rather than by fields of `LayerProperties`, which would make looks
+  of looks possible.
+- **Few properties.** The five that may be set are those a press or a hover
+  usually changes, and all of them can be interpolated without restriction.
+  More can be allowed later without breaking anything.
+- **Hover is not for touch.** A finger is not over anything before it goes
+  down, and when it lifts the browser reports that it left, so a hover look
+  only ever shows for a mouse or a pen.
+
 ## Validation
 
 The viewer treats everything it receives as untrusted (philosophy,
@@ -604,6 +660,9 @@ The following are invalid:
   properties, or an `Animate` whose `to` or `from` contains text,
   `backface_visible`, `blend_mode`, `background_image`, or
   `pointer_transparent`
+- Setting looks on a layer that does not exist, or a look whose
+  properties include anything other than `opacity`, `background_color`,
+  `text_color`, `transform`, and `shadow`
 - A negative `child_perspective` or `corner_radius`
 - A shadow radius outside 0 to 1000, a light strength (diffuse, ambient, or
   specular) outside 0 to 10, a light shininess outside 1 to 1000, or a
@@ -671,9 +730,10 @@ happened before a down, up, or cancel is reported before it.
 The app answers movement after a round trip, so a hover effect lags the
 pointer by the network's latency. An app hides most of the lag by animating
 toward each new position over a short time instead of jumping to it; the
-viewer then moves smoothly between the positions it reports. Effects that
-must follow the pointer exactly would need code running on the viewer, which
-the protocol does not have (see [open-questions.md](open-questions.md)).
+viewer then moves smoothly between the positions it reports. A layer's
+hover and pressed looks ([Looks](#looks)) are shown by the viewer itself,
+with no lag; other effects that must follow the pointer exactly are not in
+the protocol yet (see [direct-manipulation.md](direct-manipulation.md)).
 
 ### Hit testing happens on the viewer
 

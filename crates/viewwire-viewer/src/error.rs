@@ -25,6 +25,8 @@ pub enum Error {
     /// An animation of the layer includes a property that cannot be
     /// animated.
     NotAnimatable(u32, &'static str),
+    /// A look of the layer sets a property that looks may not set.
+    NotALookProperty(u32, &'static str),
     /// An animation of a layer's light starts or ends without a light.
     AnimatedMissingLight(u32),
     /// An animation of a layer's gradient starts or ends without one, or
@@ -87,6 +89,9 @@ impl fmt::Display for Error {
             }
             Error::InvalidFontFamily => write!(f, "font family name is not valid"),
             Error::InvalidImageUrl => write!(f, "image path is not valid"),
+            Error::NotALookProperty(id, what) => {
+                write!(f, "a look of layer {id} cannot set {what}")
+            }
         }
     }
 }
