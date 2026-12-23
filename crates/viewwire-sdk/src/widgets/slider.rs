@@ -1,8 +1,8 @@
-use super::{
-    Constraints, Drag, DragChange, EventCx, LayoutCx, Response, Size, Widget, WidgetMut,
-    WidgetPointer,
+use super::{Constraints, EventCx, LayoutCx, Response, Size, Widget, WidgetMut, WidgetPointer};
+use crate::{
+    Color, GestureEvent, GesturePhase, GestureValue, LayerId, PointerPhase, Props, SceneProxy,
+    Shadow, Transform, rect, rgba,
 };
-use crate::{Color, LayerId, Props, SceneProxy, Shadow, rect, rgba};
 
 /// Colors of a slider.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,19 +27,22 @@ type OnChange<M> = Box<dyn Fn(f32) -> M + Send>;
 /// pressing the track where the value should be. Sends a message each time
 /// the value changes.
 ///
-/// The knob moves when the app answers, a round trip after the pointer
-/// moved, so on a slow connection it trails the finger.
+/// The value is a gesture value: the viewer moves the knob and the fill
+/// with the finger by itself, without waiting for the app, and tells the
+/// app the value as it changes.
 pub struct Slider<M> {
     value: f32,
     style: SliderStyle,
     on_change: Option<OnChange<M>>,
-    drag: Drag,
+    dragging: bool,
     width: f32,
     layers: Option<Parts>,
 }
 
 #[derive(Clone, Copy)]
 struct Parts {
+    /// The widget's root layer, the handle of the gesture value.
+    root: LayerId,
     track: LayerId,
     fill: LayerId,
     knob: LayerId,
@@ -51,7 +54,7 @@ impl<M> Slider<M> {
             value: value.clamp(0.0, 1.0),
             style,
             on_change: None,
-            drag: Drag::new(),
+            dragging: false,
             width: 0.0,
             layers: None,
         }
@@ -68,37 +71,36 @@ impl<M> Slider<M> {
     }
 
     pub fn is_dragging(&self) -> bool {
-        self.drag.is_pressed()
+        self.dragging
     }
 
-    /// The knob's left edge for the current value.
-    fn knob_x(&self) -> f32 {
-        self.value * (self.width - KNOB_SIZE).max(0.0)
-    }
-
-    /// The value for a pointer at `x`, which the knob's center follows.
-    fn value_at(&self, x: f32) -> f32 {
-        let travel = self.width - KNOB_SIZE;
-        if travel <= 0.0 {
-            return self.value;
-        }
-        ((x - KNOB_SIZE / 2.0) / travel).clamp(0.0, 1.0)
-    }
-
-    /// Places the track, the fill, and the knob for the current value.
+    /// Places the track, the fill, and the knob, and gives the root layer
+    /// the gesture value that moves the knob and stretches the fill.
     fn arrange(&self, ui: &mut SceneProxy) {
         let Some(parts) = self.layers else {
             return;
         };
         let track_y = (KNOB_SIZE - TRACK_HEIGHT) / 2.0;
-        let track_width = (self.width - KNOB_SIZE).max(0.0);
-        let knob_x = self.knob_x();
-        let track = rect(KNOB_SIZE / 2.0, track_y, track_width, TRACK_HEIGHT);
+        let travel = (self.width - KNOB_SIZE).max(0.0);
+        let track = rect(KNOB_SIZE / 2.0, track_y, travel, TRACK_HEIGHT);
         ui.set(parts.track, Props::new().frame(track));
-        let fill = rect(KNOB_SIZE / 2.0, track_y, knob_x, TRACK_HEIGHT);
-        ui.set(parts.fill, Props::new().frame(fill));
-        let knob = rect(knob_x, 0.0, KNOB_SIZE, KNOB_SIZE);
-        ui.set(parts.knob, Props::new().frame(knob));
+        // The fill covers the track, scaled from its left edge to end at
+        // the knob's center.
+        ui.set(parts.fill, Props::new().frame(track));
+        ui.set(
+            parts.knob,
+            Props::new().frame(rect(0.0, 0.0, KNOB_SIZE, KNOB_SIZE)),
+        );
+        let from_left = Transform::new().anchor(0.0, 0.5);
+        let scale_x = |x| Props::new().transform(from_left.scale(x, 1.0));
+        let move_x = |x| Props::new().transform(Transform::new().translate(x, 0.0, 0.0));
+        // The knob's center follows the pointer. A slider too narrow to
+        // move still needs two different ends.
+        let start = KNOB_SIZE / 2.0;
+        let gesture = GestureValue::horizontal(start, start + travel.max(1.0), self.value)
+            .bind(parts.fill, scale_x(0.0), scale_x(1.0))
+            .bind(parts.knob, move_x(0.0), move_x(travel));
+        ui.set_gesture_value(parts.root, gesture);
     }
 
     fn color(&self, ui: &mut SceneProxy) {
@@ -108,22 +110,6 @@ impl<M> Slider<M> {
         ui.set(parts.track, Props::new().background_color(self.style.track));
         ui.set(parts.fill, Props::new().background_color(self.style.fill));
         ui.set(parts.knob, Props::new().background_color(self.style.knob));
-    }
-
-    /// Moves the knob to follow a pointer at `x`, and tells the app.
-    fn follow(&mut self, cx: &mut EventCx<'_, M>, x: f32)
-    where
-        M: 'static,
-    {
-        let value = self.value_at(x);
-        if value == self.value {
-            return;
-        }
-        self.value = value;
-        self.arrange(cx.ui());
-        if let Some(on_change) = &self.on_change {
-            cx.send(on_change(value));
-        }
     }
 }
 
@@ -138,7 +124,12 @@ impl<M: Send + 'static> Widget<M> for Slider<M> {
                 .shadow(Shadow::new(rgba(0.0, 0.0, 0.0, 0.3), 0.0, 1.0, 4.0)),
         );
         ui.set_children(layer, &[track, fill, knob]);
-        self.layers = Some(Parts { track, fill, knob });
+        self.layers = Some(Parts {
+            root: layer,
+            track,
+            fill,
+            knob,
+        });
         self.color(ui);
     }
 
@@ -151,25 +142,30 @@ impl<M: Send + 'static> Widget<M> for Slider<M> {
         self.arrange(cx.ui());
     }
 
-    fn pointer(&mut self, cx: &mut EventCx<'_, M>, event: &WidgetPointer) -> Response {
-        match self.drag.pointer(event) {
-            Some(DragChange::Pressed { x, .. }) => {
-                self.follow(cx, x);
-                Response::Capture
-            }
-            Some(DragChange::Moved { x, .. }) => {
-                self.follow(cx, x);
-                Response::Handled
-            }
-            Some(DragChange::Released { .. } | DragChange::Cancelled) => Response::Handled,
-            None if self.drag.is_pressed() => Response::Handled,
-            None => Response::Ignored,
+    fn pointer(&mut self, _cx: &mut EventCx<'_, M>, event: &WidgetPointer) -> Response {
+        // The viewer drags the value; the slider only keeps the pointer
+        // from reaching the widgets around it.
+        match event.phase {
+            PointerPhase::Down => Response::Capture,
+            _ => Response::Handled,
+        }
+    }
+
+    fn gesture(&mut self, cx: &mut EventCx<'_, M>, event: &GestureEvent) {
+        self.dragging = event.phase != GesturePhase::Ended;
+        if event.value == self.value {
+            return;
+        }
+        self.value = event.value;
+        if let Some(on_change) = &self.on_change {
+            cx.send(on_change(event.value));
         }
     }
 }
 
 impl<M: Send + 'static> WidgetMut<'_, Slider<M>, M> {
     /// Moves the knob to `value`, from 0 to 1, without sending a message.
+    /// While the slider is being dragged, the knob stays under the finger.
     pub fn set_value(&mut self, value: f32) {
         let value = value.clamp(0.0, 1.0);
         let (slider, ui) = self.widget_and_ui();
@@ -188,11 +184,13 @@ impl<M: Send + 'static> WidgetMut<'_, Slider<M>, M> {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_viewer::{DrawCommand, Scene};
+    use viewwire_viewer::{
+        DrawCommand, GesturePhase as ViewerGesturePhase, PointerPhase as ViewerPhase, Scene,
+    };
 
     use super::*;
     use crate::widgets::{Align, Length, Sizing, Stack, WidgetRef, Widgets};
-    use crate::{PointerEvent, PointerPhase, hex};
+    use crate::{PointerEvent, hex};
 
     const STYLE: SliderStyle = SliderStyle {
         track: hex(0x444444),
@@ -251,9 +249,38 @@ mod tests {
                 y,
                 layer: self.scene.hit_test(x, y, 0.0).and_then(LayerId::from_wire),
             };
-            let messages = self.widgets.pointer(&mut self.ui, &event);
+            let mut messages = self.widgets.pointer(&mut self.ui, &event);
+            // The viewer drags the gesture value and reports it after the
+            // pointer event.
+            self.viewer_pointer(phase, x);
+            for event in self.scene.take_gesture_events() {
+                let event = GestureEvent {
+                    phase: match event.phase {
+                        ViewerGesturePhase::Began => GesturePhase::Began,
+                        ViewerGesturePhase::Changed => GesturePhase::Changed,
+                        ViewerGesturePhase::Ended => GesturePhase::Ended,
+                    },
+                    layer: LayerId::from_wire(event.layer).expect("a layer"),
+                    value: event.value,
+                };
+                messages.extend(self.widgets.gesture(&mut self.ui, &event));
+            }
             self.sync();
             messages
+        }
+
+        /// What the viewer does with a pointer event by itself.
+        fn viewer_pointer(&mut self, phase: PointerPhase, x: f32) {
+            let y = KNOB_SIZE / 2.0;
+            let layer = self.scene.hit_test(x, y, 0.0);
+            let phase = match phase {
+                PointerPhase::Down => ViewerPhase::Down,
+                PointerPhase::Up => ViewerPhase::Up,
+                PointerPhase::Cancel => ViewerPhase::Cancel,
+                PointerPhase::Move => ViewerPhase::Move,
+                PointerPhase::Leave => ViewerPhase::Leave,
+            };
+            self.scene.pointer(phase, 1, layer, (x, y), 0.0);
         }
 
         fn value(&self) -> f32 {
@@ -291,7 +318,11 @@ mod tests {
         assert_eq!(messages, vec![75]);
         assert_eq!(harness.value(), 0.75);
         assert_eq!(harness.knob_x(), 150.0);
-        assert!(harness.pointer(PointerPhase::Up, 200.0).is_empty());
+        assert!(
+            harness
+                .pointer(PointerPhase::Up, KNOB_SIZE / 2.0 + 150.0)
+                .is_empty()
+        );
     }
 
     #[test]
@@ -304,6 +335,34 @@ mod tests {
         assert_eq!(harness.pointer(PointerPhase::Move, 1000.0), vec![100]);
         assert_eq!(harness.knob_x(), 200.0);
         assert!(harness.pointer(PointerPhase::Up, 1000.0).is_empty());
+        assert!(!harness.widgets.widget(harness.slider).is_dragging());
+    }
+
+    #[test]
+    fn the_knob_follows_the_finger_before_the_app_hears_it() {
+        let mut harness = Harness::new(0.0);
+        harness.viewer_pointer(PointerPhase::Down, KNOB_SIZE / 2.0 + 50.0);
+        assert_eq!(harness.knob_x(), 50.0);
+        harness.viewer_pointer(PointerPhase::Move, KNOB_SIZE / 2.0 + 120.0);
+        assert_eq!(harness.knob_x(), 120.0);
+        assert_eq!(harness.value(), 0.0, "the app has not heard yet");
+    }
+
+    #[test]
+    fn the_app_cannot_move_the_knob_from_under_the_finger() {
+        let mut harness = Harness::new(0.0);
+        harness.pointer(PointerPhase::Down, KNOB_SIZE / 2.0 + 50.0);
+        harness
+            .widgets
+            .get(&mut harness.ui, harness.slider)
+            .set_value(1.0);
+        harness.sync();
+        assert_eq!(harness.knob_x(), 50.0);
+        // The release reports where the finger left it, which is a change
+        // from the value the app set.
+        let messages = harness.pointer(PointerPhase::Up, KNOB_SIZE / 2.0 + 50.0);
+        assert_eq!(messages, vec![25]);
+        assert_eq!(harness.value(), 0.25);
         assert!(!harness.widgets.widget(harness.slider).is_dragging());
     }
 

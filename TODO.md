@@ -15,8 +15,10 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [ ] Cursor shape. (P2)
 - [x] Hover and pressed looks that the viewer shows by itself
   (`SetLooks`), used by `Button`. (P1)
+- [x] Gesture values that the viewer drags by itself
+  (`SetGestureValue`), used by `Slider`. (P1)
 - [ ] Respond to more input on the viewer without a round trip, so that
-  knobs, toggles, and scrolling follow the finger: the next steps of the
+  toggles and scrolling follow the finger: the next steps of the
   [direct manipulation proposal](docs/direct-manipulation.md). Scroll
   views depend on it. (P1)
 

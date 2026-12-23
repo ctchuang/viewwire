@@ -16,6 +16,13 @@ a one-line summary.
   viewer without a round trip to the app (design decision 11). The SDK
   sets them with `SceneProxy::set_looks` and `Look`, and `Button` shows
   its pressed background through one.
+- `SetGestureValue`, gesture values: numbers from 0 to 1 that the viewer
+  drags by itself while a pointer drags on a layer, with bindings that
+  make other layers follow, reported to the app with `GestureEvent`
+  (design decision 12). The SDK sets them with
+  `SceneProxy::set_gesture_value` and `GestureValue`, and hears them with
+  `App::gesture` and `Widget::gesture`; `Slider`'s knob follows the finger
+  through one.
 - Widgets, which apps are built from instead of layers
   (`docs/widgets.md`). `Widgets` holds an app's widgets as a tree that is
   part of the scene graph, lays them out in one pass, passes pointer

@@ -263,9 +263,24 @@ or a card.
 becomes a drag once it moves more than a small slop (4 logical pixels)
 from where it went down, so that a tap with a shaking finger stays a tap.
 It reports every movement after that, wherever it happens, until the
-release or a cancellation. `Slider` uses it, capturing the pointer on the
-press. Long presses and swipes come later as more such behaviors, built on
-capture and interception.
+release or a cancellation. Long presses and swipes come later as more
+such behaviors, built on capture and interception.
+
+### Responding on the viewer
+
+A widget that follows the pointer in the app moves a round trip late. Two
+things in the protocol let the viewer respond by itself instead (see
+[direct manipulation](direct-manipulation.md)):
+
+- **Looks**: `Button` gives its layer a pressed look with
+  `SceneProxy::set_looks`, which the viewer shows as soon as the button is
+  pressed.
+- **Gesture values**: `Slider` puts a gesture value on its layer with
+  `SceneProxy::set_gesture_value`, bound to its knob and fill. The viewer
+  drags the value, so the knob follows the finger, and reports it; the
+  widget tree passes the reports to `Widget::gesture`, and the slider sends
+  its message from there. It still captures the pointer on the press, so
+  that the widgets around it do not see the drag.
 
 ### Messages
 
