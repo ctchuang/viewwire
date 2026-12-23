@@ -248,7 +248,8 @@ finger without a round trip. It raises more that is hard:
 
 - How does the app learn what the viewer did on its own, if it needs to?
 - Would declarative press feedback (option 2) remove the round trip from
-  button presses too?
+  button presses too? It does: hover and pressed looks (design decision
+  11) are option 2 for presses and hovers.
 
 ## 5. How does the app ask the viewer what it has?
 

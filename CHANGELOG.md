@@ -11,6 +11,11 @@ a one-line summary.
 
 ### Added
 
+- `SetLooks`, hover and pressed looks: values a layer shows by itself
+  while a pointer is over it or pressing it, faded in and out by the
+  viewer without a round trip to the app (design decision 11). The SDK
+  sets them with `SceneProxy::set_looks` and `Look`, and `Button` shows
+  its pressed background through one.
 - Widgets, which apps are built from instead of layers
   (`docs/widgets.md`). `Widgets` holds an app's widgets as a tree that is
   part of the scene graph, lays them out in one pass, passes pointer

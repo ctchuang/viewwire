@@ -1,4 +1,4 @@
-use viewwire_viewer::{DrawCommand, Scene};
+use viewwire_viewer::{DrawCommand, PointerPhase as ViewerPhase, Scene};
 
 use super::*;
 use crate::widgets::{Stack, WidgetRef, Widgets};
@@ -60,6 +60,21 @@ impl Harness {
                 .hit_test(x, y, self.now)
                 .and_then(LayerId::from_wire),
         };
+        // The viewer reports each event to its scene too, which shows
+        // looks.
+        let looks_phase = match phase {
+            PointerPhase::Down => ViewerPhase::Down,
+            PointerPhase::Up => ViewerPhase::Up,
+            PointerPhase::Cancel => ViewerPhase::Cancel,
+            PointerPhase::Move => ViewerPhase::Move,
+            PointerPhase::Leave => ViewerPhase::Leave,
+        };
+        self.scene.pointer(
+            looks_phase,
+            pointer_id,
+            event.layer.map(LayerId::get),
+            self.now,
+        );
         let messages = self.widgets.pointer(&mut self.ui, &event);
         self.sync();
         messages

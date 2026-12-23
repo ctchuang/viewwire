@@ -4,7 +4,7 @@ use super::{
     WidgetMut, WidgetPointer,
 };
 use crate::{
-    Color, Font, HorizontalAlignment, LayerId, Props, SceneProxy, Text, Transition, easing,
+    Color, Font, HorizontalAlignment, LayerId, Look, Props, SceneProxy, Text, Transition, easing,
 };
 
 /// Colors of a button.
@@ -28,7 +28,9 @@ const PADDING: Insets = Insets::symmetric(16.0, 8.0);
 /// Shows centered text, and sends a message when tapped.
 ///
 /// The whole button is one layer, so a screen of buttons stays light. Its
-/// shape comes from its style, such as a corner radius.
+/// shape comes from its style, such as a corner radius. Its pressed
+/// background is a look, which the viewer shows as soon as the button is
+/// pressed, without waiting for the app.
 pub struct Button<M> {
     text: String,
     font: Font,
@@ -81,12 +83,13 @@ impl<M> Button<M> {
     }
 
     fn background(&self) -> Style {
-        let color = if self.is_pressed() {
-            self.style.pressed_background
-        } else {
-            self.style.background
-        };
-        Style::new().background_color(color)
+        Style::new().background_color(self.style.background)
+    }
+
+    /// Gives the layer the pressed background as a look.
+    fn set_looks(&self, ui: &mut SceneProxy, layer: LayerId) {
+        let pressed = Props::new().background_color(self.style.pressed_background);
+        ui.set_looks(layer, None, Some(Look::new(pressed, PRESS, RELEASE)));
     }
 }
 
@@ -96,6 +99,7 @@ impl<M: Clone + Send + 'static> Widget<M> for Button<M> {
             .text(self.content())
             .text_color(self.style.text);
         ui.set(layer, props);
+        self.set_looks(ui, layer);
     }
 
     fn measure(&mut self, _cx: &mut LayoutCx<'_, M>, _constraints: Constraints) -> Size {
@@ -110,12 +114,8 @@ impl<M: Clone + Send + 'static> Widget<M> for Button<M> {
 
     fn pointer(&mut self, cx: &mut EventCx<'_, M>, event: &WidgetPointer) -> Response {
         match self.press.pointer(event) {
-            Some(PressChange::Pressed) => {
-                cx.animate(self.background(), PRESS);
-                Response::Capture
-            }
+            Some(PressChange::Pressed) => Response::Capture,
             Some(PressChange::Released { tapped }) => {
-                cx.animate(self.background(), RELEASE);
                 if tapped && let Some(message) = &self.on_tap {
                     cx.send(message.clone());
                 }
@@ -137,6 +137,8 @@ impl<M: Clone + Send + 'static> WidgetMut<'_, Button<M>, M> {
         let props = Props::from(self.widget().background()).text_color(style.text);
         let layer = self.layer();
         self.ui().animate(layer, props, RESTYLE);
+        let (button, ui) = self.widget_and_ui();
+        button.set_looks(ui, layer);
     }
 
     pub fn set_text(&mut self, text: &str) {
