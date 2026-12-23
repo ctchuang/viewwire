@@ -22,13 +22,11 @@ if [ "$found" != "$wanted" ]; then
 fi
 
 # A page that runs another build reloads when it connects again.
-# Built from uncommitted changes, it is marked dirty, since the commit
-# alone does not say what it contains.
-commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
-if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
-    commit="$commit-dirty"
-fi
-build_id="$(date -u +%Y%m%dT%H%M%SZ)-$commit"
+# The ID names the release and the commits since it, such as
+# v0.2.0-3-g1a2b3c4, marked dirty if built from uncommitted changes, and
+# ends with the time, so that two builds of the same changes differ.
+version="$(git describe --tags --always --dirty 2>/dev/null || echo unknown)"
+build_id="$version+$(date -u +%Y%m%dT%H%M%SZ)"
 VIEWWIRE_BUILD_ID="$build_id" \
     cargo build -p viewwire-web --target wasm32-unknown-unknown --release
 wasm-bindgen \
