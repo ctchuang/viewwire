@@ -9,6 +9,19 @@ a one-line summary.
 
 ## [Unreleased]
 
+### Added
+
+- Relative gesture values, snap points, and taps: a value that moves with
+  the pointer from where it is, settles on the nearest snap point when
+  released, or moves to the next on a tap, with a transition (design
+  decision 13). The SDK sets them with `GestureValue::relative`,
+  `snap_points`, `tap_to_next_snap_point`, and `transition`.
+
+### Changed
+
+- `Toggle` flips on the viewer as soon as it is tapped, and its knob can
+  be dragged across; the app hears where it settled.
+
 ## [0.2.0] - 2026-12-24
 
 Basic widgets: apps are built from a widget tree with layout and input,

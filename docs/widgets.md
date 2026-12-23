@@ -128,7 +128,7 @@ right-hand columns name the closest counterparts.
 | `Image` | Shows an image downloaded over HTTP | `ImageView` | `UIImageView` | `Image` |
 | `Button` | Shows content and sends a message when tapped | `Button` | `UIButton` | `Button` |
 | `Slider` | Chooses a value from 0 to 1 by dragging a knob | `SeekBar` | `UISlider` | `Slider` |
-| `Toggle` | A switch that flips when tapped | `Switch` | `UISwitch` | `Switch` |
+| `Toggle` | A switch that flips when tapped or dragged | `Switch` | `UISwitch` | `Switch` |
 | `AppView` | Runs another app inside it, the widget form of `Embedded` | | | |
 | `Particles` | The particle effect that exists today, as a widget | | | |
 | `Layers` | A widget whose layers the app makes itself: the escape hatch | `SurfaceView` | | `AndroidView` |
@@ -280,7 +280,9 @@ things in the protocol let the viewer respond by itself instead (see
   drags the value, so the knob follows the finger, and reports it; the
   widget tree passes the reports to `Widget::gesture`, and the slider sends
   its message from there. It still captures the pointer on the press, so
-  that the widgets around it do not see the drag.
+  that the widgets around it do not see the drag. `Toggle` does the same
+  with a relative gesture value that snaps to off and on, and that a tap
+  flips.
 
 ### Messages
 
