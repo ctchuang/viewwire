@@ -27,6 +27,13 @@ impl Rasterizer {
         Ok(Rasterizer { canvas, context })
     }
 
+    /// Whether the canvas's context was lost, as happens when the GPU
+    /// process restarts: it then draws nothing until the browser restores
+    /// it.
+    pub fn is_lost(&self) -> bool {
+        is_context_lost(&self.context)
+    }
+
     /// Draws `content` in white into the canvas, resized to fit it, or
     /// returns `None` if it has no visible size.
     pub fn rasterize(&self, content: &str, css_font: &str) -> Option<TextSize> {
@@ -75,6 +82,16 @@ impl Rasterizer {
 }
 
 /// A new offscreen canvas and its 2D context.
+/// Whether a 2D context was lost. Browsers without `isContextLost` never
+/// lose one.
+pub fn is_context_lost(context: &CanvasRenderingContext2d) -> bool {
+    js_sys::Reflect::get(context, &"isContextLost".into())
+        .ok()
+        .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
+        .and_then(|method| method.call0(context).ok())
+        .is_some_and(|lost| lost.is_truthy())
+}
+
 pub fn canvas_2d() -> Result<(HtmlCanvasElement, CanvasRenderingContext2d), JsValue> {
     let document = web_sys::window()
         .and_then(|window| window.document())

@@ -130,24 +130,43 @@ impl Renderer {
     /// Whether the renderer lost the GPU, and draws nothing until it is set
     /// up again.
     pub fn is_lost(&self) -> bool {
-        match &self.backend {
+        let backend = match &self.backend {
             // A restored context has none of the renderer's resources.
             Backend::WebGl(webgl) => webgl.is_lost() || self.webgl_restored.get(),
             Backend::WebGpu(webgpu) => webgpu.is_lost(),
-        }
+        };
+        // Text drawn by a lost 2D canvas is blank, and would stay blank in
+        // the text cache.
+        backend || self.rasterizer.is_lost()
     }
 
     /// If the renderer lost the GPU, and it is time at `now` to try setting
     /// it up again, starts that, to be run and passed to
     /// [`Renderer::finish_recovery`]. A WebGPU device can be asked for again
     /// at once; a WebGL context only once the browser gives it back.
+    ///
+    /// The 2D canvas that text is drawn in is lost with the GPU too, and
+    /// the browser may take long to give it back, so a lost one is replaced
+    /// by a new canvas, and the renderer set up again with an empty text
+    /// cache.
     pub fn start_recovery(&mut self, now: f64) -> Option<Recovering> {
+        let text_lost = self.rasterizer.is_lost();
         let ready = match &self.backend {
-            Backend::WebGl(_) => self.webgl_restored.get(),
-            Backend::WebGpu(webgpu) => webgpu.is_lost(),
+            Backend::WebGl(webgl) => self.webgl_restored.get() || (text_lost && !webgl.is_lost()),
+            Backend::WebGpu(webgpu) => webgpu.is_lost() || text_lost,
         };
         if !ready || !self.recovery.start(now) {
             return None;
+        }
+        if text_lost {
+            match Rasterizer::new() {
+                Ok(rasterizer) => self.rasterizer = rasterizer,
+                Err(error) => {
+                    self.recovery.failed(now);
+                    web_sys::console::warn_1(&error);
+                    return None;
+                }
+            }
         }
         Some(Recovering {
             canvas: self.canvas.clone(),
