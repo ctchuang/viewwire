@@ -10,6 +10,7 @@ use crate::animation::{Animation, Repeat, Timeline, displayed};
 use crate::value::Properties;
 use crate::{CubicBezier, Error};
 
+use super::gestures::Gesture;
 use super::looks::Looks;
 use super::{Layer, MAX_DEPTH, MAX_LAYERS, Scene};
 
@@ -108,6 +109,7 @@ impl Txn<'_> {
             Some(Kind::SetRoot(op)) => self.select_root(op.id),
             Some(Kind::Animate(op)) => self.animate(op, now),
             Some(Kind::SetLooks(op)) => self.set_looks(op),
+            Some(Kind::SetGestureValue(op)) => self.set_gesture_value(op),
             // An operation from a newer protocol version that this viewer
             // does not know.
             None => Ok(()),
@@ -190,10 +192,18 @@ impl Txn<'_> {
                 .retain(|&child| child != id);
         }
         let mut pending = vec![id];
+        let mut gestures = Vec::new();
         while let Some(id) = pending.pop() {
             if let Some(layer) = self.remove(id) {
                 pending.extend(layer.children);
+                if let Some(gesture) = layer.gesture {
+                    gestures.push((id, gesture.bound));
+                }
             }
+        }
+        // The layers bound to a removed handle show their own values again.
+        for (handle, bound) in gestures {
+            self.unbind(handle, &bound)?;
         }
         if self
             .scene
@@ -212,6 +222,44 @@ impl Txn<'_> {
             looks.keep_mixes(old);
         }
         layer.looks = looks.map(Box::new);
+        Ok(())
+    }
+
+    fn set_gesture_value(&mut self, op: &v1::SetGestureValue) -> Result<(), Error> {
+        let (mut gesture, bindings) = Gesture::from_message(op)?;
+        for (id, _) in &bindings {
+            self.layer(*id)?;
+        }
+        let handle = self.layer_mut(op.layer_id)?;
+        if let Some(old) = handle.gesture.take() {
+            // A gesture in progress keeps its pointer and its value.
+            if old.pointer.is_some() {
+                gesture.pointer = old.pointer;
+                gesture.value = old.value;
+            }
+            self.unbind(op.layer_id, &old.bound)?;
+        }
+        self.layer_mut(op.layer_id)?.gesture = Some(Box::new(gesture));
+        for (id, binding) in bindings {
+            self.layer_mut(id)?.binding = Some(Box::new(binding));
+        }
+        Ok(())
+    }
+
+    /// Removes the bindings of `layers` to the gesture value of `handle`,
+    /// leaving those that a later binding replaced.
+    fn unbind(&mut self, handle: u32, layers: &[u32]) -> Result<(), Error> {
+        for &id in layers {
+            let bound_here = self
+                .scene
+                .layers
+                .get(&id)
+                .and_then(|layer| layer.binding.as_ref())
+                .is_some_and(|binding| binding.handle == handle);
+            if bound_here {
+                self.layer_mut(id)?.binding = None;
+            }
+        }
         Ok(())
     }
 

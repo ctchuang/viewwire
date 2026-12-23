@@ -11,9 +11,11 @@ use crate::value::{
     BlendMode, Gradient, Light, Perspective, Properties, Shadow, SubtreeEffect, Transform,
 };
 use crate::{Color, Rect, Text};
+use gestures::{Binding, Gesture};
 use looks::{Looks, Pointers};
 
 mod draw;
+mod gestures;
 mod looks;
 mod transaction;
 
@@ -21,6 +23,7 @@ mod transaction;
 mod tests;
 
 pub use draw::{DrawCommand, Eye, Highlight, Quad};
+pub use gestures::{GestureEvent, GesturePhase, MAX_BINDINGS};
 pub use looks::PointerPhase;
 
 /// The default text color: opaque black.
@@ -66,6 +69,10 @@ struct Layer {
     subtree_effect_animation: Option<Animation<SubtreeEffect>>,
     /// The hover and pressed looks, if the layer has any.
     looks: Option<Box<Looks>>,
+    /// The gesture value the layer is the handle of, if any.
+    gesture: Option<Box<Gesture>>,
+    /// The gesture value the layer is bound to, if any.
+    binding: Option<Box<Binding>>,
     parent: Option<u32>,
     children: Vec<u32>,
 }
@@ -101,6 +108,8 @@ impl Default for Layer {
             background_gradient_animation: None,
             subtree_effect_animation: None,
             looks: None,
+            gesture: None,
+            binding: None,
             parent: None,
             children: Vec::new(),
         }
@@ -251,6 +260,10 @@ pub struct Scene {
     layers: HashMap<u32, Layer>,
     root: Option<u32>,
     pointers: Pointers,
+    /// The handle each dragging pointer drags.
+    dragging: HashMap<u32, u32>,
+    /// Changes of gesture values the app has not been told of.
+    gesture_events: Vec<GestureEvent>,
 }
 
 /// The most layers a scene holds, which bounds the memory an app can make

@@ -30,6 +30,7 @@ message ViewerToApp {
   oneof body {
     Viewport viewport = 1;
     PointerEvent pointer = 2;
+    GestureEvent gesture = 3;
   }
 }
 
@@ -56,6 +57,7 @@ message Operation {
     SetRoot set_root = 3;
     Animate animate = 4;
     SetLooks set_looks = 5;
+    SetGestureValue set_gesture_value = 6;
   }
 }
 
@@ -570,6 +572,68 @@ message Look {
 }
 
 // ---------------------------------------------------------------------------
+// Gesture values
+// ---------------------------------------------------------------------------
+
+// A gesture value: a number from 0 to 1 that the viewer changes by itself
+// while a pointer drags on a layer, its handle, and that layer properties
+// follow, without waiting for the app, as a slider's knob follows the
+// finger.
+//
+// A pointer that goes down on the handle or one of its descendants starts
+// a gesture, unless another gesture has the handle. Until the pointer goes
+// up or is cancelled, the value follows the pointer's position along the
+// axis, in the handle's own coordinates: it is 0 at `start`, 1 at `end`,
+// in proportion between them, and clamped to 0 to 1 beyond them. The
+// innermost handle under the pointer starts the gesture. The pointer's
+// events still go to the app as usual.
+//
+// Each binding makes a layer show, for some of its properties, the values
+// in `at_start` when the value is 0 and those in `at_end` when it is 1,
+// interpolated in between. They are shown instead of the layer's own
+// values for those properties, with its looks on top. A layer is bound to
+// at most one gesture value: a later binding of the same layer replaces
+// an earlier one.
+//
+// Each SetGestureValue replaces the handle's gesture value and its
+// bindings. Its `value` is shown at once, unless a gesture is in progress
+// on the handle, which keeps its value; the app hears the value it ends
+// with. Removing the handle removes its gesture value and its bindings.
+message SetGestureValue {
+  // The handle. Setting a gesture value on a layer that does not exist is
+  // invalid.
+  uint32 layer_id = 1;
+
+  enum Axis {
+    AXIS_X = 0;
+    AXIS_Y = 1;
+  }
+  Axis axis = 2;
+
+  // Positions along the axis in the handle's coordinates where the value
+  // is 0 and 1. They must differ; `end` may be below `start`.
+  float start = 3;
+  float end = 4;
+
+  // The value, from 0 to 1.
+  float value = 5;
+
+  // At most 16.
+  repeated GestureBinding bindings = 6;
+}
+
+// Values a layer shows at either end of a gesture value.
+message GestureBinding {
+  // The bound layer, which must exist.
+  uint32 layer_id = 1;
+
+  // Must set the same properties as each other, and only opacity,
+  // background_color, text_color, transform, and shadow, as a look.
+  LayerProperties at_start = 2;
+  LayerProperties at_end = 3;
+}
+
+// ---------------------------------------------------------------------------
 // Animation
 // ---------------------------------------------------------------------------
 
@@ -686,6 +750,26 @@ message CubicBezier {
 message Viewport {
   float width = 1;
   float height = 2;
+}
+
+// A gesture value that the viewer changed, reported at most once a frame
+// for each handle, after the pointer event that changed it.
+message GestureEvent {
+  enum Phase {
+    PHASE_UNSPECIFIED = 0;
+    // A pointer went down on the handle; `value` is where it put the value.
+    PHASE_BEGAN = 1;
+    PHASE_CHANGED = 2;
+    // The pointer went up or was cancelled; `value` is the final value,
+    // which the viewer keeps showing.
+    PHASE_ENDED = 3;
+  }
+  Phase phase = 1;
+
+  // The handle.
+  uint32 layer_id = 2;
+
+  float value = 3;
 }
 
 // A pointer (mouse, touch, or pen) went down, went up, was cancelled, moved,

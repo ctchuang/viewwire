@@ -73,6 +73,7 @@ impl Harness {
             looks_phase,
             pointer_id,
             event.layer.map(LayerId::get),
+            (x, y),
             self.now,
         );
         let messages = self.widgets.pointer(&mut self.ui, &event);

@@ -230,7 +230,7 @@ impl Viewer {
                 let layer = self.scene.hit_test(x, y, now());
                 if self
                     .scene
-                    .pointer(PointerPhase::Move, pointer_id, layer, now())
+                    .pointer(PointerPhase::Move, pointer_id, layer, (x, y), now())
                 {
                     self.dirty = true;
                 }
@@ -262,7 +262,9 @@ impl Viewer {
         };
         let layer = (layer_id != 0).then_some(layer_id);
         if let Some(looks_phase) = looks_phase
-            && self.scene.pointer(looks_phase, pointer_id, layer, now())
+            && self
+                .scene
+                .pointer(looks_phase, pointer_id, layer, (x, y), now())
         {
             self.dirty = true;
         }

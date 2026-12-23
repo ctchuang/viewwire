@@ -128,9 +128,15 @@ impl Looks {
     }
 }
 
-impl Look {
-    fn from_message(layer_id: u32, look: &v1::Look) -> Result<Look, Error> {
-        let properties = Properties::from_message(look.properties.as_ref())?;
+impl LookValues {
+    /// The properties of `properties` that a look, or a gesture binding,
+    /// may set, validated; any other property set there is an error for
+    /// layer `layer_id`.
+    pub fn from_message(
+        layer_id: u32,
+        properties: Option<&v1::LayerProperties>,
+    ) -> Result<LookValues, Error> {
+        let properties = Properties::from_message(properties)?;
         let Properties {
             opacity,
             background_color,
@@ -139,13 +145,6 @@ impl Look {
             shadow,
             ..
         } = properties;
-        let values = LookValues {
-            opacity,
-            background_color,
-            text_color,
-            transform,
-            shadow,
-        };
         // Whatever is left is a property a look may not set.
         let rest = Properties {
             opacity: None,
@@ -158,6 +157,30 @@ impl Look {
         if !rest.is_empty() {
             return Err(Error::NotALookProperty(layer_id, rest.first_name()));
         }
+        Ok(LookValues {
+            opacity,
+            background_color,
+            text_color,
+            transform,
+            shadow,
+        })
+    }
+
+    /// Which properties are set, one flag each.
+    pub fn present(&self) -> [bool; 5] {
+        [
+            self.opacity.is_some(),
+            self.background_color.is_some(),
+            self.text_color.is_some(),
+            self.transform.is_some(),
+            self.shadow.is_some(),
+        ]
+    }
+}
+
+impl Look {
+    fn from_message(layer_id: u32, look: &v1::Look) -> Result<Look, Error> {
+        let values = LookValues::from_message(layer_id, look.properties.as_ref())?;
         let fade = |duration_ms: u32, easing: &Option<v1::CubicBezier>| {
             Ok::<_, Error>(Fade {
                 duration: f64::from(duration_ms),
@@ -187,7 +210,7 @@ impl Looks {
 impl Layer {
     /// `value`, the layer's own displayed value, with its looks on top, as
     /// far as each is shown at `now`.
-    pub(crate) fn with_looks<T: Lerp>(
+    pub(super) fn with_looks<T: Lerp>(
         &self,
         value: T,
         pick: impl Fn(&LookValues) -> Option<T>,
@@ -214,17 +237,21 @@ impl Layer {
 }
 
 impl Scene {
-    /// Follows a pointer event at `now`, with `layer` the layer under the
-    /// pointer as [`Scene::hit_test`] found it, and starts showing or
-    /// hiding looks. Returns whether any look began or ended, so that the
-    /// scene must be drawn again.
+    /// Follows a pointer event at `now`, at `position` in logical pixels,
+    /// with `layer` the layer under the pointer as [`Scene::hit_test`]
+    /// found it: starts showing or hiding looks, and drags gesture values,
+    /// whose changes [`Scene::take_gesture_events`] then returns. Returns
+    /// whether anything displayed changed, so that the scene must be drawn
+    /// again.
     pub fn pointer(
         &mut self,
         phase: PointerPhase,
         pointer_id: u32,
         layer: Option<u32>,
+        position: (f32, f32),
         now: f64,
     ) -> bool {
+        let dragged = self.drag(phase, pointer_id, layer, position, now);
         let pointers = &mut self.pointers.pointers;
         match phase {
             PointerPhase::Down => {
@@ -252,7 +279,7 @@ impl Scene {
                 pointers.remove(&pointer_id);
             }
         }
-        self.update_looks(now)
+        self.update_looks(now) || dragged
     }
 
     /// Starts showing the looks whose state began, and hiding those whose
@@ -314,7 +341,7 @@ impl Scene {
     }
 
     /// `id` and its ancestors.
-    fn ancestors(&self, id: Option<u32>) -> Vec<u32> {
+    pub(super) fn ancestors(&self, id: Option<u32>) -> Vec<u32> {
         let mut ancestors = Vec::new();
         let mut next = id;
         while let Some(id) = next {

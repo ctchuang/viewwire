@@ -584,3 +584,58 @@ open question 4: a fixed vocabulary of responses to input, sent as data.
   animates it when the app hears the press.
 - The viewer core learns about pointers, which it did not before: a viewer
   must report each pointer event to its scene, as well as to the app.
+
+## 12. Gesture values are dragged by the viewer and followed by bindings
+
+**Status:** Accepted\
+**Date:** 2026-12-23
+
+### Context
+
+A slider's knob followed the finger only after a round trip, since the
+`Slider` widget runs in the app. [Direct manipulation](direct-manipulation.md)
+proposes gesture values for this and lists open points; step 2 needs the
+smallest set that makes a slider work, and must leave room for snap
+points, momentum, and rubber banding.
+
+### Decision
+
+- `SetGestureValue` puts a value from 0 to 1 on a handle layer, with an
+  axis and the positions along it where the value is 0 and 1.
+- A pointer that goes down on the handle drags the value: the value is the
+  pointer's position along the axis, clamped to 0 to 1, until it goes up.
+- Bindings make up to 16 layers show, for some of the properties a look may
+  set, values interpolated between one end and the other. They replace the
+  layer's own values for those properties.
+- The viewer reports the value to the app with `GestureEvent`, when the
+  gesture begins, as it changes, at most once a frame, and when it ends.
+  The app can set the value, except during a gesture.
+
+### Rationale
+
+- Principle 5, as for looks (decision 11): the finger must see the knob
+  move at once.
+- Replacing values is the simplest rule for how a bound property combines
+  with the layer's own, and wrapping a layer in another gives both when
+  they are needed.
+- An absolute value, set by the pointer's position, lets a press on a
+  track move the knob there; relative values belong with momentum, which
+  scrolling needs.
+- Reporting at most once a frame keeps the app informed without sending
+  more than movement already does.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Bindings added to the layer's own transform | Needs rules for combining every property, and for the order of transforms |
+| Values in pixels instead of 0 to 1 | Every binding would need its own range; 0 to 1 keeps the handle's geometry in one place |
+| Telling the app only when the gesture ends | The app could not show the value elsewhere while it changes, such as a percentage next to the slider |
+| Expressions for bindings | Code on the viewer, which the philosophy rules out (open question 4) |
+
+### Consequences
+
+- `Slider` moves its knob and fill through bindings, and hears its value
+  from the viewer rather than computing it from pointer events.
+- Toggles, scroll views, and pagers will extend `SetGestureValue` with
+  snap points, taps, relative values, and edges.

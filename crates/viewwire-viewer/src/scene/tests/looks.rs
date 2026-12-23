@@ -113,14 +113,14 @@ fn looking_tree() -> Scene {
 #[test]
 fn a_hover_look_fades_in_and_out() {
     let mut scene = looking_tree();
-    assert!(scene.pointer(PointerPhase::Move, 1, Some(2), 0.0));
+    assert!(scene.pointer(PointerPhase::Move, 1, Some(2), (0.0, 0.0), 0.0));
     let halfway = color_of_2(&scene, 50.0);
     assert!((halfway.red - 0.5).abs() < 1e-6 && (halfway.blue - 0.5).abs() < 1e-6);
     assert!(scene.draw(50.0, &mut Vec::new()), "fading keeps drawing");
     assert_eq!(color_of_2(&scene, 100.0).blue, 1.0);
     // Moving within the layer changes nothing.
-    assert!(!scene.pointer(PointerPhase::Move, 1, Some(2), 150.0));
-    assert!(scene.pointer(PointerPhase::Move, 1, None, 1000.0));
+    assert!(!scene.pointer(PointerPhase::Move, 1, Some(2), (0.0, 0.0), 150.0));
+    assert!(scene.pointer(PointerPhase::Move, 1, None, (0.0, 0.0), 1000.0));
     assert!((color_of_2(&scene, 1100.0).blue - 0.5).abs() < 1e-6);
     assert_eq!(color_of_2(&scene, 1200.0).red, 1.0);
     assert!(!scene.draw(1200.0, &mut Vec::new()));
@@ -129,20 +129,20 @@ fn a_hover_look_fades_in_and_out() {
 #[test]
 fn a_pressed_look_follows_the_pointer_and_wins_over_hover() {
     let mut scene = looking_tree();
-    scene.pointer(PointerPhase::Move, 1, Some(2), 0.0);
-    scene.pointer(PointerPhase::Down, 1, Some(2), 1000.0);
+    scene.pointer(PointerPhase::Move, 1, Some(2), (0.0, 0.0), 0.0);
+    scene.pointer(PointerPhase::Down, 1, Some(2), (0.0, 0.0), 1000.0);
     // Pressed, not hovered: green.
     let pressed = color_of_2(&scene, 2000.0);
     assert_eq!((pressed.green, pressed.blue), (1.0, 0.0));
     // Off the layer while down: neither look.
-    scene.pointer(PointerPhase::Move, 1, Some(3), 3000.0);
+    scene.pointer(PointerPhase::Move, 1, Some(3), (0.0, 0.0), 3000.0);
     assert_eq!(color_of_2(&scene, 4000.0).red, 1.0);
-    scene.pointer(PointerPhase::Move, 1, Some(2), 5000.0);
+    scene.pointer(PointerPhase::Move, 1, Some(2), (0.0, 0.0), 5000.0);
     assert_eq!(color_of_2(&scene, 6000.0).green, 1.0);
     // Released over it: hovered again.
-    scene.pointer(PointerPhase::Up, 1, Some(2), 7000.0);
+    scene.pointer(PointerPhase::Up, 1, Some(2), (0.0, 0.0), 7000.0);
     assert_eq!(color_of_2(&scene, 8000.0).blue, 1.0);
-    scene.pointer(PointerPhase::Leave, 1, None, 9000.0);
+    scene.pointer(PointerPhase::Leave, 1, None, (0.0, 0.0), 9000.0);
     assert_eq!(color_of_2(&scene, 10000.0).red, 1.0);
 }
 
@@ -156,21 +156,21 @@ fn pressing_a_descendant_shows_an_ancestors_look() {
     scene
         .apply(&tx(vec![set_looks(1, None, Some(look(fade_out)))]), 0.0)
         .unwrap();
-    scene.pointer(PointerPhase::Down, 1, Some(3), 0.0);
+    scene.pointer(PointerPhase::Down, 1, Some(3), (0.0, 0.0), 0.0);
     assert!(
         draw(&scene, 1000.0).is_empty(),
         "the whole subtree faded out"
     );
     // Down on a layer outside the subtree shows nothing.
-    scene.pointer(PointerPhase::Up, 1, None, 2000.0);
-    scene.pointer(PointerPhase::Down, 2, None, 3000.0);
+    scene.pointer(PointerPhase::Up, 1, None, (0.0, 0.0), 2000.0);
+    scene.pointer(PointerPhase::Down, 2, None, (0.0, 0.0), 3000.0);
     assert_eq!(draw(&scene, 4000.0).len(), 3);
 }
 
 #[test]
 fn a_look_shows_over_what_the_app_sets_meanwhile() {
     let mut scene = looking_tree();
-    scene.pointer(PointerPhase::Move, 1, Some(2), 0.0);
+    scene.pointer(PointerPhase::Move, 1, Some(2), (0.0, 0.0), 0.0);
     let gray = v1::Operation {
         kind: Some(Kind::SetLayer(v1::SetLayer {
             id: 2,
@@ -180,14 +180,14 @@ fn a_look_shows_over_what_the_app_sets_meanwhile() {
     };
     scene.apply(&tx(vec![gray]), 500.0).unwrap();
     assert_eq!(color_of_2(&scene, 600.0).blue, 1.0, "the look stays on top");
-    scene.pointer(PointerPhase::Leave, 1, None, 1000.0);
+    scene.pointer(PointerPhase::Leave, 1, None, (0.0, 0.0), 1000.0);
     assert_eq!(color_of_2(&scene, 2000.0).red, 0.5, "the new value shows");
 }
 
 #[test]
 fn removing_a_hovered_layer_ends_its_look() {
     let mut scene = looking_tree();
-    scene.pointer(PointerPhase::Move, 1, Some(2), 0.0);
+    scene.pointer(PointerPhase::Move, 1, Some(2), (0.0, 0.0), 0.0);
     scene.apply(&tx(vec![remove(2)]), 100.0).unwrap();
     assert!(scene.pointers.hovered.is_empty());
 }

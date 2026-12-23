@@ -7,6 +7,7 @@ use crate::Error;
 mod animation;
 mod content;
 mod effects;
+mod gestures;
 mod looks;
 mod space;
 mod tree;

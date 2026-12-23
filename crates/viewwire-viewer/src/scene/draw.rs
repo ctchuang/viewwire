@@ -214,11 +214,11 @@ impl DrawCommand {
 
 /// A displayed layer as found by [`Scene::walk`].
 #[derive(Clone, Copy)]
-struct Placed<'a> {
-    id: u32,
+pub(super) struct Placed<'a> {
+    pub id: u32,
     layer: &'a Layer,
     /// Where the layer is on screen.
-    quad: Quad,
+    pub quad: Quad,
     /// Where the layer's own content is drawn in the image it is drawn into:
     /// the screen, or an ancestor's subtree image, or its own.
     drawn: Quad,
@@ -245,7 +245,7 @@ struct Composite {
 }
 
 /// What [`Scene::walk`] reports.
-enum Visit<'a> {
+pub(super) enum Visit<'a> {
     /// A layer, before its descendants.
     Layer(Placed<'a>),
     /// A layer with a subtree effect, after its descendants.
@@ -406,7 +406,7 @@ impl Scene {
     /// 0 is skipped, and so is the subtree of a layer with an effect whose
     /// image cannot be seen: it has no area, or faces away and hides its
     /// back.
-    fn walk<'a>(
+    pub(super) fn walk<'a>(
         &'a self,
         now: f64,
         mut animating: impl FnMut(&Layer),
@@ -445,8 +445,9 @@ impl Scene {
 
             // Clamped: an animation can overshoot.
             let opacity = inherited.opacity
-                * layer
-                    .with_looks(
+                * self
+                    .shown(
+                        layer,
                         displayed(layer.opacity, &layer.opacity_animation, now),
                         |look| look.opacity,
                         now,
@@ -458,7 +459,8 @@ impl Scene {
             }
 
             let frame = displayed(layer.frame, &layer.frame_animation, now);
-            let transform = layer.with_looks(
+            let transform = self.shown(
+                layer,
                 displayed(layer.transform, &layer.transform_animation, now),
                 |look| look.transform,
                 now,
@@ -602,7 +604,8 @@ impl Scene {
                 // effect, where the image itself goes.
                 let (shadow_quad, shadow_opacity) =
                     composite.map_or((quad, opacity), |c| (c.quad, c.opacity));
-                let shadow = layer.with_looks(
+                let shadow = self.shown(
+                    layer,
                     displayed(layer.shadow, &layer.shadow_animation, now),
                     |look| look.shadow,
                     now,
@@ -636,7 +639,8 @@ impl Scene {
                     }
                     None => layer.blend_mode,
                 };
-                let mut color = layer.with_looks(
+                let mut color = self.shown(
+                    layer,
                     displayed(
                         layer.background_color,
                         &layer.background_color_animation,
@@ -688,7 +692,8 @@ impl Scene {
                 }
                 if let Some(text) = &layer.text {
                     let mut color = lit(
-                        layer.with_looks(
+                        self.shown(
+                            layer,
                             displayed(layer.text_color, &layer.text_color_animation, now),
                             |look| look.text_color,
                             now,

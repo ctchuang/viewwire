@@ -635,6 +635,67 @@ The rules:
   down, and when it lifts the browser reports that it left, so a hover look
   only ever shows for a mouse or a pen.
 
+## Gesture values
+
+`SetGestureValue` puts a gesture value on a layer, its handle: a number
+from 0 to 1 that the viewer changes by itself while a pointer drags on the
+handle, and that other layers' properties follow. A slider is a gesture
+value whose handle is the slider and whose bindings move its knob and
+stretch its fill, so that the knob follows the finger without a round
+trip.
+
+| Field | Meaning |
+|---|---|
+| `layer_id` | The handle |
+| `axis` | `AXIS_X` or `AXIS_Y`, in the handle's coordinates |
+| `start`, `end` | Positions along the axis where the value is 0 and 1 |
+| `value` | The value, from 0 to 1 |
+| `bindings` | Up to 16 layers, each with the values it shows at 0 (`at_start`) and at 1 (`at_end`) |
+
+The rules:
+
+1. **A press on the handle starts a gesture.** A pointer that goes down on
+   the handle or one of its descendants takes the innermost handle under
+   it that no other pointer is dragging. From then until it goes up or is
+   cancelled, the value is the pointer's position along the axis, in the
+   handle's coordinates as displayed, mapped from `start` and `end` to 0
+   and 1, and clamped to 0 to 1. The value jumps to the pointer when it
+   goes down, as a slider's knob jumps to where its track is pressed.
+2. **Bound layers follow the value.** A binding makes a layer show the
+   values in `at_start` at 0 and those in `at_end` at 1, interpolated in
+   between, instead of its own values for those properties; its looks are
+   shown on top. A binding sets the same properties at both ends, and only
+   the properties a look may set. A layer is bound to at most one value:
+   a later binding of the same layer replaces an earlier one.
+3. **The app hears the value.** The viewer sends a `GestureEvent` when a
+   gesture begins, each time the value changes, at most once a frame like
+   movement, and when it ends, with the final value. The pointer's own
+   events still go to the app as usual.
+4. **The app can set the value, but not under the finger.** Each
+   `SetGestureValue` replaces the value and the bindings, and its value is
+   shown at once, unless a gesture is in progress on the handle, which
+   keeps its value.
+5. **Removing the handle removes its gesture value**, and the layers it
+   bound show their own values again.
+
+### Design notes
+
+- **This is step 2 of direct manipulation** (see
+  [direct-manipulation.md](direct-manipulation.md)), and its smallest
+  useful part: clamping and linear bindings, enough for a slider. Snap
+  points, taps, momentum, and rubber banding are later steps, which will
+  add fields to `SetGestureValue`.
+- **Bindings replace values rather than add to them.** It is the simplest
+  rule to state and implement, and it leaves no question of how a bound
+  transform combines with the layer's own. A layer that needs both a
+  transform of its own and a bound one can be wrapped in another layer.
+- **The value is absolute.** The pointer's position sets the value, rather
+  than its movement changing it, so that a press on a slider's track moves
+  the knob there. Relative values, for scrolling, come with momentum.
+- **Bindings use the properties of looks**, which can all be interpolated
+  without restriction. A slider's fill is a layer as wide as the whole
+  track, bound to a horizontal scale anchored at its left edge.
+
 ## Validation
 
 The viewer treats everything it receives as untrusted (philosophy,
@@ -663,6 +724,10 @@ The following are invalid:
 - Setting looks on a layer that does not exist, or a look whose
   properties include anything other than `opacity`, `background_color`,
   `text_color`, `transform`, and `shadow`
+- A `SetGestureValue` on a layer that does not exist, whose `start` and
+  `end` are equal, whose `value` is outside 0 to 1, with more than 16
+  bindings, or with a binding of a layer that does not exist, whose ends
+  set different properties, or that sets a property a look may not set
 - A negative `child_perspective` or `corner_radius`
 - A shadow radius outside 0 to 1000, a light strength (diffuse, ambient, or
   specular) outside 0 to 10, a light shininess outside 1 to 1000, or a
@@ -699,7 +764,7 @@ viewer, at the cost of features the viewer does not have.
 
 ## Input
 
-The viewer reports two things to the app.
+The viewer reports three things to the app.
 
 **`Viewport`** is the size of the drawing area in logical pixels. The viewer
 sends it as the first message on every connection, so the app can lay out
@@ -711,6 +776,10 @@ moving, or leaving the drawing area, with its position and the layer under
 it. Once a pointer goes down, the viewer reports its movement and the
 matching up or cancel even if the pointer has left the drawing area. A
 `pointer_id` tells simultaneous touches apart.
+
+**`GestureEvent`** reports a gesture value that a pointer changed (see
+[Gesture values](#gesture-values)): when its gesture began, each change,
+and when it ended, with the handle and the value.
 
 Movement is reported while a pointer is down, for dragging, and while it is
 not, for hovering with a mouse or a pen. A pointer that is not down and

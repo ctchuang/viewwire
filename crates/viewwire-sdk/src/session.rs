@@ -101,6 +101,8 @@ impl Session {
                     self.app.pointer(&mut self.ui, &event);
                 }
             }
+            // Apps do not hear gesture values yet.
+            Some(viewer_to_app::Body::Gesture(_)) => {}
             // A message from a newer viewer.
             None => {}
         }

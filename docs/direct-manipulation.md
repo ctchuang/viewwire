@@ -164,7 +164,8 @@ gestures the viewer runs, and must agree with it for those it does not.
    translation could replace the layer's transform, be added to it as a
    separate component, or apply to a dedicated property, such as an
    offset of a layer's content. A dedicated property is clearest for
-   scrolling.
+   scrolling. Step 2 chose replacement (design decision 12); scrolling
+   may still add a dedicated property.
 3. **Lazy content.** A scroll view whose content the app supplies as it
    comes into view needs the app to hear the offset soon enough to send
    the rows before they are seen, and the viewer to show something until
@@ -172,6 +173,8 @@ gestures the viewer runs, and must agree with it for those it does not.
 4. **How often the app hears a changing value**: each frame, which costs
    messages while scrolling, or only at the start and the end, which is
    too late for lazy content and for values the app shows elsewhere.
+   Step 2 reports at most once a frame, like movement (design decision
+   12).
 5. **Keyboard and accessibility.** Arrow keys on a focused slider, and
    screen readers changing a value, should move it the same way, which
    ties into keyboard input, not designed yet.
@@ -183,7 +186,8 @@ decisions recorded in `docs/design-decisions.md`:
 
 1. Pressed and hover looks applied by the viewer, used by `Button`:
    `SetLooks` (design decision 11).
-2. Gesture values with clamping and bindings, used by `Slider`.
+2. Gesture values with clamping and bindings, used by `Slider`:
+   `SetGestureValue` (design decision 12).
 3. Snap points and taps, used by `Toggle`.
 4. Momentum, and a `ScrollView` widget, after clipping.
 5. Rubber banding at the edges.

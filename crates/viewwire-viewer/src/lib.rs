@@ -21,7 +21,10 @@ mod value;
 pub use easing::CubicBezier;
 pub use error::Error;
 pub use matrix::Mat4;
-pub use scene::{DrawCommand, Eye, Highlight, PointerPhase, Quad, Scene};
+pub use scene::{
+    DrawCommand, Eye, GestureEvent, GesturePhase, Highlight, MAX_BINDINGS, PointerPhase, Quad,
+    Scene,
+};
 pub use value::{
     BlendMode, Color, Font, Gradient, GradientShape, GradientStop, HorizontalAlignment, Lens,
     Light, MAX_COLOR_COMPONENT, MAX_GRADIENT_STOPS, MAX_LENS_STRENGTH, MAX_MAGNITUDE, Rect, Shadow,
