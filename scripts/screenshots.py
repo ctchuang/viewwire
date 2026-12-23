@@ -111,6 +111,10 @@ CALCULATOR_ICON = (106, 106)
 CARDS_ICON = (251, 106)
 CALCULATOR_KEYS = {"7": (224, 278), "8": (308, 278), "×": (476, 278), "=": (476, 478)}
 CARD = (350, 300)
+CONTROLS_ICON = (396, 106)
+# The red slider's knob, and the end of its track.
+RED_KNOB = (308, 310)
+RED_END = (420, 310)
 
 
 @dataclass
@@ -145,6 +149,19 @@ class Click:
     y: float
 
 
+@dataclass
+class Press:
+    """Presses the mouse at (x, y), without releasing it."""
+
+    x: float
+    y: float
+
+
+@dataclass
+class Release:
+    """Releases the mouse where it is."""
+
+
 def key(label):
     return Click(*CALCULATOR_KEYS[label])
 
@@ -163,6 +180,16 @@ SCENES = {
         Wait(500),
     ],
     "cards": [Wait(500), Click(*CARDS_ICON), Wait(1500), Click(*CARD), Wait(1500)],
+    "slider": [
+        Wait(500),
+        Click(*CONTROLS_ICON),
+        Wait(1500),
+        Press(*RED_KNOB),
+        Move((RED_KNOB[0] + RED_END[0]) / 2, RED_KNOB[1]),
+        Move(*RED_END),
+        Release(),
+        Wait(500),
+    ],
     # Must draw what "home" draws.
     "gpu-crash": [Wait(500), CrashGpu(), Wait(500)],
 }
@@ -336,6 +363,15 @@ async def shoot_scene(browser, url, steps, path):
                 await asyncio.sleep(ROUND_TRIP_S)
             elif isinstance(step, Click):
                 await page.mouse.click(step.x, step.y)
+                await asyncio.sleep(ROUND_TRIP_S)
+                await advance(page, FRAME_MS)
+            elif isinstance(step, Press):
+                await page.mouse.move(step.x, step.y)
+                await page.mouse.down()
+                await asyncio.sleep(ROUND_TRIP_S)
+                await advance(page, FRAME_MS)
+            elif isinstance(step, Release):
+                await page.mouse.up()
                 await asyncio.sleep(ROUND_TRIP_S)
                 await advance(page, FRAME_MS)
             elif isinstance(step, CrashGpu):
