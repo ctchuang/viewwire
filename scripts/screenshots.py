@@ -113,8 +113,9 @@ CALCULATOR_KEYS = {"7": (224, 278), "8": (308, 278), "×": (476, 278), "=": (476
 CARD = (350, 300)
 CONTROLS_ICON = (396, 106)
 # The red slider's knob, and the end of its track.
-RED_KNOB = (308, 310)
-RED_END = (420, 310)
+RED_KNOB = (308, 284)
+RED_END = (420, 284)
+INVERT_TOGGLE = (480, 424)
 
 
 @dataclass
@@ -190,6 +191,7 @@ SCENES = {
         Release(),
         Wait(500),
     ],
+    "toggle": [Wait(500), Click(*CONTROLS_ICON), Wait(1500), Click(*INVERT_TOGGLE), Wait(500)],
     # Must draw what "home" draws.
     "gpu-crash": [Wait(500), CrashGpu(), Wait(500)],
 }
