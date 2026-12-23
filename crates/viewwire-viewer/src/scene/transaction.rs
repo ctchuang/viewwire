@@ -28,6 +28,8 @@ impl Scene {
                 return Err(error);
             }
         }
+        // Layers may have moved under the pointers, or gained or lost looks.
+        self.update_looks(now);
         Ok(())
     }
 }
@@ -204,8 +206,12 @@ impl Txn<'_> {
     }
 
     fn set_looks(&mut self, op: &v1::SetLooks) -> Result<(), Error> {
-        let looks = Looks::from_message(op)?;
-        self.layer_mut(op.layer_id)?.looks = looks.map(Box::new);
+        let mut looks = Looks::from_message(op)?;
+        let layer = self.layer_mut(op.layer_id)?;
+        if let (Some(looks), Some(old)) = (&mut looks, &layer.looks) {
+            looks.keep_mixes(old);
+        }
+        layer.looks = looks.map(Box::new);
         Ok(())
     }
 

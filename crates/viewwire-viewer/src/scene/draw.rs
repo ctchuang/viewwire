@@ -445,14 +445,24 @@ impl Scene {
 
             // Clamped: an animation can overshoot.
             let opacity = inherited.opacity
-                * displayed(layer.opacity, &layer.opacity_animation, now).clamp(0.0, 1.0);
+                * layer
+                    .with_looks(
+                        displayed(layer.opacity, &layer.opacity_animation, now),
+                        |look| look.opacity,
+                        now,
+                    )
+                    .clamp(0.0, 1.0);
             if opacity <= 0.0 {
                 // Nothing in this subtree can be visible.
                 continue;
             }
 
             let frame = displayed(layer.frame, &layer.frame_animation, now);
-            let transform = displayed(layer.transform, &layer.transform_animation, now);
+            let transform = layer.with_looks(
+                displayed(layer.transform, &layer.transform_animation, now),
+                |look| look.transform,
+                now,
+            );
             let local = Mat4::translation(frame.x, frame.y, 0.0).mul(&Mat4::from_transform(
                 &transform,
                 frame.width,
@@ -592,7 +602,11 @@ impl Scene {
                 // effect, where the image itself goes.
                 let (shadow_quad, shadow_opacity) =
                     composite.map_or((quad, opacity), |c| (c.quad, c.opacity));
-                let shadow = displayed(layer.shadow, &layer.shadow_animation, now);
+                let shadow = layer.with_looks(
+                    displayed(layer.shadow, &layer.shadow_animation, now),
+                    |look| look.shadow,
+                    now,
+                );
                 if shadow.color.alpha * shadow_opacity > 0.0 {
                     let mut color = shadow.color;
                     color.alpha *= shadow_opacity;
@@ -622,9 +636,13 @@ impl Scene {
                     }
                     None => layer.blend_mode,
                 };
-                let mut color = displayed(
-                    layer.background_color,
-                    &layer.background_color_animation,
+                let mut color = layer.with_looks(
+                    displayed(
+                        layer.background_color,
+                        &layer.background_color_animation,
+                        now,
+                    ),
+                    |look| look.background_color,
                     now,
                 );
                 color.alpha *= opacity;
@@ -670,7 +688,11 @@ impl Scene {
                 }
                 if let Some(text) = &layer.text {
                     let mut color = lit(
-                        displayed(layer.text_color, &layer.text_color_animation, now),
+                        layer.with_looks(
+                            displayed(layer.text_color, &layer.text_color_animation, now),
+                            |look| look.text_color,
+                            now,
+                        ),
                         light_factor,
                     );
                     color.alpha *= opacity;

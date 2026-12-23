@@ -1,5 +1,6 @@
 //! The scene graph, a tree of layers, as the viewer knows it: [`Scene`]
-//! holds the layers, `transaction` applies what the app sends, and `draw`
+//! holds the layers, `transaction` applies what the app sends, `looks`
+//! follows the pointers to show hover and pressed looks, and `draw`
 //! turns what is displayed into draw commands and hit tests presses.
 
 use std::collections::HashMap;
@@ -10,7 +11,7 @@ use crate::value::{
     BlendMode, Gradient, Light, Perspective, Properties, Shadow, SubtreeEffect, Transform,
 };
 use crate::{Color, Rect, Text};
-use looks::Looks;
+use looks::{Looks, Pointers};
 
 mod draw;
 mod looks;
@@ -20,6 +21,7 @@ mod transaction;
 mod tests;
 
 pub use draw::{DrawCommand, Eye, Highlight, Quad};
+pub use looks::PointerPhase;
 
 /// The default text color: opaque black.
 const BLACK: Color = Color {
@@ -171,9 +173,13 @@ impl Layer {
     }
 
     fn is_animating(&self, now: f64) -> bool {
-        self.frame_animation
+        self.looks
             .as_ref()
-            .is_some_and(|a| a.is_running(now))
+            .is_some_and(|looks| looks.is_running(now))
+            || self
+                .frame_animation
+                .as_ref()
+                .is_some_and(|a| a.is_running(now))
             || self
                 .opacity_animation
                 .as_ref()
@@ -244,6 +250,7 @@ impl Layer {
 pub struct Scene {
     layers: HashMap<u32, Layer>,
     root: Option<u32>,
+    pointers: Pointers,
 }
 
 /// The most layers a scene holds, which bounds the memory an app can make

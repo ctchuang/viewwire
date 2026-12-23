@@ -1,16 +1,88 @@
 //! A layer's hover and pressed looks: values the viewer shows on top of the
-//! layer's own while a pointer is over it or pressing it.
+//! layer's own while a pointer is over it or pressing it, and the pointers
+//! that decide when.
+
+use std::collections::{HashMap, HashSet};
 
 use viewwire_protocol::v1;
 
-use crate::value::{Properties, Shadow, Transform};
+use crate::value::{Lerp, Properties, Shadow, Transform};
 use crate::{Color, CubicBezier, Error};
+
+use super::{Layer, Scene};
+
+/// What a pointer did, as the viewer reports it to the app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointerPhase {
+    Down,
+    Move,
+    Up,
+    Cancel,
+    /// A pointer that is not down left the drawing area.
+    Leave,
+}
+
+/// A pointer the viewer knows of.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Pointer {
+    /// The layer it went down on, while it is down.
+    down_on: Option<u32>,
+    /// The layer it is over.
+    over: Option<u32>,
+}
+
+/// The pointers, and the layers whose looks are on because of them.
+#[derive(Debug, Default)]
+pub(crate) struct Pointers {
+    pointers: HashMap<u32, Pointer>,
+    pub(super) hovered: HashSet<u32>,
+    pressed: HashSet<u32>,
+}
 
 /// The looks of one layer, and how far each is shown.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Looks {
     pub hover: Option<Look>,
     pub pressed: Option<Look>,
+    pub hover_mix: Mix,
+    pub pressed_mix: Mix,
+}
+
+/// How far a look is shown, from 0 to 1, fading between the two.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Mix {
+    from: f32,
+    to: f32,
+    start: f64,
+    fade: Fade,
+}
+
+impl Mix {
+    fn value_at(&self, now: f64) -> f32 {
+        let elapsed = now - self.start;
+        if self.fade.duration <= 0.0 || elapsed >= self.fade.duration {
+            return self.to;
+        }
+        let mut t = (elapsed / self.fade.duration).max(0.0) as f32;
+        if let Some(curve) = &self.fade.easing {
+            t = curve.progress(t);
+        }
+        self.from + (self.to - self.from) * t
+    }
+
+    fn is_running(&self, now: f64) -> bool {
+        self.from != self.to && now - self.start < self.fade.duration
+    }
+
+    /// Fades from what is shown at `now` to `to`.
+    fn go(&mut self, to: f32, fade: Fade, now: f64) {
+        *self = Mix {
+            from: self.value_at(now),
+            to,
+            start: now,
+            fade,
+        };
+    }
 }
 
 /// Values to show, and the transitions to and from them.
@@ -50,6 +122,7 @@ impl Looks {
         let looks = Looks {
             hover: look(&op.hover)?,
             pressed: look(&op.pressed)?,
+            ..Looks::default()
         };
         Ok((looks.hover.is_some() || looks.pressed.is_some()).then_some(looks))
     }
@@ -96,5 +169,161 @@ impl Look {
             enter: fade(look.enter_ms, &look.enter_easing)?,
             exit: fade(look.exit_ms, &look.exit_easing)?,
         })
+    }
+}
+
+impl Looks {
+    pub fn is_running(&self, now: f64) -> bool {
+        self.hover_mix.is_running(now) || self.pressed_mix.is_running(now)
+    }
+
+    /// Keeps how far the looks of `old` were shown.
+    pub fn keep_mixes(&mut self, old: &Looks) {
+        self.hover_mix = old.hover_mix;
+        self.pressed_mix = old.pressed_mix;
+    }
+}
+
+impl Layer {
+    /// `value`, the layer's own displayed value, with its looks on top, as
+    /// far as each is shown at `now`.
+    pub(crate) fn with_looks<T: Lerp>(
+        &self,
+        value: T,
+        pick: impl Fn(&LookValues) -> Option<T>,
+        now: f64,
+    ) -> T {
+        let Some(looks) = &self.looks else {
+            return value;
+        };
+        let mut value = value;
+        for (look, mix) in [
+            (&looks.hover, &looks.hover_mix),
+            (&looks.pressed, &looks.pressed_mix),
+        ] {
+            let Some(target) = look.as_ref().and_then(|look| pick(&look.values)) else {
+                continue;
+            };
+            let shown = mix.value_at(now);
+            if shown > 0.0 {
+                value = value.lerp(target, shown).valid();
+            }
+        }
+        value
+    }
+}
+
+impl Scene {
+    /// Follows a pointer event at `now`, with `layer` the layer under the
+    /// pointer as [`Scene::hit_test`] found it, and starts showing or
+    /// hiding looks. Returns whether any look began or ended, so that the
+    /// scene must be drawn again.
+    pub fn pointer(
+        &mut self,
+        phase: PointerPhase,
+        pointer_id: u32,
+        layer: Option<u32>,
+        now: f64,
+    ) -> bool {
+        let pointers = &mut self.pointers.pointers;
+        match phase {
+            PointerPhase::Down => {
+                pointers.insert(
+                    pointer_id,
+                    Pointer {
+                        down_on: layer,
+                        over: layer,
+                    },
+                );
+            }
+            PointerPhase::Move => pointers.entry(pointer_id).or_default().over = layer,
+            // A mouse is still over what it released; a finger leaves
+            // afterwards.
+            PointerPhase::Up | PointerPhase::Cancel => {
+                pointers.insert(
+                    pointer_id,
+                    Pointer {
+                        down_on: None,
+                        over: layer,
+                    },
+                );
+            }
+            PointerPhase::Leave => {
+                pointers.remove(&pointer_id);
+            }
+        }
+        self.update_looks(now)
+    }
+
+    /// Starts showing the looks whose state began, and hiding those whose
+    /// state ended, as the pointers and the tree now are. Returns whether
+    /// any did.
+    pub(crate) fn update_looks(&mut self, now: f64) -> bool {
+        let mut hovered = HashSet::new();
+        let mut pressed = HashSet::new();
+        for pointer in self.pointers.pointers.values() {
+            let over = self.ancestors(pointer.over);
+            match pointer.down_on {
+                None => hovered.extend(
+                    over.into_iter()
+                        .filter(|id| self.has_look(*id, |looks| looks.hover.is_some())),
+                ),
+                Some(_) => {
+                    let down_on = self.ancestors(pointer.down_on);
+                    pressed.extend(down_on.into_iter().filter(|id| {
+                        over.contains(id) && self.has_look(*id, |looks| looks.pressed.is_some())
+                    }));
+                }
+            }
+        }
+        let mut changed = false;
+        for (on, was, hover) in [
+            (hovered, &mut self.pointers.hovered, true),
+            (pressed, &mut self.pointers.pressed, false),
+        ] {
+            for &id in on.symmetric_difference(was) {
+                let Some(looks) = self
+                    .layers
+                    .get_mut(&id)
+                    .and_then(|layer| layer.looks.as_mut())
+                else {
+                    continue;
+                };
+                let begins = on.contains(&id);
+                let (look, mix) = if hover {
+                    (&looks.hover, &mut looks.hover_mix)
+                } else {
+                    (&looks.pressed, &mut looks.pressed_mix)
+                };
+                let fade = look.as_ref().map_or_else(Fade::default, |look| {
+                    if begins { look.enter } else { look.exit }
+                });
+                mix.go(if begins { 1.0 } else { 0.0 }, fade, now);
+                changed = true;
+            }
+            *was = on;
+        }
+        changed
+    }
+
+    fn has_look(&self, id: u32, which: impl Fn(&Looks) -> bool) -> bool {
+        self.layers
+            .get(&id)
+            .and_then(|layer| layer.looks.as_deref())
+            .is_some_and(which)
+    }
+
+    /// `id` and its ancestors.
+    fn ancestors(&self, id: Option<u32>) -> Vec<u32> {
+        let mut ancestors = Vec::new();
+        let mut next = id;
+        while let Some(id) = next {
+            let Some(layer) = self.layers.get(&id) else {
+                break;
+            };
+            ancestors.push(id);
+            next = layer.parent;
+        }
+        ancestors
     }
 }
