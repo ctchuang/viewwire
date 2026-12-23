@@ -74,6 +74,12 @@ a one-line summary.
 - The layer-based `widgets::Button`; the widget tree's `Button` replaces
   it.
 
+### Fixed
+
+- WebGL 2 antialiased rounded corners narrower than a pixel, as on a
+  layer scaled down, differently from WebGPU: it now measures the edge
+  the same way.
+
 ### Security
 
 - The web viewer's page sets a Content Security Policy: scripts, styles,

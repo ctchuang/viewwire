@@ -75,11 +75,23 @@ float rounded_rect_distance(vec2 p, vec2 size, float r) {
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
+// The derivatives of v_local across the screen, taken at the start of main,
+// in uniform control flow. Window y points up in WebGL and down in WebGPU,
+// so dFdy is negated to step to the same neighbor as the WGSL shader.
+vec2 local_dx;
+vec2 local_dy;
+
 // How much of the fragment's pixel lies inside a rounded rectangle, from the
-// signed distance to its edge, so that its edge is antialiased.
+// signed distance to its edge, so that its edge is antialiased. As in the
+// WGSL shader, the distance is measured again one pixel over rather than
+// differentiated, which differs where a corner is narrower than a pixel.
 float rounded_rect_coverage(vec2 p, vec2 size, float r) {
     float d = rounded_rect_distance(p, size, r);
-    float pixel = max(length(vec2(dFdx(d), dFdy(d))), 1e-4);
+    vec2 change = vec2(
+        rounded_rect_distance(p + local_dx, size, r) - d,
+        rounded_rect_distance(p + local_dy, size, r) - d
+    );
+    float pixel = max(length(change), 1e-4);
     return clamp(0.5 - d / pixel, 0.0, 1.0);
 }
 
@@ -88,7 +100,7 @@ float frame_coverage() {
     if (v_corner_radius > 0.0) {
         return rounded_rect_coverage(v_local, v_box, v_corner_radius);
     }
-    vec2 pixel = max(fwidth(v_local), vec2(1e-4));
+    vec2 pixel = max(abs(local_dx) + abs(local_dy), vec2(1e-4));
     vec2 inside = clamp(min(v_local, v_box - v_local) / pixel + 0.5, 0.0, 1.0);
     return inside.x * inside.y;
 }
@@ -157,6 +169,8 @@ float blurred_rect() {
 }
 
 void main() {
+    local_dx = dFdx(v_local);
+    local_dy = -dFdy(v_local);
     float coverage = 1.0;
     vec4 color = v_color;
     if (v_kind == 0 || v_kind == 3 || v_kind == 4) {
