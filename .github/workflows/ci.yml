@@ -52,8 +52,12 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz
+      # The prebuilt cargo-fuzz is linked with musl and would build for musl,
+      # which the sanitizer does not support, so the target is given.
       - name: Fuzz the scene
-        run: cargo +nightly fuzz run scene -- -max_total_time=120 -rss_limit_mb=2048 -timeout=10
+        run: >-
+          cargo +nightly fuzz run --target x86_64-unknown-linux-gnu scene --
+          -max_total_time=120 -rss_limit_mb=2048 -timeout=10
       # The input that made it fail, to reproduce with
       # cargo +nightly fuzz run scene <file>.
       - uses: actions/upload-artifact@v4
