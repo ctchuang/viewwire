@@ -68,6 +68,11 @@ MANUAL_CLOCK = """
     frames.push(callback);
     return frames.length;
   };
+  window.__frame = () => {
+    const due = frames;
+    frames = [];
+    for (const callback of due) callback(now);
+  };
   window.__advance = (ms, step) => {
     const end = now + ms;
     while (now < end) {
@@ -85,7 +90,7 @@ FRAME_MS = 16
 # How long, in real time, the app has to answer a press or a movement.
 ROUND_TRIP_S = 0.25
 # How long, in real time, the page has to connect, receive its first
-# scene, and download its images.
+# scene, and download its pictures.
 LOAD_S = 3.0
 
 # Software rendering is slow, and a screenshot waits for a frame.
@@ -282,7 +287,7 @@ async def shoot_scene(browser, url, steps, path):
         # The page's Content Security Policy forbids inline styles, but not
         # setting one through the DOM.
         await page.evaluate("document.getElementById('viewwire-debug').style.display = 'none'")
-        await asyncio.sleep(LOAD_S)
+        await run_frames(page, LOAD_S)
         for step in steps:
             if isinstance(step, Wait):
                 await advance(page, step.ms, step=step.ms)
@@ -303,6 +308,16 @@ async def shoot_scene(browser, url, steps, path):
         await page.close()
     if errors:
         raise SystemExit(f"{path}: the page reported: {errors}")
+
+
+async def run_frames(page, seconds):
+    """Runs the page's animation frames for `seconds` of real time, without
+    the page's time passing, so that the viewer can connect and download
+    pictures, which it starts from its frames."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        await page.evaluate("__frame()")
+        await asyncio.sleep(0.1)
 
 
 async def advance(page, ms, step=FRAME_MS):
