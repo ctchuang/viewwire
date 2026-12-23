@@ -23,6 +23,7 @@
 mod app;
 mod app_view;
 mod button;
+mod drag;
 mod grid;
 mod image;
 mod label;
@@ -38,6 +39,7 @@ mod tree;
 pub use app::{AppAdapter, Cx, WidgetApp};
 pub use app_view::AppView;
 pub use button::{Button, ButtonStyle};
+pub use drag::{DRAG_SLOP, Drag, DragChange};
 pub use grid::{Cell, Grid, GridLayout};
 pub use image::Image;
 pub use label::Label;
