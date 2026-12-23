@@ -116,8 +116,10 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 
 ## Quality
 
-- [ ] Screenshots of the web viewer from a headless browser, for visual
-  checks and regression tests. (P2)
+- [x] Screenshots of the web viewer from a headless browser, for visual
+  checks and regression tests (`scripts/screenshots.py`). (P2)
+- [ ] Run the screenshot comparisons in CI, which needs Playwright and
+  Chrome there. (P3)
 - [ ] Measure performance with many layers (message size, frame rate). (P2)
 - [ ] Accessibility: carry enough meaning in the scene graph for screen
   readers. (P2)

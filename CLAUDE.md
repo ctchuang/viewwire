@@ -75,6 +75,14 @@ New code needs tests. Widgets and apps can be tested against a real
 `viewwire_viewer::Scene`, which validates transactions exactly as the viewer
 does and can hit-test presses.
 
+`./scripts/screenshots.py` draws a few scenes of the demo in headless
+Chrome, rendering in software, with both renderers, and checks that WebGPU
+and WebGL 2 draw the same pixels; with `--baseline <rev>` it also compares
+against that revision. Run it after changing what the viewer draws; it is
+slow (minutes), so it is not part of `check.sh`. It needs Playwright and
+Pillow (see the script). Screenshots go to `target/screenshots/` and are
+never committed.
+
 Record notable changes under `Unreleased` in [CHANGELOG.md](CHANGELOG.md).
 
 ## Commits

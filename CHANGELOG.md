@@ -24,6 +24,10 @@ a one-line summary.
 - `pointer_transparent`, a layer property that lets presses pass through
   the layer itself to the layers beneath it, while its children are still
   hit.
+- `scripts/screenshots.py` draws scenes of the demo in headless Chrome
+  with a clock that moves only when told, so the pixels are the same
+  every time, and compares WebGPU with WebGL 2, and a baseline revision
+  with the working tree.
 
 ### Changed
 
