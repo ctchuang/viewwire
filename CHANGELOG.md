@@ -23,6 +23,9 @@ a one-line summary.
   `SceneProxy::set_gesture_value` and `GestureValue`, and hears them with
   `App::gesture` and `Widget::gesture`; `Slider`'s knob follows the finger
   through one.
+- A Controls app in the demo launcher, whose sliders mix a color: the
+  knobs follow the finger on the viewer, and the swatch follows a round
+  trip later.
 - Widgets, which apps are built from instead of layers
   (`docs/widgets.md`). `Widgets` holds an app's widgets as a tree that is
   part of the scene graph, lays them out in one pass, passes pointer

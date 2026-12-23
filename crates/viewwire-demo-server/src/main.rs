@@ -7,6 +7,7 @@
 
 mod calculator;
 mod cards;
+mod controls;
 mod launcher;
 mod origin;
 mod remote_images;

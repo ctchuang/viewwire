@@ -39,7 +39,7 @@ use viewwire_sdk::{
     easing, hex, rect, rgba,
 };
 
-use crate::{calculator, cards};
+use crate::{calculator, cards, controls};
 
 mod glass;
 mod parts;
@@ -101,7 +101,7 @@ struct Entry {
     create: fn() -> Box<dyn App>,
 }
 
-const ENTRIES: [Entry; 2] = [
+const ENTRIES: [Entry; 3] = [
     Entry {
         name: "Calculator",
         glyph: "=",
@@ -113,6 +113,12 @@ const ENTRIES: [Entry; 2] = [
         glyph: "3D",
         color: 0x3d5a80,
         create: || Box::new(AppAdapter::new(cards::Cards::new())),
+    },
+    Entry {
+        name: "Controls",
+        glyph: "\u{2261}",
+        color: 0x5e5ce6,
+        create: || Box::new(AppAdapter::new(controls::Controls::new())),
     },
 ];
 
