@@ -116,6 +116,9 @@ CONTROLS_ICON = (396, 106)
 RED_KNOB = (308, 284)
 RED_END = (420, 284)
 INVERT_TOGGLE = (480, 424)
+LIST_ICON = (541, 106)
+# Over the list's rows.
+LIST_ROWS = (350, 500)
 
 
 @dataclass
@@ -163,6 +166,14 @@ class Release:
     """Releases the mouse where it is."""
 
 
+@dataclass
+class Wheel:
+    """Turns the wheel where the mouse is by (dx, dy) pixels."""
+
+    dx: float
+    dy: float
+
+
 def key(label):
     return Click(*CALCULATOR_KEYS[label])
 
@@ -192,6 +203,15 @@ SCENES = {
         Wait(500),
     ],
     "toggle": [Wait(500), Click(*CONTROLS_ICON), Wait(1500), Click(*INVERT_TOGGLE), Wait(500)],
+    # The rows scrolled, and clipped to the list's rounded corners.
+    "list": [
+        Wait(500),
+        Click(*LIST_ICON),
+        Wait(1500),
+        Move(*LIST_ROWS),
+        Wheel(0, 250),
+        Wait(500),
+    ],
     # Must draw what "home" draws.
     "gpu-crash": [Wait(500), CrashGpu(), Wait(500)],
 }
@@ -374,6 +394,10 @@ async def shoot_scene(browser, url, steps, path):
                 await advance(page, FRAME_MS)
             elif isinstance(step, Release):
                 await page.mouse.up()
+                await asyncio.sleep(ROUND_TRIP_S)
+                await advance(page, FRAME_MS)
+            elif isinstance(step, Wheel):
+                await page.mouse.wheel(step.dx, step.dy)
                 await asyncio.sleep(ROUND_TRIP_S)
                 await advance(page, FRAME_MS)
             elif isinstance(step, CrashGpu):
