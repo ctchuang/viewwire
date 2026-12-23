@@ -7,9 +7,12 @@ a few steps: pointer movement, presses, and time passing. The page's clock
 moves only when a step says so, and the browser renders in software, so a
 scene draws the same pixels every time.
 
-Two comparisons, neither of which needs images kept in the repository:
+Comparisons, none of which needs images kept in the repository:
 
 - WebGPU against WebGL 2, which must draw the same pixels, up to rounding.
+- A scene that crashes the browser's GPU process against one that does
+  not, which must draw the same pixels once the viewer has set its
+  renderer up again.
 - With --baseline REV, the same scenes drawn by revision REV, built in a
   worktree under the output directory, against the working tree.
 
@@ -128,6 +131,13 @@ class Move:
 
 
 @dataclass
+class CrashGpu:
+    """Crashes the browser's GPU process, and waits, without the page's
+    time passing, until the viewer has set its renderer up again and
+    downloaded its pictures again."""
+
+
+@dataclass
 class Click:
     """Presses and releases the mouse at (x, y)."""
 
@@ -153,7 +163,16 @@ SCENES = {
         Wait(500),
     ],
     "cards": [Wait(500), Click(*CARDS_ICON), Wait(1500), Click(*CARD), Wait(1500)],
+    # Must draw what "home" draws.
+    "gpu-crash": [Wait(500), CrashGpu(), Wait(500)],
 }
+
+# Scenes that must draw the same pixels as another scene.
+SAME_AS = {"gpu-crash": "home"}
+# How long, in real time, the viewer may take to set its renderer up again.
+RECOVERY_TIMEOUT_S = 60
+# How long, in real time, the viewer has to download its pictures again.
+PICTURES_S = 2.0
 
 
 def main():
@@ -180,6 +199,7 @@ def main():
         build(ROOT)
     shoot(ROOT, current, scenes)
     failures += compare_renderers(current, scenes)
+    failures += compare_same_scenes(current, scenes)
 
     if args.baseline:
         source = args.out / "baseline-src"
@@ -280,7 +300,16 @@ async def shoot_all(url, out, scenes):
 async def shoot_scene(browser, url, steps, path):
     page = await browser.new_page(viewport=VIEWPORT, device_scale_factor=DEVICE_SCALE)
     errors = []
-    page.on("console", lambda m: errors.append(m.text) if m.type in ("error", "warning") else None)
+    log = []
+    # Warnings are expected while the GPU is lost.
+    gpu_lost = False
+
+    def on_console(message):
+        log.append(message.text)
+        if message.type in ("error", "warning") and not gpu_lost:
+            errors.append(message.text)
+
+    page.on("console", on_console)
     try:
         await page.add_init_script(MANUAL_CLOCK)
         await page.goto(url)
@@ -300,6 +329,10 @@ async def shoot_scene(browser, url, steps, path):
                 await page.mouse.click(step.x, step.y)
                 await asyncio.sleep(ROUND_TRIP_S)
                 await advance(page, FRAME_MS)
+            elif isinstance(step, CrashGpu):
+                gpu_lost = True
+                await crash_gpu(browser, page, log)
+                gpu_lost = False
         # Draws whatever arrived after the last step.
         await advance(page, FRAME_MS)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -308,6 +341,23 @@ async def shoot_scene(browser, url, steps, path):
         await page.close()
     if errors:
         raise SystemExit(f"{path}: the page reported: {errors}")
+
+
+async def crash_gpu(browser, page, log):
+    session = await browser.new_browser_cdp_session()
+    try:
+        await session.send("Browser.crashGpuProcess")
+    finally:
+        await session.detach()
+    # The viewer notices the loss and sets its renderer up again in its
+    # animation frames, which run here without the page's time passing.
+    deadline = time.monotonic() + RECOVERY_TIMEOUT_S
+    while not any("the renderer was set up again" in line for line in log):
+        if time.monotonic() > deadline:
+            raise SystemExit("the viewer did not set its renderer up again")
+        await page.evaluate("__frame()")
+        await asyncio.sleep(0.1)
+    await run_frames(page, PICTURES_S)
 
 
 async def run_frames(page, seconds):
@@ -336,6 +386,28 @@ def compare_renderers(shots, scenes):
         print(f"{name}: WebGPU and WebGL 2 differ by up to {largest} at {count} pixels: {verdict}")
         if verdict != "ok":
             failures.append(f"{name}: the renderers differ by up to {largest}")
+    return failures
+
+
+def compare_same_scenes(shots, scenes):
+    """Compares each scene of SAME_AS with the scene it must match."""
+    failures = []
+    for renderer in ("webgpu", "webgl"):
+        for name, other in SAME_AS.items():
+            if name not in scenes or other not in scenes:
+                continue
+            largest, count = difference(
+                shots / renderer / f"{other}.png",
+                shots / renderer / f"{name}.png",
+                shots / "same-diff" / renderer / f"{name}.png",
+            )
+            verdict = "ok" if largest <= REVISION_TOLERANCE else "FAILED"
+            print(
+                f"{name} ({renderer}): differs from {other} at {count} pixels, "
+                f"by up to {largest}: {verdict}"
+            )
+            if verdict != "ok":
+                failures.append(f"{name} ({renderer}): differs from {other} by up to {largest}")
     return failures
 
 
