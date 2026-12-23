@@ -236,6 +236,58 @@ impl Transition {
     }
 }
 
+/// What the viewer shows a layer as, by itself, while a pointer hovers over
+/// it or presses it: values shown on top of the layer's own, and the
+/// transitions to and from them. See [`SceneProxy::set_looks`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Look {
+    props: Props,
+    enter: Transition,
+    exit: Transition,
+}
+
+impl Look {
+    /// Shows `props`, fading to them with `enter` when the state begins and
+    /// back with `exit` when it ends.
+    ///
+    /// # Panics
+    ///
+    /// If `props` sets anything other than opacity, background color, text
+    /// color, transform, and shadow, or a transition has a delay, repeats,
+    /// or reverses.
+    pub fn new(props: Props, enter: Transition, exit: Transition) -> Look {
+        let allowed = Props {
+            opacity: None,
+            background_color: None,
+            text_color: None,
+            transform: None,
+            shadow: None,
+            ..props.clone()
+        };
+        assert!(
+            allowed == Props::new(),
+            "a look sets only opacity, background color, text color, transform, and shadow"
+        );
+        for transition in [enter, exit] {
+            assert!(
+                transition.delay_ms == 0 && transition.plays == Some(1) && !transition.autoreverse,
+                "a look's transitions play once, without a delay"
+            );
+        }
+        Look { props, enter, exit }
+    }
+
+    fn into_message(self) -> v1::Look {
+        v1::Look {
+            properties: Some(self.props.into_message()),
+            enter_ms: self.enter.duration_ms,
+            enter_easing: self.enter.easing,
+            exit_ms: self.exit.duration_ms,
+            exit_easing: self.exit.easing,
+        }
+    }
+}
+
 /// Values an animation passes through on its way to its target, making it
 /// a timeline, as for a bounce that overshoots and settles.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -522,6 +574,21 @@ impl SceneProxy {
             autoreverse: transition.autoreverse,
             keyframes,
             keyframe_easings,
+        }));
+    }
+
+    /// Gives a layer the looks the viewer shows by itself, without a round
+    /// trip: `hover` while a pointer that is not down is over the layer or
+    /// one of its descendants, and `pressed` while a pointer that went down
+    /// on them is down and still over them. `None` removes a look. The app
+    /// still hears every pointer event, and the layer's own values do not
+    /// change.
+    pub fn set_looks(&mut self, id: LayerId, hover: Option<Look>, pressed: Option<Look>) {
+        self.node(id);
+        self.push(Kind::SetLooks(v1::SetLooks {
+            layer_id: id.0,
+            hover: hover.map(Look::into_message),
+            pressed: pressed.map(Look::into_message),
         }));
     }
 

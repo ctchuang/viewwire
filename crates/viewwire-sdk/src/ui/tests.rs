@@ -533,3 +533,38 @@ fn a_child_moved_away_survives_its_old_parent() {
     assert!(ui.exists(c));
     assert!(!ui.is_within(c, b));
 }
+
+#[test]
+fn looks_reach_the_viewer() {
+    let mut ui = SceneProxy::new();
+    let mut scene = Scene::new();
+    let layer = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 10.0, 10.0)));
+    ui.set_root(layer);
+    let quick = Transition::new(50, crate::easing::EASE_OUT);
+    let pressed = Look::new(Props::new().opacity(0.5), quick, quick);
+    ui.set_looks(layer, None, Some(pressed));
+    let transaction = ui.take_transaction().expect("a transaction");
+    match transaction.operations.last().and_then(|op| op.kind.clone()) {
+        Some(Kind::SetLooks(looks)) => {
+            assert_eq!(looks.layer_id, layer.get());
+            assert!(looks.hover.is_none());
+            assert_eq!(looks.pressed.expect("pressed").enter_ms, 50);
+        }
+        other => panic!("not looks: {other:?}"),
+    }
+    scene.apply(&transaction, 0.0).expect("viewer rejected");
+}
+
+#[test]
+#[should_panic(expected = "a look sets only")]
+fn a_look_cannot_set_other_properties() {
+    let quick = Transition::new(50, crate::easing::EASE_OUT);
+    Look::new(Props::new().corner_radius(4.0), quick, quick);
+}
+
+#[test]
+#[should_panic(expected = "without a delay")]
+fn a_look_fades_once_without_a_delay() {
+    let quick = Transition::new(50, crate::easing::EASE_OUT);
+    Look::new(Props::new().opacity(0.5), quick.delay(10), quick);
+}
