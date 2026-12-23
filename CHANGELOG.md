@@ -27,6 +27,7 @@ a one-line summary.
 - `Slider`, a widget for choosing a value by dragging a knob, and `Drag`,
   which follows a drag past a small slop for any widget that can be
   dragged.
+- `Toggle`, a switch that flips when tapped.
 - `scripts/screenshots.py` draws scenes of the demo in headless Chrome
   with a clock that moves only when told, so the pixels are the same
   every time, and compares WebGPU with WebGL 2, and a baseline revision

@@ -6,9 +6,10 @@
 //! graph, and has a [`Style`] for the look of that layer. Pointer events go
 //! to widgets through [`Widgets::pointer`], and widgets answer with the
 //! app's messages. The widgets so far are [`Stack`], [`Row`], [`Column`],
-//! [`Grid`], [`Spacer`], [`Label`], [`Image`], [`Button`], [`Slider`], [`AppView`],
-//! which runs another app, and [`Layers`], the escape hatch for drawing
-//! with layers directly; `docs/widgets.md` has the design.
+//! [`Grid`], [`Spacer`], [`Label`], [`Image`], [`Button`], [`Slider`],
+//! [`Toggle`], [`AppView`], which runs another app, and [`Layers`], the
+//! escape hatch for drawing with layers directly; `docs/widgets.md` has the
+//! design.
 //!
 //! An app made of widgets implements [`WidgetApp`], which [`AppAdapter`]
 //! runs as an [`App`](crate::App).
@@ -38,6 +39,7 @@ mod press;
 mod slider;
 mod stack;
 mod style;
+mod toggle;
 mod tree;
 
 pub use app::{AppAdapter, Cx, WidgetApp};
@@ -55,6 +57,7 @@ pub use press::{Press, PressChange};
 pub use slider::{KNOB_SIZE, Slider, SliderStyle};
 pub use stack::Stack;
 pub use style::Style;
+pub use toggle::{Toggle, ToggleStyle};
 pub use tree::{
     EventCx, LayoutCx, Response, Widget, WidgetId, WidgetMut, WidgetPointer, WidgetRef, Widgets,
 };
