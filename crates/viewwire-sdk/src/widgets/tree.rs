@@ -569,6 +569,13 @@ impl<M: 'static> LayoutCx<'_, M> {
         self.tree.node(self.id).layer
     }
 
+    /// A child's root layer, for a widget that binds it to a gesture
+    /// value, as a scroll view binds its content.
+    pub fn child_layer(&self, child: WidgetId) -> LayerId {
+        self.check_child(child);
+        self.tree.node(child).layer
+    }
+
     pub fn ui(&mut self) -> &mut SceneProxy {
         self.ui
     }

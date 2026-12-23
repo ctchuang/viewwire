@@ -24,6 +24,8 @@ a one-line summary.
   moves coasts on, slowing down at a deceleration rate, and a wheel over
   its handle moves it (design decision 15). The SDK sets them with
   `GestureValue::momentum` and `GestureValue::wheel`.
+- `ScrollView`, which clips its child and scrolls it along one axis on the
+  viewer, with a drag, a fling, or the wheel.
 
 ### Changed
 

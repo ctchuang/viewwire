@@ -1,0 +1,185 @@
+use viewwire_viewer::{GesturePhase as ViewerGesturePhase, PointerPhase as ViewerPhase, Scene};
+
+use super::*;
+use crate::widgets::{Button, ButtonStyle, Column, Sizing, WidgetId, WidgetRef, Widgets};
+use crate::{GesturePhase, PointerEvent, hex};
+
+const STYLE: ButtonStyle = ButtonStyle {
+    background: hex(0x333333),
+    pressed_background: hex(0x222222),
+    text: hex(0xffffff),
+};
+
+/// A view 200 high at the top left of the viewport, showing ten buttons
+/// 50 high, numbered from 0, that send their numbers: it scrolls by 300.
+struct Harness {
+    ui: SceneProxy,
+    scene: Scene,
+    widgets: Widgets<usize>,
+    view: WidgetRef<ScrollView>,
+    buttons: Vec<WidgetId>,
+}
+
+impl Harness {
+    fn new() -> Harness {
+        let mut ui = SceneProxy::new();
+        let mut widgets = Widgets::new();
+        let view = widgets.add(&mut ui, ScrollView::vertical());
+        widgets.set_sizing(view, Sizing::fixed(100.0, 200.0));
+        let column = widgets.add(&mut ui, Column::new());
+        let buttons: Vec<_> = (0..10)
+            .map(|i| {
+                let button = widgets.add(&mut ui, Button::new(&i.to_string(), STYLE).on_tap(i));
+                widgets.set_sizing(button, Sizing::fixed(100.0, 50.0));
+                button.id()
+            })
+            .collect();
+        widgets.set_children(&mut ui, column, &buttons);
+        let buttons = buttons.clone();
+        widgets.set_children(&mut ui, view, &[column.id()]);
+        let root = widgets.add(
+            &mut ui,
+            crate::widgets::Stack::new()
+                .align(crate::widgets::Align::Start, crate::widgets::Align::Start),
+        );
+        widgets.set_children(&mut ui, root, &[view.id()]);
+        widgets.set_root(&mut ui, root);
+        let mut harness = Harness {
+            ui,
+            scene: Scene::new(),
+            widgets,
+            view,
+            buttons,
+        };
+        harness.sync(0.0);
+        harness
+    }
+
+    fn sync(&mut self, now: f64) {
+        self.widgets.layout(&mut self.ui);
+        if let Some(transaction) = self.ui.take_transaction() {
+            self.scene
+                .apply(&transaction, now)
+                .expect("viewer rejected");
+        }
+    }
+
+    /// Reports a pointer event at `now` as the viewer does: to its scene,
+    /// then to the widgets, then the gesture values that changed.
+    fn pointer(&mut self, phase: PointerPhase, (x, y): (f32, f32), now: f64) -> Vec<usize> {
+        let layer = self.scene.hit_test(x, y, now);
+        let viewer_phase = match phase {
+            PointerPhase::Down => ViewerPhase::Down,
+            PointerPhase::Up => ViewerPhase::Up,
+            PointerPhase::Cancel => ViewerPhase::Cancel,
+            PointerPhase::Move => ViewerPhase::Move,
+            PointerPhase::Leave => ViewerPhase::Leave,
+        };
+        self.scene.pointer(viewer_phase, 1, layer, (x, y), now);
+        let event = PointerEvent {
+            phase,
+            pointer_id: 1,
+            x,
+            y,
+            layer: layer.and_then(LayerId::from_wire),
+        };
+        let mut messages = self.widgets.pointer(&mut self.ui, &event);
+        messages.extend(self.gestures());
+        self.sync(now);
+        messages
+    }
+
+    fn gestures(&mut self) -> Vec<usize> {
+        let mut messages = Vec::new();
+        for event in self.scene.take_gesture_events() {
+            let event = GestureEvent {
+                phase: match event.phase {
+                    ViewerGesturePhase::Began => GesturePhase::Began,
+                    ViewerGesturePhase::Changed => GesturePhase::Changed,
+                    ViewerGesturePhase::Ended => GesturePhase::Ended,
+                },
+                layer: LayerId::from_wire(event.layer).expect("a layer"),
+                value: event.value,
+            };
+            messages.extend(self.widgets.gesture(&mut self.ui, &event));
+        }
+        messages
+    }
+
+    fn offset(&self) -> f32 {
+        self.widgets.widget(self.view).offset()
+    }
+
+    /// The number of the button the viewer finds at (50, `y`) at `now`.
+    fn button_at(&self, y: f32, now: f64) -> Option<usize> {
+        let layer = LayerId::from_wire(self.scene.hit_test(50.0, y, now)?)?;
+        self.buttons
+            .iter()
+            .position(|&button| self.ui.is_within(layer, self.widgets.layer(button)))
+    }
+}
+
+#[test]
+fn its_range_is_the_content_beyond_the_view() {
+    let harness = Harness::new();
+    assert_eq!(harness.widgets.widget(harness.view).range(), 300.0);
+    assert_eq!(harness.button_at(25.0, 0.0), Some(0));
+    // The content below the view is clipped away.
+    assert_eq!(harness.button_at(225.0, 0.0), None);
+}
+
+#[test]
+fn a_drag_scrolls_the_content_on_the_viewer() {
+    let mut harness = Harness::new();
+    harness.pointer(PointerPhase::Down, (50.0, 150.0), 0.0);
+    harness.pointer(PointerPhase::Move, (50.0, 50.0), 10.0);
+    // The viewer has moved the content: button 2 is under y = 25 now.
+    assert_eq!(harness.button_at(25.0, 10.0), Some(2));
+    // Held still, then released: no momentum.
+    let messages = harness.pointer(PointerPhase::Up, (50.0, 50.0), 500.0);
+    assert!(messages.is_empty(), "no button was tapped");
+    assert!((harness.offset() - 100.0).abs() < 1e-3);
+}
+
+#[test]
+fn a_fling_coasts_and_the_app_hears_where_it_stops() {
+    let mut harness = Harness::new();
+    harness.pointer(PointerPhase::Down, (50.0, 150.0), 0.0);
+    harness.pointer(PointerPhase::Move, (50.0, 130.0), 10.0);
+    harness.pointer(PointerPhase::Move, (50.0, 110.0), 20.0);
+    harness.pointer(PointerPhase::Up, (50.0, 110.0), 20.0);
+    // 2 logical pixels per millisecond carry it to the end.
+    assert_eq!(harness.offset(), 300.0);
+    // Where it was released, 40 down, it starts.
+    assert_eq!(harness.button_at(25.0, 20.0), Some(1));
+    assert_eq!(harness.button_at(25.0, 5000.0), Some(6));
+}
+
+#[test]
+fn a_tap_still_reaches_a_button() {
+    let mut harness = Harness::new();
+    harness.pointer(PointerPhase::Down, (50.0, 75.0), 0.0);
+    harness.pointer(PointerPhase::Move, (50.0, 77.0), 10.0);
+    assert_eq!(harness.pointer(PointerPhase::Up, (50.0, 77.0), 20.0), [1]);
+}
+
+#[test]
+fn the_wheel_scrolls() {
+    let mut harness = Harness::new();
+    let layer = harness.scene.hit_test(50.0, 75.0, 0.0);
+    assert!(harness.scene.wheel(layer, (0.0, 120.0), 0.0));
+    harness.gestures();
+    assert!((harness.offset() - 120.0).abs() < 1e-3);
+}
+
+#[test]
+fn the_app_can_scroll_the_content() {
+    let mut harness = Harness::new();
+    harness
+        .widgets
+        .get(&mut harness.ui, harness.view)
+        .scroll_to(1000.0);
+    harness.sync(0.0);
+    assert_eq!(harness.offset(), 300.0);
+    assert_eq!(harness.button_at(25.0, 0.0), Some(6));
+}

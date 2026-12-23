@@ -74,8 +74,11 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [ ] Decide which widgets let presses through by default: today each
   widget that covers others sets `pointer_transparent` itself
   ([open points](docs/scene-graph.md#open-points)). (P1)
-- [ ] Scroll view, after clipping. Momentum and rubber banding must run on
-  the viewer ([direct manipulation](docs/direct-manipulation.md)). (P1)
+- [x] Scroll view, after clipping, with momentum and the wheel on the
+  viewer ([direct manipulation](docs/direct-manipulation.md)). (P1)
+- [ ] Rubber banding at a scroll view's ends, with springs
+  ([direct manipulation](docs/direct-manipulation.md), step 5). (P1)
+- [ ] Lazy lists: rows the app supplies as they come into view. (P2)
 - [ ] Animated layout (`animate_layout`), designed in
   [widgets.md](docs/widgets.md#layout). (P2)
 

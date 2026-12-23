@@ -129,6 +129,7 @@ right-hand columns name the closest counterparts.
 | `Button` | Shows content and sends a message when tapped | `Button` | `UIButton` | `Button` |
 | `Slider` | Chooses a value from 0 to 1 by dragging a knob | `SeekBar` | `UISlider` | `Slider` |
 | `Toggle` | A switch that flips when tapped or dragged | `Switch` | `UISwitch` | `Switch` |
+| `ScrollView` | Shows part of its child, scrolled by a drag, a fling, or the wheel | `ScrollView` | `UIScrollView` | `verticalScroll` |
 | `AppView` | Runs another app inside it, the widget form of `Embedded` | | | |
 | `Particles` | The particle effect that exists today, as a widget | | | |
 | `Layers` | A widget whose layers the app makes itself: the escape hatch | `SurfaceView` | | `AndroidView` |
@@ -140,7 +141,7 @@ Planned, each after what it needs:
 
 | Widget | Needs |
 |---|---|
-| `ScrollView`, then lazy lists | Clipping and viewer-side momentum (TODO) |
+| Lazy lists | The app hearing the scroll offset soon enough to send rows (TODO) |
 | `TextField` | Keyboard and text input (TODO) |
 
 Custom widgets implement the `Widget` trait; a custom layout, such as the
@@ -227,8 +228,8 @@ if it were not.
 
 ### Interception
 
-A widget that drags, such as a future scroll view, needs a pointer its
-child already captured: a press on a button inside a list may become a
+A widget that drags, such as a scroll view, needs a pointer its child
+already captured: a press on a button inside a list may become a
 scroll. An ancestor can declare that it **intercepts**: it then sees the
 movements of pointers its descendants captured, first. When it takes a
 pointer over, the descendant receives a cancellation, so the button
@@ -282,7 +283,13 @@ things in the protocol let the viewer respond by itself instead (see
   its message from there. It still captures the pointer on the press, so
   that the widgets around it do not see the drag. `Toggle` does the same
   with a relative gesture value that snaps to off and on, and that a tap
-  flips.
+  flips. `ScrollView` clips its content and puts on its layer a relative
+  gesture value with momentum that takes the wheel, bound to the
+  content's translation. Its offset in logical pixels is the value times
+  the content's length beyond the view. A press inside goes to the
+  content as usual, and the scroll view intercepts it once it moves
+  beyond the slop along the axis, so that a button pressed at the start
+  of a scroll does not send its message.
 
 ### Messages
 
