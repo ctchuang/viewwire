@@ -94,6 +94,23 @@ fn dragging_the_handle_changes_the_value_and_reports_it() {
 }
 
 #[test]
+fn changes_the_app_has_not_heard_are_reported_once() {
+    let mut scene = sliding_tree(0.0);
+    scene.pointer(PointerPhase::Down, 1, Some(1), (20.0, 50.0), 0.0);
+    scene.pointer(PointerPhase::Move, 1, None, (30.0, 50.0), 0.0);
+    scene.pointer(PointerPhase::Move, 1, None, (70.0, 50.0), 0.0);
+    let events = scene.take_gesture_events();
+    let phases: Vec<_> = events
+        .iter()
+        .map(|event| (event.phase, event.value))
+        .collect();
+    assert_eq!(
+        phases,
+        [(GesturePhase::Began, 0.0), (GesturePhase::Changed, 0.625)]
+    );
+}
+
+#[test]
 fn a_press_on_a_descendant_starts_the_gesture() {
     let mut scene = sliding_tree(0.0);
     scene.pointer(PointerPhase::Down, 1, Some(3), (20.0, 50.0), 0.0);

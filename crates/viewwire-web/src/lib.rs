@@ -23,10 +23,10 @@ use std::rc::Rc;
 
 use prost::Message;
 use viewwire_protocol::v1::{
-    AppToViewer, PointerEvent as PointerMessage, ViewerToApp, Viewport, app_to_viewer,
-    pointer_event::Phase, viewer_to_app,
+    AppToViewer, GestureEvent as GestureMessage, PointerEvent as PointerMessage, ViewerToApp,
+    Viewport, app_to_viewer, gesture_event, pointer_event::Phase, viewer_to_app,
 };
-use viewwire_viewer::{DrawCommand, PointerPhase, Scene};
+use viewwire_viewer::{DrawCommand, GesturePhase, PointerPhase, Scene};
 use wasm_bindgen::prelude::*;
 use web_sys::{
     BinaryType, CloseEvent, HtmlCanvasElement, MessageEvent, PointerEvent, WebSocket, Window,
@@ -275,6 +275,24 @@ impl Viewer {
             y,
             layer_id,
         }));
+        self.send_gestures();
+    }
+
+    /// Reports the gesture values that pointers changed, after the pointer
+    /// events that changed them.
+    fn send_gestures(&mut self) {
+        for event in self.scene.take_gesture_events() {
+            let phase = match event.phase {
+                GesturePhase::Began => gesture_event::Phase::Began,
+                GesturePhase::Changed => gesture_event::Phase::Changed,
+                GesturePhase::Ended => gesture_event::Phase::Ended,
+            };
+            self.send(viewer_to_app::Body::Gesture(GestureMessage {
+                phase: phase.into(),
+                layer_id: event.layer,
+                value: event.value,
+            }));
+        }
     }
 
     fn frame(&mut self) {

@@ -177,11 +177,23 @@ impl Scene {
             Phase::Move => GesturePhase::Changed,
         };
         let value = gesture.value;
-        self.gesture_events.push(GestureEvent {
+        let event = GestureEvent {
             phase: event_phase,
             layer: handle,
             value,
-        });
+        };
+        // Changes the app has not heard yet are reported once, with the
+        // latest value, as movement is.
+        match self.gesture_events.last_mut() {
+            Some(last)
+                if event_phase == GesturePhase::Changed
+                    && last.phase == GesturePhase::Changed
+                    && last.layer == handle =>
+            {
+                *last = event;
+            }
+            _ => self.gesture_events.push(event),
+        }
         value != before
     }
 
