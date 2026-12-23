@@ -30,6 +30,9 @@ flowchart LR
   device plays it on its own clock.
 - **Secure.** Code, data, credentials, and the libraries the app uses
   stay on the server. The device only renders the output on screen.
+  The viewer draws what an app sends, text included, on the GPU and
+  never turns it into HTML or JavaScript, so it cannot inject a script
+  into the page: there is no cross-site scripting (XSS).
 - **A small viewer.** Even when an app has gigabytes of data on the
   server, the browser only needs to download the web viewer, once: a
   WebAssembly module and its JavaScript glue, about 145 KB compressed
