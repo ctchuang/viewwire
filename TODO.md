@@ -13,8 +13,11 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [ ] Editable text fields: decide open question 6 first. (P2)
 - [x] Hover, reported as movement while no pointer is down. (P2)
 - [ ] Cursor shape. (P2)
-- [ ] Respond to input on the viewer without a round trip: decide open
-  question 4 first. (P2)
+- [ ] Respond to input on the viewer without a round trip, so that
+  knobs, toggles, pressed looks, and scrolling follow the finger: decide
+  open question 4 first, starting from the
+  [direct manipulation proposal](docs/direct-manipulation.md). Scroll
+  views depend on it. (P1)
 
 ## Rendering
 
@@ -66,13 +69,11 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   pointer capture, hover, and messages; stacks, rows, columns, grids,
   labels, images, buttons, particles, app views, and layers. (P1)
 - [x] Dragging (`Drag`), with `Slider` and `Toggle`. (P1)
-- [ ] Let a slider's knob follow the pointer on the viewer, so it does
-  not trail the finger by a round trip on a slow connection. (P2)
 - [ ] Decide which widgets let presses through by default: today each
   widget that covers others sets `pointer_transparent` itself
   ([open points](docs/scene-graph.md#open-points)). (P1)
-- [ ] Scroll view, after pointer movement and clipping. Momentum must run
-  on the viewer, so it may need a new protocol concept. (P1)
+- [ ] Scroll view, after clipping. Momentum and rubber banding must run on
+  the viewer ([direct manipulation](docs/direct-manipulation.md)). (P1)
 - [ ] Animated layout (`animate_layout`), designed in
   [widgets.md](docs/widgets.md#layout). (P2)
 

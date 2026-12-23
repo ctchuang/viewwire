@@ -229,6 +229,21 @@ ambient capability, small and auditable, portable.
 4. **General scripting on the viewer.** Most expressive, but it is
    executing app-supplied code, which the philosophy rules out.
 
+[direct-manipulation.md](direct-manipulation.md) (2026-12-23) develops
+option 2 for dragging and scrolling: gesture values, numbers on the viewer
+that gestures drive, with bounds, clamping or rubber banding at the edges,
+momentum, snap points, and layer properties bound to them by linear maps.
+A slider's knob, a toggle, and a scroll view built on them follow the
+finger without a round trip. It raises more that is hard:
+
+- **Rubber banding and momentum** are defined by formulas and springs
+  whose feel depends on several parameters together; it is not clear that
+  a fixed set of parametric models covers every widget apps need.
+- **Competing gestures**, such as a slider inside a scroll view, must be
+  resolved on the viewer within the first few pixels of movement.
+- **The app's state** must follow what the viewer did, and lazy content
+  must arrive before it is scrolled into view.
+
 ### Related questions
 
 - How does the app learn what the viewer did on its own, if it needs to?
