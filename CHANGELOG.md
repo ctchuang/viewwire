@@ -51,6 +51,9 @@ a one-line summary.
   and images only from the page's origin, no inline script, and Trusted
   Types. Its style and script move from `index.html` to `viewer.css` and
   `main.js`.
+- The demo server refuses a WebSocket upgrade whose `Origin` is not the
+  host it was sent to, so that another site cannot open a session in the
+  user's name.
 
 ## [0.1.7] - 2026-12-21
 

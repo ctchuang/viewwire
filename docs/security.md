@@ -120,7 +120,7 @@ anything else from the device.
 
 These are not done yet:
 
-- The demo server has no authentication and does not check the WebSocket's
-  `Origin`. It is a demo, not a template for production.
+- The demo server has no authentication. It does check the WebSocket's
+  `Origin` against `Host`, in `crates/viewwire-demo-server/src/origin.rs`.
 - Neither side limits the size or rate of messages beyond the defaults of
   the WebSocket libraries.

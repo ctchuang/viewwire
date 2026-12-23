@@ -84,6 +84,9 @@ certificate from Let's Encrypt by itself, on Debian or Ubuntu:
    `encode` compresses responses, which makes the viewer's download
    about a quarter of its size. Caddy compresses only text by default,
    and not WebAssembly, the largest file, hence the list of types.
+   `reverse_proxy` passes the `Host` header on unchanged, which the demo
+   server needs: it refuses a WebSocket whose page's origin is not the
+   host it was sent to.
 
 4. Run the demo server on that local port only, so that it is reachable
    through the proxy alone:

@@ -8,6 +8,7 @@
 mod calculator;
 mod cards;
 mod launcher;
+mod origin;
 mod remote_images;
 
 use std::net::SocketAddr;
@@ -16,8 +17,8 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::http::{HeaderValue, header};
-use axum::response::Response;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeader;
@@ -121,7 +122,10 @@ async fn main() {
     }
 }
 
-async fn upgrade(socket: WebSocketUpgrade) -> Response {
+async fn upgrade(headers: HeaderMap, socket: WebSocketUpgrade) -> Response {
+    if !origin::allowed(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     socket.on_upgrade(|socket| {
         run_session(
             socket,
