@@ -639,3 +639,56 @@ points, momentum, and rubber banding.
   from the viewer rather than computing it from pointer events.
 - Toggles, scroll views, and pagers will extend `SetGestureValue` with
   snap points, taps, relative values, and edges.
+
+## 13. Toggles are relative gesture values with snap points and taps
+
+**Status:** Accepted\
+**Date:** 2026-12-24
+
+### Context
+
+`Toggle` flipped only when the app heard the tap, a round trip later, and
+its knob could not be dragged. Step 3 of
+[direct manipulation](direct-manipulation.md) gives gesture values what a
+toggle needs.
+
+### Decision
+
+- A **relative** gesture value starts where it is and moves as far as the
+  pointer does, instead of jumping to the pointer.
+- **Snap points**, up to 16, are values the gesture value settles on when
+  released: the nearest of them.
+- A **tap**, a press that goes up within 4 logical pixels of where it went
+  down, can move the value to the next snap point instead, wrapping from
+  the highest to the lowest.
+- One **transition**, a duration and an easing, moves the value when no
+  pointer drags it: to a snap point after a release, and to a value the
+  app sets.
+- The `GestureEvent` that ends a gesture carries the snap point, so the
+  app knows the outcome at once, while the value is still moving there.
+
+### Rationale
+
+- A toggle is a value from 0 to 1, snapping to either end, that a tap
+  flips and a drag can move; with these three additions, it needs nothing
+  of its own on the viewer.
+- Relative values are what scrolling will need too.
+- A duration and an easing are how every other transition in the
+  protocol is described. Springs can come later with momentum, which
+  needs them.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| A toggle operation on the viewer | Each kind of control would need its own operation |
+| Springs for settling now | A second way to describe motion, before anything needs it |
+| Reporting the end only when the value arrives | The app would learn the outcome a transition later |
+| Taps that toggle between two values only | Next snap point covers a toggle and also, for example, a three-way switch |
+
+### Consequences
+
+- `Toggle` flips on the viewer when tapped, and its knob follows a drag.
+- The app can still turn a toggle on or off; the knob slides there with
+  the transition.
+

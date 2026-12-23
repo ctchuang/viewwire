@@ -23,7 +23,7 @@ mod transaction;
 mod tests;
 
 pub use draw::{DrawCommand, Eye, Highlight, Quad};
-pub use gestures::{GestureEvent, GesturePhase, MAX_BINDINGS};
+pub use gestures::{GestureEvent, GesturePhase, MAX_BINDINGS, MAX_SNAP_POINTS};
 pub use looks::PointerPhase;
 
 /// The default text color: opaque black.

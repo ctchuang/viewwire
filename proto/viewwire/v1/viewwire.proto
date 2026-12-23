@@ -595,10 +595,17 @@ message Look {
 // at most one gesture value: a later binding of the same layer replaces
 // an earlier one.
 //
+// A relative value starts from where it is and moves with the pointer, as
+// a toggle's knob does, instead of jumping to the pointer. On release the
+// value settles on the nearest snap point, if there are any; a tap, a
+// press released within 4 logical pixels of where it went down, can move
+// it to the next snap point instead.
+//
 // Each SetGestureValue replaces the handle's gesture value and its
-// bindings. Its `value` is shown at once, unless a gesture is in progress
-// on the handle, which keeps its value; the app hears the value it ends
-// with. Removing the handle removes its gesture value and its bindings.
+// bindings. Its `value` moves there with `transition`, unless a gesture is
+// in progress on the handle, which keeps its value; the app hears the
+// value it ends with. Removing the handle removes its gesture value and
+// its bindings.
 message SetGestureValue {
   // The handle. Setting a gesture value on a layer that does not exist is
   // invalid.
@@ -620,6 +627,28 @@ message SetGestureValue {
 
   // At most 16.
   repeated GestureBinding bindings = 6;
+
+  // Whether the value moves with the pointer from where it is, instead of
+  // jumping to the pointer.
+  bool relative = 7;
+
+  // Values from 0 to 1 that the value settles on when it is released: the
+  // nearest of them. At most 16.
+  repeated float snap_points = 8;
+
+  enum Tap {
+    // A tap settles on the nearest snap point, as a release does.
+    TAP_NEAREST = 0;
+    // A tap moves the value to the next snap point above it, or to the
+    // lowest after the highest, as a toggle flips.
+    TAP_NEXT_SNAP_POINT = 1;
+  }
+  Tap tap = 9;
+
+  // How the value moves when no pointer drags it: settling on a snap point
+  // after a release, and to a value the app sets. None moves it at once.
+  uint32 transition_ms = 10;
+  CubicBezier transition_easing = 11;
 }
 
 // Values a layer shows at either end of a gesture value.
@@ -760,8 +789,8 @@ message GestureEvent {
     // A pointer went down on the handle; `value` is where it put the value.
     PHASE_BEGAN = 1;
     PHASE_CHANGED = 2;
-    // The pointer went up or was cancelled; `value` is the final value,
-    // which the viewer keeps showing.
+    // The pointer went up or was cancelled; `value` is the final value:
+    // the snap point the value settles on, if it has snap points.
     PHASE_ENDED = 3;
   }
   Phase phase = 1;

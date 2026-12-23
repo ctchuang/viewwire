@@ -23,8 +23,37 @@ fn gesture(value: f32, bindings: Vec<v1::GestureBinding>) -> v1::Operation {
             end: 90.0,
             value,
             bindings,
+            ..Default::default()
         })),
     }
+}
+
+/// The gesture value of [`gesture`] as a toggle's: relative, settling on 0
+/// or 1 in 100 ms, and flipped by a tap.
+fn switch(value: f32) -> v1::Operation {
+    let mut op = gesture(value, vec![knob()]);
+    if let Some(Kind::SetGestureValue(op)) = &mut op.kind {
+        op.relative = true;
+        op.snap_points = vec![1.0, 0.0];
+        op.tap = v1::set_gesture_value::Tap::NextSnapPoint.into();
+        op.transition_ms = 100;
+    }
+    op
+}
+
+fn switch_tree(value: f32) -> Scene {
+    let mut scene = small_tree();
+    scene.apply(&tx(vec![switch(value)]), 0.0).unwrap();
+    scene
+}
+
+/// Where layer 2 is drawn at `now`.
+fn x_of_2_at(scene: &Scene, now: f64) -> f32 {
+    draw(scene, now)
+        .into_iter()
+        .find(|(rect, _)| rect.y == 11.0)
+        .map(|(rect, _)| rect.x)
+        .expect("layer 2 is drawn")
 }
 
 fn knob() -> v1::GestureBinding {
@@ -37,11 +66,7 @@ fn knob() -> v1::GestureBinding {
 
 /// Where layer 2 is drawn: it is the fill that is 5 wide and at y = 11.
 fn x_of_2(scene: &Scene) -> f32 {
-    draw(scene, 0.0)
-        .into_iter()
-        .find(|(rect, _)| rect.y == 11.0)
-        .map(|(rect, _)| rect.x)
-        .expect("layer 2 is drawn")
+    x_of_2_at(scene, 0.0)
 }
 
 fn sliding_tree(value: f32) -> Scene {
@@ -195,5 +220,98 @@ fn rejects_invalid_gesture_values() {
     assert_eq!(
         scene.apply(&tx(vec![gesture(1.5, Vec::new())]), 0.0),
         Err(Error::OutOfRange("value"))
+    );
+}
+
+#[test]
+fn a_relative_value_moves_from_where_it_is() {
+    let mut scene = sliding_tree(0.5);
+    if let Some(Kind::SetGestureValue(op)) = &mut gesture(0.5, vec![knob()]).kind {
+        op.relative = true;
+        let set = v1::Operation {
+            kind: Some(Kind::SetGestureValue(op.clone())),
+        };
+        scene.apply(&tx(vec![set]), 0.0).unwrap();
+    }
+    // A press at the start does not move it there.
+    scene.pointer(PointerPhase::Down, 1, Some(1), (20.0, 50.0), 0.0);
+    assert_eq!(x_of_2(&scene), 11.0 + 40.0);
+    // 20 to the right is a quarter of the range.
+    scene.pointer(PointerPhase::Move, 1, None, (40.0, 50.0), 0.0);
+    assert_eq!(x_of_2(&scene), 11.0 + 60.0);
+    // It still stops at the end.
+    scene.pointer(PointerPhase::Move, 1, None, (400.0, 50.0), 0.0);
+    assert_eq!(x_of_2(&scene), 11.0 + 80.0);
+}
+
+#[test]
+fn a_release_settles_on_the_nearest_snap_point() {
+    let mut scene = switch_tree(0.0);
+    scene.pointer(PointerPhase::Down, 1, Some(1), (20.0, 50.0), 0.0);
+    scene.pointer(PointerPhase::Move, 1, None, (70.0, 50.0), 0.0);
+    scene.take_gesture_events();
+    scene.pointer(PointerPhase::Up, 1, None, (70.0, 50.0), 0.0);
+    let ended = scene.take_gesture_events();
+    assert_eq!((ended[0].phase, ended[0].value), (GesturePhase::Ended, 1.0));
+    // It moves there with the transition, from 50 of 80 to 80.
+    assert_eq!(x_of_2_at(&scene, 0.0), 11.0 + 50.0);
+    let mut out = Vec::new();
+    assert!(scene.draw(50.0, &mut out), "still moving");
+    assert_eq!(x_of_2_at(&scene, 50.0), 11.0 + 65.0);
+    assert_eq!(x_of_2_at(&scene, 100.0), 11.0 + 80.0);
+    assert!(!scene.draw(100.0, &mut out));
+}
+
+#[test]
+fn a_tap_moves_to_the_next_snap_point() {
+    let mut scene = switch_tree(0.0);
+    for (expected, now) in [(1.0, 0.0), (0.0, 200.0)] {
+        // A tap may move a little.
+        scene.pointer(PointerPhase::Down, 1, Some(1), (20.0, 50.0), now);
+        scene.pointer(PointerPhase::Move, 1, None, (23.0, 50.0), now);
+        scene.pointer(PointerPhase::Up, 1, None, (23.0, 50.0), now);
+        let events = scene.take_gesture_events();
+        let ended = events.last().expect("an end");
+        assert_eq!((ended.phase, ended.value), (GesturePhase::Ended, expected));
+    }
+    assert_eq!(x_of_2_at(&scene, 300.0), 11.0);
+}
+
+#[test]
+fn a_press_stops_a_settling_value_where_it_is_shown() {
+    let mut scene = switch_tree(0.0);
+    scene.pointer(PointerPhase::Down, 1, Some(1), (20.0, 50.0), 0.0);
+    scene.pointer(PointerPhase::Up, 1, None, (20.0, 50.0), 0.0);
+    // Halfway to 1, a press holds it there.
+    scene.pointer(PointerPhase::Down, 1, Some(1), (20.0, 50.0), 50.0);
+    assert_eq!(x_of_2_at(&scene, 100.0), 11.0 + 40.0);
+}
+
+#[test]
+fn the_app_moves_a_value_with_its_transition() {
+    let mut scene = switch_tree(0.0);
+    scene.apply(&tx(vec![switch(1.0)]), 0.0).unwrap();
+    assert_eq!(x_of_2_at(&scene, 50.0), 11.0 + 40.0);
+    assert_eq!(x_of_2_at(&scene, 100.0), 11.0 + 80.0);
+}
+
+#[test]
+fn rejects_invalid_snap_points() {
+    let mut scene = small_tree();
+    let mut op = switch(0.0);
+    if let Some(Kind::SetGestureValue(op)) = &mut op.kind {
+        op.snap_points = vec![0.5; MAX_SNAP_POINTS + 1];
+    }
+    assert_eq!(
+        scene.apply(&tx(vec![op]), 0.0),
+        Err(Error::OutOfRange("number of snap points"))
+    );
+    let mut op = switch(0.0);
+    if let Some(Kind::SetGestureValue(op)) = &mut op.kind {
+        op.snap_points = vec![1.5];
+    }
+    assert_eq!(
+        scene.apply(&tx(vec![op]), 0.0),
+        Err(Error::OutOfRange("snap point"))
     );
 }

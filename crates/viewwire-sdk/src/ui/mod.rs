@@ -714,6 +714,7 @@ impl SceneProxy {
                     at_end: Some(at_end.into_message()),
                 })
                 .collect(),
+            ..Default::default()
         }));
     }
 

@@ -109,7 +109,7 @@ impl Txn<'_> {
             Some(Kind::SetRoot(op)) => self.select_root(op.id),
             Some(Kind::Animate(op)) => self.animate(op, now),
             Some(Kind::SetLooks(op)) => self.set_looks(op),
-            Some(Kind::SetGestureValue(op)) => self.set_gesture_value(op),
+            Some(Kind::SetGestureValue(op)) => self.set_gesture_value(op, now),
             // An operation from a newer protocol version that this viewer
             // does not know.
             None => Ok(()),
@@ -225,18 +225,14 @@ impl Txn<'_> {
         Ok(())
     }
 
-    fn set_gesture_value(&mut self, op: &v1::SetGestureValue) -> Result<(), Error> {
+    fn set_gesture_value(&mut self, op: &v1::SetGestureValue, now: f64) -> Result<(), Error> {
         let (mut gesture, bindings) = Gesture::from_message(op)?;
         for (id, _) in &bindings {
             self.layer(*id)?;
         }
         let handle = self.layer_mut(op.layer_id)?;
         if let Some(old) = handle.gesture.take() {
-            // A gesture in progress keeps its pointer and its value.
-            if old.pointer.is_some() {
-                gesture.pointer = old.pointer;
-                gesture.value = old.value;
-            }
+            gesture.replace(&old, now);
             self.unbind(op.layer_id, &old.bound)?;
         }
         self.layer_mut(op.layer_id)?.gesture = Some(Box::new(gesture));

@@ -58,7 +58,17 @@ pub(crate) struct Mix {
 }
 
 impl Mix {
-    fn value_at(&self, now: f64) -> f32 {
+    /// Shows `value`, without fading.
+    pub(super) fn at(value: f32) -> Mix {
+        Mix {
+            from: value,
+            to: value,
+            start: 0.0,
+            fade: Fade::default(),
+        }
+    }
+
+    pub(super) fn value_at(&self, now: f64) -> f32 {
         let elapsed = now - self.start;
         if self.fade.duration <= 0.0 || elapsed >= self.fade.duration {
             return self.to;
@@ -70,12 +80,12 @@ impl Mix {
         self.from + (self.to - self.from) * t
     }
 
-    fn is_running(&self, now: f64) -> bool {
+    pub(super) fn is_running(&self, now: f64) -> bool {
         self.from != self.to && now - self.start < self.fade.duration
     }
 
     /// Fades from what is shown at `now` to `to`.
-    fn go(&mut self, to: f32, fade: Fade, now: f64) {
+    pub(super) fn go(&mut self, to: f32, fade: Fade, now: f64) {
         *self = Mix {
             from: self.value_at(now),
             to,

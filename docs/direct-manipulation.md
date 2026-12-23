@@ -188,7 +188,8 @@ decisions recorded in `docs/design-decisions.md`:
    `SetLooks` (design decision 11).
 2. Gesture values with clamping and bindings, used by `Slider`:
    `SetGestureValue` (design decision 12).
-3. Snap points and taps, used by `Toggle`.
+3. Snap points and taps, used by `Toggle`: relative values, snap points,
+   taps, and a transition (design decision 13).
 4. Momentum, and a `ScrollView` widget, after clipping.
 5. Rubber banding at the edges.
 6. Competing gestures, for scroll views that contain sliders or other

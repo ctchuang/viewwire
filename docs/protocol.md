@@ -651,6 +651,10 @@ trip.
 | `start`, `end` | Positions along the axis where the value is 0 and 1 |
 | `value` | The value, from 0 to 1 |
 | `bindings` | Up to 16 layers, each with the values it shows at 0 (`at_start`) and at 1 (`at_end`) |
+| `relative` | Whether the value moves with the pointer from where it is, instead of jumping to the pointer |
+| `snap_points` | Up to 16 values from 0 to 1 that the value settles on when released |
+| `tap` | `TAP_NEAREST`, or `TAP_NEXT_SNAP_POINT` to move to the next snap point on a tap |
+| `transition_ms`, `transition_easing` | How the value moves when no pointer drags it |
 
 The rules:
 
@@ -660,31 +664,46 @@ The rules:
    cancelled, the value is the pointer's position along the axis, in the
    handle's coordinates as displayed, mapped from `start` and `end` to 0
    and 1, and clamped to 0 to 1. The value jumps to the pointer when it
-   goes down, as a slider's knob jumps to where its track is pressed.
-2. **Bound layers follow the value.** A binding makes a layer show the
+   goes down, as a slider's knob jumps to where its track is pressed. A
+   `relative` value instead starts where it is and moves as far as the
+   pointer does, as a toggle's knob does. A press on a value that is still
+   moving stops it where it is shown.
+2. **A release settles the value.** When the pointer goes up or is
+   cancelled, a value with snap points moves to the nearest of them, with
+   the transition. A tap, a press that goes up within 4 logical pixels of
+   where it went down, moves it to the next snap point above the nearest,
+   or to the lowest after the highest, if `tap` is
+   `TAP_NEXT_SNAP_POINT`: with snap points at 0 and 1, a tap flips it.
+3. **Bound layers follow the value.** A binding makes a layer show the
    values in `at_start` at 0 and those in `at_end` at 1, interpolated in
    between, instead of its own values for those properties; its looks are
    shown on top. A binding sets the same properties at both ends, and only
    the properties a look may set. A layer is bound to at most one value:
    a later binding of the same layer replaces an earlier one.
-3. **The app hears the value.** The viewer sends a `GestureEvent` when a
+4. **The app hears the value.** The viewer sends a `GestureEvent` when a
    gesture begins, each time the value changes, at most once a frame like
-   movement, and when it ends, with the final value. The pointer's own
+   movement, and when it ends, with the final value: the snap point it
+   settles on, even while it is still moving there. The pointer's own
    events still go to the app as usual.
-4. **The app can set the value, but not under the finger.** Each
-   `SetGestureValue` replaces the value and the bindings, and its value is
-   shown at once, unless a gesture is in progress on the handle, which
-   keeps its value.
-5. **Removing the handle removes its gesture value**, and the layers it
+5. **The app can set the value, but not under the finger.** Each
+   `SetGestureValue` replaces the value and the bindings, and the value
+   moves to the new one with the transition, at once without one, unless
+   a gesture is in progress on the handle, which keeps its value.
+6. **Removing the handle removes its gesture value**, and the layers it
    bound show their own values again.
 
 ### Design notes
 
 - **This is step 2 of direct manipulation** (see
   [direct-manipulation.md](direct-manipulation.md)), and its smallest
-  useful part: clamping and linear bindings, enough for a slider. Snap
-  points, taps, momentum, and rubber banding are later steps, which will
-  add fields to `SetGestureValue`.
+  useful part: clamping and linear bindings, enough for a slider. Step 3
+  added relative values, snap points, and taps, for a toggle. Momentum
+  and rubber banding are later steps, which will add fields to
+  `SetGestureValue`.
+- **The transition is a curve, not a spring.** A duration and an easing,
+  as everywhere else in the protocol, are enough for a toggle. Springs
+  come with rubber banding, which needs them to keep the speed of a
+  fling.
 - **Bindings replace values rather than add to them.** It is the simplest
   rule to state and implement, and it leaves no question of how a bound
   transform combines with the layer's own. A layer that needs both a
@@ -725,8 +744,8 @@ The following are invalid:
   properties include anything other than `opacity`, `background_color`,
   `text_color`, `transform`, and `shadow`
 - A `SetGestureValue` on a layer that does not exist, whose `start` and
-  `end` are equal, whose `value` is outside 0 to 1, with more than 16
-  bindings, or with a binding of a layer that does not exist, whose ends
+  `end` are equal, whose `value` or a snap point is outside 0 to 1, with
+  more than 16 snap points or bindings, or with a binding of a layer that does not exist, whose ends
   set different properties, or that sets a property a look may not set
 - A negative `child_perspective` or `corner_radius`
 - A shadow radius outside 0 to 1000, a light strength (diffuse, ambient, or

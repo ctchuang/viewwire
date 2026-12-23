@@ -570,7 +570,7 @@ impl Scene {
         let mut animating = false;
         self.walk(
             now,
-            |layer| animating |= layer.is_animating(now),
+            |layer| animating |= layer.is_animating(now) || self.bound_value_moves(layer, now),
             |visit| {
                 let placed = match visit {
                     Visit::Layer(placed) => placed,
