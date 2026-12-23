@@ -227,6 +227,15 @@ def build(tree):
 def checkout(rev, source):
     """Checks `rev` out in a worktree at `source`, reusing it if it exists."""
     print(f"==> checking out {rev} in {source}")
+    # Resolved here, since a name such as HEAD means something else inside
+    # the worktree.
+    rev = subprocess.run(
+        ["git", "rev-parse", "--verify", f"{rev}^{{commit}}"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
     if (source / ".git").exists():
         subprocess.run(["git", "checkout", "--quiet", "--detach", rev], cwd=source, check=True)
     else:
