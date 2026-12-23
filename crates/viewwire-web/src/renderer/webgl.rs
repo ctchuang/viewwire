@@ -32,20 +32,22 @@ const VERTEX_SHADER: &str = include_str!("shaders/layers.vert");
 const FRAGMENT_SHADER: &str = include_str!("shaders/layers.frag");
 
 /// Attribute names, in the order of [`ATTRIBUTES`].
-const ATTRIBUTE_NAMES: [&str; 13] = [
+const ATTRIBUTE_NAMES: [&str; 15] = [
     "a_position",
     "a_uv",
     "a_local",
     "a_box",
     "a_rect",
-    "a_sigma",
-    "a_corner_radius",
-    "a_kind",
+    "a_shape",
     "a_color",
     "a_toward_eye",
     "a_normal",
     "a_light",
     "a_specular",
+    "a_clip0",
+    "a_clip0_box",
+    "a_clip1",
+    "a_clip1_box",
 ];
 
 pub struct WebGl {

@@ -13,6 +13,10 @@ in vec3 v_toward_eye;
 flat in vec3 v_normal;
 flat in vec3 v_light;
 flat in vec3 v_specular;
+in vec3 v_clip0;
+flat in vec3 v_clip0_box;
+in vec3 v_clip1;
+flat in vec3 v_clip1_box;
 uniform sampler2D u_texture;
 // One row per gradient: two texels of stop positions, then the stops'
 // premultiplied colors. Unused stops repeat the last one.
@@ -85,24 +89,40 @@ vec2 local_dy;
 // signed distance to its edge, so that its edge is antialiased. As in the
 // WGSL shader, the distance is measured again one pixel over rather than
 // differentiated, which differs where a corner is narrower than a pixel.
-float rounded_rect_coverage(vec2 p, vec2 size, float r) {
+// dx and dy are the derivatives of p across the screen.
+float rounded_rect_coverage(vec2 p, vec2 size, float r, vec2 dx, vec2 dy) {
     float d = rounded_rect_distance(p, size, r);
     vec2 change = vec2(
-        rounded_rect_distance(p + local_dx, size, r) - d,
-        rounded_rect_distance(p + local_dy, size, r) - d
+        rounded_rect_distance(p + dx, size, r) - d,
+        rounded_rect_distance(p + dy, size, r) - d
     );
     float pixel = max(length(change), 1e-4);
     return clamp(0.5 - d / pixel, 0.0, 1.0);
 }
 
+// How much of the fragment's pixel lies inside the rectangle from the
+// origin to size with corners of radius r.
+float rect_coverage(vec2 p, vec2 size, float r, vec2 dx, vec2 dy) {
+    if (r > 0.0) {
+        return rounded_rect_coverage(p, size, r, dx, dy);
+    }
+    vec2 pixel = max(abs(dx) + abs(dy), vec2(1e-4));
+    vec2 inside = clamp(min(p, size - p) / pixel + 0.5, 0.0, 1.0);
+    return inside.x * inside.y;
+}
+
 // How much of the fragment's pixel lies inside the frame.
 float frame_coverage() {
-    if (v_corner_radius > 0.0) {
-        return rounded_rect_coverage(v_local, v_box, v_corner_radius);
+    return rect_coverage(v_local, v_box, v_corner_radius, local_dx, local_dy);
+}
+
+// How much of the fragment's pixel lies inside a clip whose width, height,
+// and corner radius are box, at p in its coordinates.
+float clip_coverage(vec2 p, vec3 box, vec2 dx, vec2 dy) {
+    if (box.x < 0.0) {
+        return 1.0;
     }
-    vec2 pixel = max(abs(local_dx) + abs(local_dy), vec2(1e-4));
-    vec2 inside = clamp(min(v_local, v_box - v_local) / pixel + 0.5, 0.0, 1.0);
-    return inside.x * inside.y;
+    return rect_coverage(p, box.xy, box.z, dx, dy);
 }
 
 // Where a lens with strength and radii in v_rect shows the image at uv, in
@@ -144,7 +164,7 @@ float blurred_rect() {
     vec2 p = v_local - v_rect.xy;
     float r = min(v_corner_radius, 0.5 * min(v_rect.z, v_rect.w));
     if (v_sigma < 0.01) {
-        return rounded_rect_coverage(p, v_rect.zw, r);
+        return rounded_rect_coverage(p, v_rect.zw, r, local_dx, local_dy);
     }
     if (r <= 0.0) {
         float k = 0.70710678 / v_sigma;
@@ -171,6 +191,12 @@ float blurred_rect() {
 void main() {
     local_dx = dFdx(v_local);
     local_dy = -dFdy(v_local);
+    vec2 clip0 = v_clip0.xy / v_clip0.z;
+    vec2 clip0_dx = dFdx(clip0);
+    vec2 clip0_dy = -dFdy(clip0);
+    vec2 clip1 = v_clip1.xy / v_clip1.z;
+    vec2 clip1_dx = dFdx(clip1);
+    vec2 clip1_dy = -dFdy(clip1);
     float coverage = 1.0;
     vec4 color = v_color;
     if (v_kind == 0 || v_kind == 3 || v_kind == 4) {
@@ -211,5 +237,7 @@ void main() {
         float brightness = v_specular.z * color.a;
         color.rgb = min(color.rgb + highlight * brightness, max(color.rgb, vec3(brightness)));
     }
+    coverage *= clip_coverage(clip0, v_clip0_box, clip0_dx, clip0_dy)
+        * clip_coverage(clip1, v_clip1_box, clip1_dx, clip1_dy);
     o_color = color * coverage;
 }

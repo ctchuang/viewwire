@@ -27,22 +27,28 @@ struct VertexInput {
     // gradient, its geometry in fractions of the frame: start and end, or
     // center and radii. For an image through a lens: its strength and radii.
     @location(4) rect: vec4<f32>,
-    // Standard deviation of a shadow's blur. For a gradient, its row.
-    @location(5) sigma: f32,
-    // Radius of the corners of the frame and of the shadow's rectangle.
-    @location(6) corner_radius: f32,
-    // 0: fill, 1: text, 2: shadow, 3: linear gradient, 4: radial gradient,
-    // 5: offscreen image through a lens, 6: downloaded picture.
-    @location(7) kind: f32,
-    @location(8) color: vec4<f32>,
+    // x: the standard deviation of a shadow's blur, or for a gradient, its
+    // row. y: the radius of the corners of the frame and of the shadow's
+    // rectangle. z: the kind of quad, 0: fill, 1: text, 2: shadow, 3: linear
+    // gradient, 4: radial gradient, 5: offscreen image through a lens,
+    // 6: downloaded picture.
+    @location(5) shape: vec3<f32>,
+    @location(6) color: vec4<f32>,
     // The highlight: the vector toward the eye (not normalized), the unit
     // normal, the unit vector toward the light, the strength (0 for none),
     // the shininess, and the brightness, which the highlight is multiplied
     // by and colors are clamped to.
-    @location(9) toward_eye: vec3<f32>,
-    @location(10) normal: vec3<f32>,
-    @location(11) light: vec3<f32>,
-    @location(12) specular: vec3<f32>,
+    @location(7) toward_eye: vec3<f32>,
+    @location(8) normal: vec3<f32>,
+    @location(9) light: vec3<f32>,
+    @location(10) specular: vec3<f32>,
+    // The position in each clipping layer's coordinates, homogeneous x, y,
+    // and w, and the clip's width, height, and corner radius, all -1 for no
+    // clip.
+    @location(11) clip0: vec3<f32>,
+    @location(12) clip0_box: vec3<f32>,
+    @location(13) clip1: vec3<f32>,
+    @location(14) clip1_box: vec3<f32>,
 }
 
 struct Varyings {
@@ -59,6 +65,10 @@ struct Varyings {
     @location(9) @interpolate(flat) normal: vec3<f32>,
     @location(10) @interpolate(flat) light: vec3<f32>,
     @location(11) @interpolate(flat) specular: vec3<f32>,
+    @location(12) clip0: vec3<f32>,
+    @location(13) @interpolate(flat) clip0_box: vec3<f32>,
+    @location(14) clip1: vec3<f32>,
+    @location(15) @interpolate(flat) clip1_box: vec3<f32>,
 }
 
 @vertex
@@ -69,14 +79,18 @@ fn vertex_main(a: VertexInput) -> Varyings {
     v.local = a.local;
     v.frame_size = a.frame_size;
     v.rect = a.rect;
-    v.sigma = a.sigma;
-    v.corner_radius = a.corner_radius;
-    v.kind = u32(a.kind + 0.5);
+    v.sigma = a.shape.x;
+    v.corner_radius = a.shape.y;
+    v.kind = u32(a.shape.z + 0.5);
     v.color = a.color;
     v.toward_eye = a.toward_eye;
     v.normal = a.normal;
     v.light = a.light;
     v.specular = a.specular;
+    v.clip0 = a.clip0;
+    v.clip0_box = a.clip0_box;
+    v.clip1 = a.clip1;
+    v.clip1_box = a.clip1_box;
     return v;
 }
 
@@ -150,14 +164,29 @@ fn rounded_rect_coverage(p: vec2<f32>, size: vec2<f32>, r: f32, dx: vec2<f32>, d
     return clamp(0.5 - d / pixel, 0.0, 1.0);
 }
 
-// How much of the fragment's pixel lies inside the frame.
-fn frame_coverage(v: Varyings, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
-    if (v.corner_radius > 0.0) {
-        return rounded_rect_coverage(v.local, v.frame_size, v.corner_radius, dx, dy);
+// How much of the fragment's pixel lies inside the rectangle from the
+// origin to size with corners of radius r.
+fn rect_coverage(p: vec2<f32>, size: vec2<f32>, r: f32, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
+    if (r > 0.0) {
+        return rounded_rect_coverage(p, size, r, dx, dy);
     }
     let pixel = max(abs(dx) + abs(dy), vec2<f32>(1e-4));
-    let inside = clamp(min(v.local, v.frame_size - v.local) / pixel + 0.5, vec2<f32>(0.0), vec2<f32>(1.0));
+    let inside = clamp(min(p, size - p) / pixel + 0.5, vec2<f32>(0.0), vec2<f32>(1.0));
     return inside.x * inside.y;
+}
+
+// How much of the fragment's pixel lies inside the frame.
+fn frame_coverage(v: Varyings, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
+    return rect_coverage(v.local, v.frame_size, v.corner_radius, dx, dy);
+}
+
+// How much of the fragment's pixel lies inside a clip whose width, height,
+// and corner radius are box, at p in its coordinates.
+fn clip_coverage(p: vec2<f32>, box: vec3<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
+    if (box.x < 0.0) {
+        return 1.0;
+    }
+    return rect_coverage(p, box.xy, box.z, dx, dy);
 }
 
 // Where a lens with strength and radii in v.rect shows the image at uv, in
@@ -228,6 +257,12 @@ fn fragment_main(v: Varyings) -> @location(0) vec4<f32> {
     // In uniform control flow, before any branch.
     let dx = dpdx(v.local);
     let dy = dpdy(v.local);
+    let clip0 = v.clip0.xy / v.clip0.z;
+    let clip0_dx = dpdx(clip0);
+    let clip0_dy = dpdy(clip0);
+    let clip1 = v.clip1.xy / v.clip1.z;
+    let clip1_dx = dpdx(clip1);
+    let clip1_dy = dpdy(clip1);
     let uv = select(v.uv, lens_uv(v), v.kind == 5u);
     let texel = textureSample(text_texture, text_sampler, uv);
 
@@ -268,5 +303,7 @@ fn fragment_main(v: Varyings) -> @location(0) vec4<f32> {
         let limit = max(color.rgb, vec3<f32>(brightness));
         color = vec4<f32>(min(color.rgb + highlight * brightness, limit), color.a);
     }
+    coverage *= clip_coverage(clip0, v.clip0_box, clip0_dx, clip0_dy)
+        * clip_coverage(clip1, v.clip1_box, clip1_dx, clip1_dy);
     return color * coverage;
 }

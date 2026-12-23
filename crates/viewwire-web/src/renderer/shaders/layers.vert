@@ -15,14 +15,12 @@ in vec2 a_box;
 // its geometry in fractions of the frame: start and end, or center and
 // radii. For an image through a lens: its strength and radii.
 in vec4 a_rect;
-// Standard deviation of a shadow's blur. For a gradient, its row in the
-// gradient texture.
-in float a_sigma;
-// Radius of the corners of the frame and of the shadow's rectangle.
-in float a_corner_radius;
-// 0: fill, 1: text, 2: shadow, 3: linear gradient, 4: radial gradient,
-// 5: offscreen image through a lens, 6: downloaded picture.
-in float a_kind;
+// x: the standard deviation of a shadow's blur, or for a gradient, its row
+// in the gradient texture. y: the radius of the corners of the frame and of
+// the shadow's rectangle. z: the kind of quad, 0: fill, 1: text, 2: shadow,
+// 3: linear gradient, 4: radial gradient, 5: offscreen image through a
+// lens, 6: downloaded picture.
+in vec3 a_shape;
 in vec4 a_color;
 // The highlight: the vector toward the eye (not normalized), the unit normal,
 // the unit vector toward the light, the strength (0 for none), the
@@ -32,6 +30,12 @@ in vec3 a_toward_eye;
 in vec3 a_normal;
 in vec3 a_light;
 in vec3 a_specular;
+// The position in each clipping layer's coordinates, homogeneous x, y, and
+// w, and the clip's width, height, and corner radius, all -1 for no clip.
+in vec3 a_clip0;
+in vec3 a_clip0_box;
+in vec3 a_clip1;
+in vec3 a_clip1_box;
 out vec2 v_uv;
 out vec2 v_local;
 flat out vec2 v_box;
@@ -44,6 +48,10 @@ out vec3 v_toward_eye;
 flat out vec3 v_normal;
 flat out vec3 v_light;
 flat out vec3 v_specular;
+out vec3 v_clip0;
+flat out vec3 v_clip0_box;
+out vec3 v_clip1;
+flat out vec3 v_clip1_box;
 
 void main() {
     gl_Position = vec4(a_position.xy, 0.0, a_position.z);
@@ -51,12 +59,16 @@ void main() {
     v_local = a_local;
     v_box = a_box;
     v_rect = a_rect;
-    v_sigma = a_sigma;
-    v_corner_radius = a_corner_radius;
-    v_kind = int(a_kind + 0.5);
+    v_sigma = a_shape.x;
+    v_corner_radius = a_shape.y;
+    v_kind = int(a_shape.z + 0.5);
     v_color = a_color;
     v_toward_eye = a_toward_eye;
     v_normal = a_normal;
     v_light = a_light;
     v_specular = a_specular;
+    v_clip0 = a_clip0;
+    v_clip0_box = a_clip0_box;
+    v_clip1 = a_clip1;
+    v_clip1_box = a_clip1_box;
 }

@@ -373,7 +373,7 @@ fn a_picture_covers_its_frame_and_is_cropped_on_the_overflowing_sides() {
         width,
         height,
         corner_radius: 0.0,
-        clips: [None; viewwire_viewer::MAX_CLIPS],
+        clips: [None; MAX_CLIPS],
     };
     // 4:1 on 2:1: half the width shows, in the middle.
     let wide = cover_uv(&quad(100.0, 50.0), [0.0, 0.0, 100.0, 50.0], (400, 100));
@@ -405,4 +405,43 @@ fn a_picture_is_drawn_once_it_has_loaded() {
     assert_eq!(&vertex[16..20], &[1.0; 4]);
     // 4:1 on the 2:1 frame: the middle half of its width.
     assert_eq!(&vertex[3..5], &[0.25, 0.0]);
+}
+
+#[test]
+fn vertices_carry_where_they_are_in_their_clips() {
+    // The root, 100 by 50 at the origin, clips its child, moved right by 10.
+    let root = v1::LayerProperties {
+        frame: Some(v1::Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 50.0,
+        }),
+        corner_radius: Some(8.0),
+        clips_children: Some(true),
+        ..Default::default()
+    };
+    let child = v1::LayerProperties {
+        background_color: white(),
+        transform: Some(v1::Transform {
+            translate_x: 10.0,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let (frame, _) = frame_with(vec![child], root, false);
+    // Only the child is drawn: the root has no background.
+    assert_eq!(frame.vertices.len(), VERTICES_PER_QUAD * VERTEX_FLOATS);
+    let clip = |vertex: usize| {
+        let v = &frame.vertices[vertex * VERTEX_FLOATS + 32..][..2 * 6];
+        v.to_vec()
+    };
+    // The first vertex is the child's top left, the second its top right.
+    assert_eq!(
+        clip(0),
+        [
+            10.0, 0.0, 1.0, 100.0, 50.0, 8.0, 0.0, 0.0, 1.0, -1.0, -1.0, -1.0
+        ]
+    );
+    assert_eq!(&clip(1)[..3], &[110.0, 0.0, 1.0]);
 }

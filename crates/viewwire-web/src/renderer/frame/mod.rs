@@ -22,7 +22,7 @@ use std::rc::Rc;
 
 use viewwire_viewer::{
     BlendMode, Color, DrawCommand, Font, Gradient, GradientShape, Highlight, HorizontalAlignment,
-    MAX_GRADIENT_STOPS, Quad, Rect, SubtreeEffect, Text, VerticalAlignment,
+    MAX_CLIPS, MAX_GRADIENT_STOPS, Quad, Rect, SubtreeEffect, Text, VerticalAlignment,
 };
 
 /// Floats per vertex: homogeneous clip x, y, w; texture u, v; local x, y;
@@ -30,25 +30,32 @@ use viewwire_viewer::{
 /// gradient's geometry, or an effect's parameters); sigma (or a gradient's
 /// row); corner radius; kind; premultiplied red, green, blue, alpha; then
 /// the highlight: toward the eye x, y, z; normal x, y, z; light x, y, z;
-/// strength; shininess; brightness.
-pub const VERTEX_FLOATS: usize = 32;
+/// strength; shininess; brightness; then for each of [`MAX_CLIPS`] clips,
+/// the homogeneous x, y, and w of the position in the clipping layer's
+/// coordinates, and the clip's width, height, and corner radius, which are
+/// all -1 for no clip.
+pub const VERTEX_FLOATS: usize = 32 + 6 * MAX_CLIPS;
 pub const VERTICES_PER_QUAD: usize = 6;
 /// Each vertex attribute: its offset in floats and its number of floats, in
 /// shader location order.
-pub const ATTRIBUTES: [(usize, usize); 13] = [
+/// WebGL 2 guarantees only 16 attributes, so the sigma, corner radius, and
+/// kind share one.
+pub const ATTRIBUTES: [(usize, usize); 15] = [
     (0, 3),  // position
     (3, 2),  // uv
     (5, 2),  // local
     (7, 2),  // box
     (9, 4),  // rect
-    (13, 1), // sigma
-    (14, 1), // corner radius
-    (15, 1), // kind
+    (13, 3), // sigma, corner radius, kind
     (16, 4), // color
     (20, 3), // toward eye
     (23, 3), // normal
     (26, 3), // light
     (29, 3), // specular
+    (32, 3), // first clip's position
+    (35, 3), // first clip's size and corner radius
+    (38, 3), // second clip's position
+    (41, 3), // second clip's size and corner radius
 ];
 /// How far a fill with rounded corners extends past its frame, in logical
 /// pixels, so that the fragment shader antialiases its straight edges too,
@@ -638,6 +645,22 @@ fn push_quad(
                 ]);
             }
             None => vertices.extend_from_slice(&[0.0; 12]),
+        }
+        for clip in &quad.clips {
+            match clip {
+                Some(clip) => {
+                    let [cx, cy, _, cw] = clip.transform.project(x, y);
+                    vertices.extend_from_slice(&[
+                        cx,
+                        cy,
+                        cw,
+                        clip.width,
+                        clip.height,
+                        clip.corner_radius,
+                    ]);
+                }
+                None => vertices.extend_from_slice(&[0.0, 0.0, 1.0, -1.0, -1.0, -1.0]),
+            }
         }
     }
 }
