@@ -21,11 +21,15 @@ if [ "$found" != "$wanted" ]; then
     exit 1
 fi
 
-cargo build -p viewwire-web --target wasm32-unknown-unknown --release
+# A page that runs another build reloads when it connects again.
+build_id="$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+VIEWWIRE_BUILD_ID="$build_id" \
+    cargo build -p viewwire-web --target wasm32-unknown-unknown --release
 wasm-bindgen \
     --target web \
     --no-typescript \
     --out-dir web/pkg \
     target/wasm32-unknown-unknown/release/viewwire_web.wasm
+printf '%s\n' "$build_id" > web/pkg/build-id
 
 echo "Built web/pkg ($(du -h web/pkg/viewwire_web_bg.wasm | cut -f1) of WebAssembly)"

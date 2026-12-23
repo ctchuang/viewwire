@@ -11,6 +11,7 @@
 //! the WebSocket URL, so that the server can use it, for example to choose
 //! an app.
 
+mod build;
 mod debug;
 mod moves;
 mod presses;
@@ -374,6 +375,8 @@ fn connect(viewer: &Rc<RefCell<Viewer>>, url: String) -> Result<(), JsValue> {
             viewer.renderer.resize(window.device_pixel_ratio());
             viewer.send_viewport();
             set_status("");
+            // A server that restarted may offer a newer viewer.
+            js_sys::futures::spawn_local(build::reload_if_outdated(window));
         })
     };
 

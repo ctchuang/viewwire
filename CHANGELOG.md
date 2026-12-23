@@ -23,6 +23,9 @@ a one-line summary.
   `SceneProxy::set_gesture_value` and `GestureValue`, and hears them with
   `App::gesture` and `Widget::gesture`; `Slider`'s knob follows the finger
   through one.
+- The web viewer reloads its page when it connects to a server that
+  offers another build of it, so that a page left open across an update
+  does not keep running a viewer that ignores what the app now sends.
 - A Controls app in the demo launcher, whose sliders mix a color: the
   knobs follow the finger on the viewer, and the swatch follows a round
   trip later.

@@ -86,6 +86,24 @@ viewer is connected again, the old scene stays on screen.
 Not done yet: the app's state is lost with the session, since sessions
 cannot be resumed; and the wait between attempts does not grow.
 
+## Running an outdated viewer
+
+A page left open while its server is updated reconnects to the new server
+but keeps running the old viewer, which ignores operations it does not
+know, such as those of a new feature, and so shows the app wrongly.
+`scripts/build-web.sh` therefore gives each build of the web viewer an ID,
+compiled into it and written next to it as `pkg/build-id`. On each
+connection, the viewer fetches that file, past any cache, and reloads the
+page if the server offers another build. It reloads at most once for each
+build the server names, so that a server or a cache that keeps serving
+the old viewer cannot reload the page over and over; it warns in the
+console instead. A viewer built without an ID, such as by `cargo build`
+alone, never reloads. See `crates/viewwire-web/src/build.rs`.
+
+This covers the web viewer served by the same server as the app. A viewer
+installed separately, such as a native one, will need the protocol to say
+which features each side supports (open question 5).
+
 ## Failing to download a picture
 
 A picture that fails to download, or to decode, is drawn as nothing, and

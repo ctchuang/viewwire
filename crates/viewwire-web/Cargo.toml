@@ -103,6 +103,9 @@ features = [
     "MouseEvent",
     "Performance",
     "PointerEvent",
+    "RequestCache",
+    "RequestInit",
+    "Response",
     "Navigator",
     "TextMetrics",
     "UrlSearchParams",
@@ -116,6 +119,7 @@ features = [
     "WebGlVertexArrayObject",
     "WebSocket",
     "WheelEvent",
+    "Storage",
     "Window",
     "console",
 ]
