@@ -7,20 +7,30 @@
 //! with `renderer=webgpu` or `renderer=webgl` in its query string; without
 //! it, WebGPU is tried first, and the reason it is not used is kept for the
 //! page's debug overlay.
+//!
+//! When a renderer loses the GPU, for example because the GPU process
+//! restarted, it draws nothing, and is set up again on the same canvas with
+//! the same API: see [`Renderer::start_recovery`].
 
 mod frame;
 mod pictures;
+mod recovery;
 mod text;
 mod webgl;
 mod webgpu;
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use viewwire_viewer::DrawCommand;
+use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::HtmlCanvasElement;
+use web_sys::{Event, HtmlCanvasElement};
 
 use crate::scale::{CanvasSize, SCALE};
 
 use frame::Frame;
+use recovery::Recovery;
 use text::Rasterizer;
 use webgl::WebGl;
 use webgpu::WebGpu;
@@ -49,6 +59,37 @@ pub struct Renderer {
     rasterizer: Rasterizer,
     frame: Frame,
     size: CanvasSize,
+    recovery: Recovery,
+    /// Set when the browser gives a lost WebGL context back, so that the
+    /// renderer can be set up again on it.
+    webgl_restored: Rc<Cell<bool>>,
+    _context_listeners: [EventListener; 2],
+}
+
+type EventListener = Closure<dyn FnMut(Event)>;
+
+/// Setting a lost renderer up again, which runs outside the renderer since
+/// it waits for the GPU; [`Renderer::finish_recovery`] takes its result.
+pub struct Recovering {
+    canvas: HtmlCanvasElement,
+    webgpu: bool,
+    /// Whether this is the first attempt since the GPU was lost.
+    pub first: bool,
+}
+
+/// A renderer set up again, for [`Renderer::finish_recovery`].
+pub struct Recovered(Result<Backend, JsValue>);
+
+impl Recovering {
+    pub async fn run(self) -> Recovered {
+        Recovered(if self.webgpu {
+            WebGpu::new(&self.canvas)
+                .await
+                .map(|webgpu| Backend::WebGpu(Box::new(webgpu)))
+        } else {
+            WebGl::new(&self.canvas).map(|webgl| Backend::WebGl(Box::new(webgl)))
+        })
+    }
 }
 
 impl Renderer {
@@ -71,6 +112,8 @@ impl Renderer {
                 }
             },
         };
+        let webgl_restored = Rc::new(Cell::new(false));
+        let _context_listeners = listen_for_webgl_context(&canvas, &webgl_restored)?;
         Ok(Renderer {
             canvas,
             backend,
@@ -78,7 +121,56 @@ impl Renderer {
             rasterizer: Rasterizer::new()?,
             frame: Frame::default(),
             size: CanvasSize::default(),
+            recovery: Recovery::default(),
+            webgl_restored,
+            _context_listeners,
         })
+    }
+
+    /// Whether the renderer lost the GPU, and draws nothing until it is set
+    /// up again.
+    pub fn is_lost(&self) -> bool {
+        match &self.backend {
+            // A restored context has none of the renderer's resources.
+            Backend::WebGl(webgl) => webgl.is_lost() || self.webgl_restored.get(),
+            Backend::WebGpu(webgpu) => webgpu.is_lost(),
+        }
+    }
+
+    /// If the renderer lost the GPU, and it is time at `now` to try setting
+    /// it up again, starts that, to be run and passed to
+    /// [`Renderer::finish_recovery`]. A WebGPU device can be asked for again
+    /// at once; a WebGL context only once the browser gives it back.
+    pub fn start_recovery(&mut self, now: f64) -> Option<Recovering> {
+        let ready = match &self.backend {
+            Backend::WebGl(_) => self.webgl_restored.get(),
+            Backend::WebGpu(webgpu) => webgpu.is_lost(),
+        };
+        if !ready || !self.recovery.start(now) {
+            return None;
+        }
+        Some(Recovering {
+            canvas: self.canvas.clone(),
+            webgpu: matches!(self.backend, Backend::WebGpu(_)),
+            first: self.recovery.is_first(),
+        })
+    }
+
+    /// Draws with the renderer that was set up again, or, if that failed,
+    /// tries again later. Returns the error it failed with.
+    pub fn finish_recovery(&mut self, recovered: Recovered, now: f64) -> Result<(), JsValue> {
+        match recovered.0 {
+            Ok(backend) => {
+                self.backend = backend;
+                self.webgl_restored.set(false);
+                self.recovery.succeeded();
+                Ok(())
+            }
+            Err(error) => {
+                self.recovery.failed(now);
+                Err(error)
+            }
+        }
     }
 
     /// The name of the API that draws.
@@ -160,6 +252,28 @@ impl Renderer {
             Backend::WebGpu(webgpu) => webgpu.render(commands, &target, &mut self.frame),
         }
     }
+}
+
+/// Listens for the browser taking the canvas's WebGL context away, and
+/// asks for it back, which is only given to pages that ask; `restored` is
+/// set when it is. The listeners stay attached while they are kept.
+fn listen_for_webgl_context(
+    canvas: &HtmlCanvasElement,
+    restored: &Rc<Cell<bool>>,
+) -> Result<[EventListener; 2], JsValue> {
+    let on_lost = EventListener::new(|event: Event| {
+        web_sys::console::warn_1(&"the WebGL context was lost".into());
+        event.prevent_default();
+    });
+    let restored = restored.clone();
+    let on_restored = EventListener::new(move |_: Event| restored.set(true));
+    canvas
+        .add_event_listener_with_callback("webglcontextlost", on_lost.as_ref().unchecked_ref())?;
+    canvas.add_event_listener_with_callback(
+        "webglcontextrestored",
+        on_restored.as_ref().unchecked_ref(),
+    )?;
+    Ok([on_lost, on_restored])
 }
 
 /// Why WebGPU could not be set up, given the error it failed with.

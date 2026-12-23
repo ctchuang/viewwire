@@ -35,6 +35,9 @@ a one-line summary.
 
 ### Changed
 
+- When the GPU is reset, the web viewer sets its renderer up again on the
+  same canvas, with the same API, and draws again, instead of asking for
+  the page to be reloaded.
 - The `viewwire-app` crate is renamed `viewwire-sdk`: it is the framework
   that apps are written with, not an app.
 - `Ui` in `viewwire-sdk` is renamed `SceneProxy`, after its role: the

@@ -259,7 +259,10 @@ impl Viewer {
         // A picture that has loaded is drawn as soon as it is uploaded, and
         // one that failed is downloaded again when its retry is due.
         let pictures = self.renderer.pictures_need_frame(now);
-        if self.dirty || self.animating || resized || pictures {
+        // A renderer that lost the GPU draws once it is set up again.
+        if self.renderer.is_lost() {
+            self.dirty = true;
+        } else if self.dirty || self.animating || resized || pictures {
             self.draw_list.clear();
             self.animating = self.scene.draw(now, &mut self.draw_list);
             self.renderer.render(&self.draw_list, now);
@@ -433,12 +436,39 @@ fn run_frame_loop(viewer: Rc<RefCell<Viewer>>) -> Result<(), JsValue> {
     let next = callback.clone();
     *callback.borrow_mut() = Some(Closure::new(move || {
         viewer.borrow_mut().frame();
+        recover_renderer(&viewer);
         if let Some(callback) = next.borrow().as_ref() {
             request_animation_frame(callback);
         }
     }));
     request_animation_frame(callback.borrow().as_ref().expect("just set"));
     Ok(())
+}
+
+/// If the renderer lost the GPU, sets it up again when it is time to try.
+fn recover_renderer(viewer: &Rc<RefCell<Viewer>>) {
+    let Some(recovering) = viewer.borrow_mut().renderer.start_recovery(now()) else {
+        return;
+    };
+    if recovering.first {
+        warn("the renderer lost the GPU; setting it up again");
+        set_status("The GPU was reset; setting up the renderer again");
+    }
+    let viewer = viewer.clone();
+    js_sys::futures::spawn_local(async move {
+        let recovered = recovering.run().await;
+        let mut viewer = viewer.borrow_mut();
+        match viewer.renderer.finish_recovery(recovered, now()) {
+            Ok(()) => {
+                web_sys::console::info_1(&"ViewWire: the renderer was set up again".into());
+                set_status("");
+            }
+            Err(error) => warn(&format!(
+                "cannot set the renderer up again yet: {}",
+                renderer::describe(&error)
+            )),
+        }
+    });
 }
 
 fn request_animation_frame(callback: &Closure<dyn FnMut()>) {
@@ -480,25 +510,9 @@ fn now() -> f64 {
         .unwrap_or(0.0)
 }
 
-thread_local! {
-    /// Whether the GPU was lost, after which only a reload draws again.
-    static GPU_LOST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Shows `text` in the page's status line, unless the GPU was lost: that
-/// message stays, since nothing is drawn until the page is reloaded.
+/// Shows `text` in the page's status line.
 fn set_status(text: &str) {
-    if !GPU_LOST.get() {
-        set_text(STATUS_ID, text);
-    }
-}
-
-/// Reports that the renderer lost its GPU device or context, which happens
-/// when the GPU is reset, and says how to draw again.
-pub(crate) fn gpu_lost(renderer: &str) {
-    warn(&format!("the {renderer} renderer lost the GPU"));
-    set_status("The GPU was reset; reload the page to draw again");
-    GPU_LOST.set(true);
+    set_text(STATUS_ID, text);
 }
 
 /// Sets the text of the page's element with ID `id`, if it has one.

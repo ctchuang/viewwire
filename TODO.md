@@ -47,9 +47,8 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [x] WebGPU renderer, with WebGL 2 where WebGPU is not available. (P2)
 - [x] HDR: colors brighter than SDR white, shown by the WebGPU renderer on
   HDR displays. (P2)
-- [ ] Recover from a lost WebGPU device (for example after a GPU driver
-  restart) by setting up the renderer again; today the page must be
-  reloaded. (P2)
+- [x] Recover from a lost WebGPU device or WebGL context (for example
+  after a GPU driver restart) by setting up the renderer again. (P2)
 - [ ] Wide-gamut color (Display P3) in the web viewer; depends on open
   question 3. (P2)
 - [ ] Switch the WebGPU canvas between HDR and SDR when the window moves to

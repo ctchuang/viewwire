@@ -13,7 +13,6 @@
 //! two in step.
 
 use viewwire_viewer::{BlendMode, DrawCommand};
-use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
     HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlBuffer, WebGlFramebuffer, WebGlProgram,
@@ -77,16 +76,6 @@ impl WebGl {
             .get_context("webgl2")?
             .ok_or("WebGL 2 is not available")?
             .dyn_into()?;
-        // A lost context draws nothing; it is restored only for a page that
-        // asks for it, so the page is reloaded instead.
-        let on_lost = Closure::<dyn FnMut()>::new(|| crate::gpu_lost("WebGL"));
-        canvas.add_event_listener_with_callback(
-            "webglcontextlost",
-            on_lost.as_ref().unchecked_ref(),
-        )?;
-        // The listener lives as long as the page.
-        on_lost.forget();
-
         let program = link_program(&gl)?;
         gl.use_program(Some(&program));
 
@@ -145,6 +134,11 @@ impl WebGl {
     /// Called when the canvas's backing store changed size.
     pub fn resized(&mut self, width: u32, height: u32) {
         self.canvas_size = (width as i32, height as i32);
+    }
+
+    /// Whether the context was lost, for example because the GPU was reset.
+    pub fn is_lost(&self) -> bool {
+        self.gl.is_context_lost()
     }
 
     /// Whether pictures have loaded since the last frame.

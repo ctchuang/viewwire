@@ -13,6 +13,9 @@
 //! before it branches on the kind of quad. The derivative of a distance is
 //! then its change from the neighboring pixel's position.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use js_sys::Number;
 use viewwire_viewer::{BlendMode, DrawCommand};
 use wasm_bindgen::prelude::*;
@@ -132,6 +135,8 @@ pub struct WebGpu {
     hdr: Result<(), &'static str>,
     /// Logs the device's errors for as long as it lives.
     _on_error: Closure<dyn FnMut(GpuUncapturedErrorEvent)>,
+    /// Set once the device is lost, after which it draws nothing.
+    lost: Rc<Cell<bool>>,
 }
 
 /// The browser's WebGPU entry point, if it has one.
@@ -167,7 +172,8 @@ impl WebGpu {
                 web_sys::console::error_1(&message.into());
             });
         device.set_onuncapturederror(Some(on_error.as_ref().unchecked_ref()));
-        watch_for_loss(&device);
+        let lost = Rc::new(Cell::new(false));
+        watch_for_loss(&device, lost.clone());
 
         let shared_layout = bind_group_layout(
             &device,
@@ -249,7 +255,13 @@ impl WebGpu {
             mip_canvases: [canvas_2d()?, canvas_2d()?],
             hdr,
             _on_error: on_error,
+            lost,
         })
+    }
+
+    /// Whether the device was lost, for example because the GPU was reset.
+    pub fn is_lost(&self) -> bool {
+        self.lost.get()
     }
 
     /// Whether colors brighter than SDR white are shown, and if not, why.
@@ -471,14 +483,14 @@ fn warn(message: &str) {
     web_sys::console::warn_1(&message.into());
 }
 
-/// Logs when the device is lost, which happens, for example, when the GPU
-/// driver restarts.
-fn watch_for_loss(device: &GpuDevice) {
-    let lost = device.lost();
+/// Sets `lost` when the device is lost, which happens, for example, when
+/// the GPU driver restarts.
+fn watch_for_loss(device: &GpuDevice, lost: Rc<Cell<bool>>) {
+    let promise = device.lost();
     js_sys::futures::spawn_local(async move {
-        if let Ok(info) = lost.await {
+        if let Ok(info) = promise.await {
             warn(&format!("the WebGPU device was lost: {}", info.message()));
-            crate::gpu_lost("WebGPU");
+            lost.set(true);
         }
     });
 }
