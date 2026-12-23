@@ -296,6 +296,8 @@ impl Look {
 
 /// The most layers one gesture value binds, as the viewer allows.
 const MAX_BINDINGS: usize = 16;
+/// The most snap points one gesture value has, as the viewer allows.
+const MAX_SNAP_POINTS: usize = 16;
 
 /// A number from 0 to 1 that the viewer changes by itself while a pointer
 /// drags on a layer, its handle, and that bound layers follow. See
@@ -307,6 +309,10 @@ pub struct GestureValue {
     end: f32,
     value: f32,
     bindings: Vec<(LayerId, Props, Props)>,
+    relative: bool,
+    snap_points: Vec<f32>,
+    tap_to_next: bool,
+    transition: Option<Transition>,
 }
 
 impl GestureValue {
@@ -341,7 +347,60 @@ impl GestureValue {
                 value.clamp(0.0, 1.0)
             },
             bindings: Vec::new(),
+            relative: false,
+            snap_points: Vec::new(),
+            tap_to_next: false,
+            transition: None,
         }
+    }
+
+    /// Makes the value move with the pointer from where it is, as far as
+    /// the pointer moves, instead of jumping to the pointer.
+    pub fn relative(mut self) -> GestureValue {
+        self.relative = true;
+        self
+    }
+
+    /// Makes the value settle on the nearest of `points`, from 0 to 1,
+    /// when its pointer is released.
+    ///
+    /// # Panics
+    ///
+    /// If a point is outside 0 to 1, or there are more than 16.
+    pub fn snap_points(mut self, points: &[f32]) -> GestureValue {
+        assert!(
+            points.iter().all(|point| (0.0..=1.0).contains(point)),
+            "snap points are from 0 to 1"
+        );
+        assert!(
+            points.len() <= MAX_SNAP_POINTS,
+            "a gesture value has at most {MAX_SNAP_POINTS} snap points"
+        );
+        self.snap_points = points.to_vec();
+        self
+    }
+
+    /// Makes a tap move the value to the next snap point, wrapping from the
+    /// highest to the lowest, as a toggle flips, instead of settling on the
+    /// nearest.
+    pub fn tap_to_next_snap_point(mut self) -> GestureValue {
+        self.tap_to_next = true;
+        self
+    }
+
+    /// How the value moves when no pointer drags it: settling on a snap
+    /// point, and to a value set later. Without one, it moves at once.
+    ///
+    /// # Panics
+    ///
+    /// If the transition has a delay, repeats, or reverses.
+    pub fn transition(mut self, transition: Transition) -> GestureValue {
+        assert!(
+            transition.delay_ms == 0 && transition.plays == Some(1) && !transition.autoreverse,
+            "a gesture value's transition plays once, without a delay"
+        );
+        self.transition = Some(transition);
+        self
     }
 
     /// Makes `layer` show `at_start` when the value is 0 and `at_end` when
@@ -714,7 +773,16 @@ impl SceneProxy {
                     at_end: Some(at_end.into_message()),
                 })
                 .collect(),
-            ..Default::default()
+            relative: gesture.relative,
+            snap_points: gesture.snap_points,
+            tap: if gesture.tap_to_next {
+                v1::set_gesture_value::Tap::NextSnapPoint
+            } else {
+                v1::set_gesture_value::Tap::Nearest
+            }
+            .into(),
+            transition_ms: gesture.transition.map_or(0, |t| t.duration_ms),
+            transition_easing: gesture.transition.and_then(|t| t.easing),
         }));
     }
 

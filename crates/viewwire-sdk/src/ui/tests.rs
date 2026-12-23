@@ -583,6 +583,38 @@ fn gesture_values_reach_the_viewer() {
 }
 
 #[test]
+fn snap_points_and_taps_reach_the_viewer() {
+    let mut ui = SceneProxy::new();
+    let mut scene = Scene::new();
+    let handle = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 100.0, 10.0)));
+    ui.set_root(handle);
+    let quick = Transition::new(100, crate::easing::EASE_OUT);
+    let gesture = GestureValue::horizontal(0.0, 100.0, 0.0)
+        .relative()
+        .snap_points(&[0.0, 1.0])
+        .tap_to_next_snap_point()
+        .transition(quick);
+    ui.set_gesture_value(handle, gesture);
+    let transaction = ui.take_transaction().expect("a transaction");
+    match transaction.operations.last().and_then(|op| op.kind.clone()) {
+        Some(Kind::SetGestureValue(op)) => {
+            assert!(op.relative);
+            assert_eq!(op.snap_points, [0.0, 1.0]);
+            assert_eq!(op.tap(), v1::set_gesture_value::Tap::NextSnapPoint);
+            assert_eq!(op.transition_ms, 100);
+        }
+        other => panic!("not a gesture value: {other:?}"),
+    }
+    scene.apply(&transaction, 0.0).expect("viewer rejected");
+}
+
+#[test]
+#[should_panic(expected = "snap points are from 0 to 1")]
+fn snap_points_are_from_0_to_1() {
+    GestureValue::horizontal(0.0, 1.0, 0.0).snap_points(&[2.0]);
+}
+
+#[test]
 #[should_panic(expected = "the same properties at both ends")]
 fn a_binding_sets_the_same_properties_at_both_ends() {
     let mut ui = SceneProxy::new();
