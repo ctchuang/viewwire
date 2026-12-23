@@ -73,6 +73,20 @@ impl Props {
         Props::default()
     }
 
+    /// Whether these set only what a look or a gesture binding may set:
+    /// opacity, background color, text color, transform, and shadow.
+    fn is_look(&self) -> bool {
+        let rest = Props {
+            opacity: None,
+            background_color: None,
+            text_color: None,
+            transform: None,
+            shadow: None,
+            ..self.clone()
+        };
+        rest == Props::new()
+    }
+
     pub fn frame(mut self, frame: Rect) -> Self {
         self.frame = Some(frame);
         self
@@ -256,16 +270,8 @@ impl Look {
     /// color, transform, and shadow, or a transition has a delay, repeats,
     /// or reverses.
     pub fn new(props: Props, enter: Transition, exit: Transition) -> Look {
-        let allowed = Props {
-            opacity: None,
-            background_color: None,
-            text_color: None,
-            transform: None,
-            shadow: None,
-            ..props.clone()
-        };
         assert!(
-            allowed == Props::new(),
+            props.is_look(),
             "a look sets only opacity, background color, text color, transform, and shadow"
         );
         for transition in [enter, exit] {
@@ -285,6 +291,91 @@ impl Look {
             exit_ms: self.exit.duration_ms,
             exit_easing: self.exit.easing,
         }
+    }
+}
+
+/// The most layers one gesture value binds, as the viewer allows.
+const MAX_BINDINGS: usize = 16;
+
+/// A number from 0 to 1 that the viewer changes by itself while a pointer
+/// drags on a layer, its handle, and that bound layers follow. See
+/// [`SceneProxy::set_gesture_value`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct GestureValue {
+    vertical: bool,
+    start: f32,
+    end: f32,
+    value: f32,
+    bindings: Vec<(LayerId, Props, Props)>,
+}
+
+impl GestureValue {
+    /// A value that follows the pointer's x in the handle's coordinates: 0
+    /// at `start`, 1 at `end`, clamped beyond them.
+    ///
+    /// # Panics
+    ///
+    /// If `start` and `end` are equal or not finite.
+    pub fn horizontal(start: f32, end: f32, value: f32) -> GestureValue {
+        GestureValue::new(false, start, end, value)
+    }
+
+    /// A value that follows the pointer's y, as [`GestureValue::horizontal`]
+    /// follows its x.
+    pub fn vertical(start: f32, end: f32, value: f32) -> GestureValue {
+        GestureValue::new(true, start, end, value)
+    }
+
+    fn new(vertical: bool, start: f32, end: f32, value: f32) -> GestureValue {
+        assert!(
+            start.is_finite() && end.is_finite() && start != end,
+            "a gesture value needs two different finite ends"
+        );
+        GestureValue {
+            vertical,
+            start,
+            end,
+            value: if value.is_nan() {
+                0.0
+            } else {
+                value.clamp(0.0, 1.0)
+            },
+            bindings: Vec::new(),
+        }
+    }
+
+    /// Makes `layer` show `at_start` when the value is 0 and `at_end` when
+    /// it is 1, interpolated in between, instead of its own values for
+    /// those properties.
+    ///
+    /// # Panics
+    ///
+    /// If the two set different properties, or anything a look may not set
+    /// (see [`Look::new`]), or if this is the 17th binding.
+    pub fn bind(mut self, layer: LayerId, at_start: Props, at_end: Props) -> GestureValue {
+        assert!(
+            at_start.is_look() && at_end.is_look(),
+            "a binding sets only opacity, background color, text color, transform, and shadow"
+        );
+        let present = |props: &Props| {
+            [
+                props.opacity.is_some(),
+                props.background_color.is_some(),
+                props.text_color.is_some(),
+                props.transform.is_some(),
+                props.shadow.is_some(),
+            ]
+        };
+        assert!(
+            present(&at_start) == present(&at_end),
+            "a binding sets the same properties at both ends"
+        );
+        assert!(
+            self.bindings.len() < MAX_BINDINGS,
+            "a gesture value binds at most {MAX_BINDINGS} layers"
+        );
+        self.bindings.push((layer, at_start, at_end));
+        self
     }
 }
 
@@ -589,6 +680,40 @@ impl SceneProxy {
             layer_id: id.0,
             hover: hover.map(Look::into_message),
             pressed: pressed.map(Look::into_message),
+        }));
+    }
+
+    /// Puts a gesture value on layer `handle`: a pointer that goes down on
+    /// it or a descendant drags the value along an axis, on the viewer and
+    /// without a round trip, and the bound layers follow. The app hears it
+    /// through [`App::gesture`](crate::App::gesture). Replaces the handle's
+    /// earlier gesture value; the value given is shown unless a pointer is
+    /// dragging it.
+    pub fn set_gesture_value(&mut self, handle: LayerId, gesture: GestureValue) {
+        self.node(handle);
+        for (layer, _, _) in &gesture.bindings {
+            self.node(*layer);
+        }
+        let axis = if gesture.vertical {
+            v1::set_gesture_value::Axis::Y
+        } else {
+            v1::set_gesture_value::Axis::X
+        };
+        self.push(Kind::SetGestureValue(v1::SetGestureValue {
+            layer_id: handle.0,
+            axis: axis.into(),
+            start: gesture.start,
+            end: gesture.end,
+            value: gesture.value,
+            bindings: gesture
+                .bindings
+                .into_iter()
+                .map(|(layer, at_start, at_end)| v1::GestureBinding {
+                    layer_id: layer.0,
+                    at_start: Some(at_start.into_message()),
+                    at_end: Some(at_end.into_message()),
+                })
+                .collect(),
         }));
     }
 

@@ -3,10 +3,10 @@ use std::time::Duration;
 
 use prost::Message;
 use viewwire_protocol::v1::{
-    AppToViewer, ViewerToApp, app_to_viewer, pointer_event::Phase, viewer_to_app,
+    AppToViewer, ViewerToApp, app_to_viewer, gesture_event, pointer_event::Phase, viewer_to_app,
 };
 
-use crate::{App, LayerId, PointerEvent, PointerPhase, SceneProxy};
+use crate::{App, GestureEvent, GesturePhase, LayerId, PointerEvent, PointerPhase, SceneProxy};
 
 /// Why a message from the viewer was dropped. The session stays usable.
 #[derive(Debug)]
@@ -101,8 +101,29 @@ impl Session {
                     self.app.pointer(&mut self.ui, &event);
                 }
             }
-            // Apps do not hear gesture values yet.
-            Some(viewer_to_app::Body::Gesture(_)) => {}
+            Some(viewer_to_app::Body::Gesture(gesture)) => {
+                if !(0.0..=1.0).contains(&gesture.value) {
+                    return Err(InputError::InvalidValue("gesture value"));
+                }
+                let phase = match gesture.phase() {
+                    gesture_event::Phase::Began => GesturePhase::Began,
+                    gesture_event::Phase::Changed => GesturePhase::Changed,
+                    gesture_event::Phase::Ended => GesturePhase::Ended,
+                    // Unknown phases come from a newer viewer.
+                    gesture_event::Phase::Unspecified => return Ok(()),
+                };
+                let Some(layer) = LayerId::from_wire(gesture.layer_id) else {
+                    return Err(InputError::InvalidValue("gesture layer"));
+                };
+                if self.started {
+                    let event = GestureEvent {
+                        phase,
+                        layer,
+                        value: gesture.value,
+                    };
+                    self.app.gesture(&mut self.ui, &event);
+                }
+            }
             // A message from a newer viewer.
             None => {}
         }
@@ -159,6 +180,12 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(format!("{:?} {:?}", event.phase, event.layer));
+        }
+        fn gesture(&mut self, _ui: &mut SceneProxy, event: &GestureEvent) {
+            self.0.lock().unwrap().push(format!(
+                "{:?} {:?} {}",
+                event.phase, event.layer, event.value
+            ));
         }
     }
 
@@ -258,6 +285,47 @@ mod tests {
             .handle_message(&pointer(Phase::Down, 1.0, 1))
             .unwrap();
         assert_eq!(log.lock().unwrap().last().unwrap(), "Down Some(LayerId(1))");
+    }
+
+    fn gesture(phase: gesture_event::Phase, layer_id: u32, value: f32) -> Vec<u8> {
+        ViewerToApp {
+            body: Some(viewer_to_app::Body::Gesture(v1::GestureEvent {
+                phase: phase.into(),
+                layer_id,
+                value,
+            })),
+        }
+        .encode_to_vec()
+    }
+
+    #[test]
+    fn dispatches_gestures_and_rejects_invalid_ones() {
+        let (mut session, log) = session();
+        session.start();
+        use gesture_event::Phase as G;
+        session.handle_message(&gesture(G::Began, 1, 0.25)).unwrap();
+        session.handle_message(&gesture(G::Ended, 1, 1.0)).unwrap();
+        session
+            .handle_message(&gesture(G::Unspecified, 1, 0.5))
+            .unwrap();
+        for invalid in [
+            gesture(G::Changed, 1, 1.5),
+            gesture(G::Changed, 1, f32::NAN),
+        ] {
+            assert_eq!(
+                session.handle_message(&invalid).unwrap_err().to_string(),
+                InputError::InvalidValue("gesture value").to_string()
+            );
+        }
+        assert!(
+            session
+                .handle_message(&gesture(G::Changed, 0, 0.5))
+                .is_err()
+        );
+        assert_eq!(
+            log.lock().unwrap()[1..],
+            ["Began LayerId(1) 0.25", "Ended LayerId(1) 1"]
+        );
     }
 
     #[test]

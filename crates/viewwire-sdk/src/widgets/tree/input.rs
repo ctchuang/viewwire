@@ -2,7 +2,7 @@
 
 use super::{Widget, WidgetId, Widgets};
 use crate::widgets::{Size, Style};
-use crate::{LayerId, PointerEvent, PointerPhase, SceneProxy, Transition};
+use crate::{GestureEvent, LayerId, PointerEvent, PointerPhase, SceneProxy, Transition};
 
 /// A pointer event as a widget sees it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,6 +101,15 @@ impl<M: 'static> Widgets<M> {
             }
             (PointerPhase::Up | PointerPhase::Cancel, None) => {}
             (PointerPhase::Leave, _) => self.hover_chain(ui, event.pointer_id, Vec::new()),
+        }
+        std::mem::take(&mut self.messages)
+    }
+
+    /// Passes a gesture event from the viewer to the widget that owns its
+    /// handle, and returns the messages it sent.
+    pub fn gesture(&mut self, ui: &mut SceneProxy, event: &GestureEvent) -> Vec<M> {
+        if let Some(id) = self.widget_at(ui, event.layer) {
+            self.call(ui, id, |widget, cx| widget.gesture(cx, event));
         }
         std::mem::take(&mut self.messages)
     }

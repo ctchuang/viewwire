@@ -556,6 +556,51 @@ fn looks_reach_the_viewer() {
 }
 
 #[test]
+fn gesture_values_reach_the_viewer() {
+    let mut ui = SceneProxy::new();
+    let mut scene = Scene::new();
+    let handle = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 100.0, 10.0)));
+    let knob = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 10.0, 10.0)));
+    ui.set_children(handle, &[knob]);
+    ui.set_root(handle);
+    let gesture = GestureValue::vertical(0.0, 100.0, 2.0).bind(
+        knob,
+        Props::new().opacity(0.0),
+        Props::new().opacity(1.0),
+    );
+    ui.set_gesture_value(handle, gesture);
+    let transaction = ui.take_transaction().expect("a transaction");
+    match transaction.operations.last().and_then(|op| op.kind.clone()) {
+        Some(Kind::SetGestureValue(op)) => {
+            assert_eq!(op.layer_id, handle.get());
+            assert_eq!(op.axis(), v1::set_gesture_value::Axis::Y);
+            assert_eq!(op.value, 1.0, "clamped");
+            assert_eq!(op.bindings[0].layer_id, knob.get());
+        }
+        other => panic!("not a gesture value: {other:?}"),
+    }
+    scene.apply(&transaction, 0.0).expect("viewer rejected");
+}
+
+#[test]
+#[should_panic(expected = "the same properties at both ends")]
+fn a_binding_sets_the_same_properties_at_both_ends() {
+    let mut ui = SceneProxy::new();
+    let layer = ui.create_layer(Props::new());
+    GestureValue::horizontal(0.0, 1.0, 0.0).bind(
+        layer,
+        Props::new().opacity(0.0),
+        Props::new().background_color(crate::hex(0)),
+    );
+}
+
+#[test]
+#[should_panic(expected = "two different finite ends")]
+fn a_gesture_value_needs_two_ends() {
+    GestureValue::horizontal(5.0, 5.0, 0.0);
+}
+
+#[test]
 #[should_panic(expected = "a look sets only")]
 fn a_look_cannot_set_other_properties() {
     let quick = Transition::new(50, crate::easing::EASE_OUT);

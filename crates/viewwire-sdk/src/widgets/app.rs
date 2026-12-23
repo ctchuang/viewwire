@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use super::{Sizing, Style, Widget, WidgetId, WidgetMut, WidgetRef, Widgets};
-use crate::{App, PointerEvent, Rect, SceneProxy, Transition};
+use crate::{App, GestureEvent, PointerEvent, Rect, SceneProxy, Transition};
 
 /// An app made of widgets, run as an [`App`] by [`AppAdapter`].
 ///
@@ -147,6 +147,14 @@ impl<A: WidgetApp> App for AppAdapter<A> {
 
     fn pointer(&mut self, ui: &mut SceneProxy, event: &PointerEvent) {
         for message in self.widgets.pointer(ui, event) {
+            self.app
+                .update(&mut Cx::new(&mut self.widgets, ui), message);
+        }
+        self.widgets.layout(ui);
+    }
+
+    fn gesture(&mut self, ui: &mut SceneProxy, event: &GestureEvent) {
+        for message in self.widgets.gesture(ui, event) {
             self.app
                 .update(&mut Cx::new(&mut self.widgets, ui), message);
         }

@@ -27,7 +27,7 @@ pub use embed::Embedded;
 pub use session::{InputError, Session};
 pub use text::{Font, HorizontalAlignment, Text, VerticalAlignment};
 pub use transform::Transform;
-pub use ui::{Keyframes, LayerId, Look, Props, SceneProxy, Transition};
+pub use ui::{GestureValue, Keyframes, LayerId, Look, Props, SceneProxy, Transition};
 pub use viewwire_protocol::v1::{BlendMode, Color, CubicBezier, Rect};
 
 /// An application driven by one viewer.
@@ -44,6 +44,10 @@ pub trait App: Send {
 
     /// Called for each validated pointer event.
     fn pointer(&mut self, _ui: &mut SceneProxy, _event: &PointerEvent) {}
+
+    /// Called when a pointer changed a gesture value that the app set with
+    /// [`SceneProxy::set_gesture_value`].
+    fn gesture(&mut self, _ui: &mut SceneProxy, _event: &GestureEvent) {}
 
     /// How often [`App::tick`] should be called, if at all.
     fn tick_interval(&self) -> Option<Duration> {
@@ -81,6 +85,27 @@ pub struct PointerEvent {
     /// The deepest layer the viewer found under the pointer. It may name a
     /// layer that no longer exists; use [`SceneProxy::is_within`] to test it.
     pub layer: Option<LayerId>,
+}
+
+/// A gesture value that a pointer changed on the viewer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GestureEvent {
+    pub phase: GesturePhase,
+    /// The handle. It may name a layer that no longer exists.
+    pub layer: LayerId,
+    /// The value, from 0 to 1.
+    pub value: f32,
+}
+
+/// What a gesture value's pointer did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GesturePhase {
+    /// A pointer went down on the handle and put the value where it is.
+    Began,
+    /// The pointer moved the value. Values in between are not seen.
+    Changed,
+    /// The pointer went up or was cancelled, leaving the value where it is.
+    Ended,
 }
 
 /// Builds an opaque color from a `0xRRGGBB` value.

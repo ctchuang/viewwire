@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::{Constraints, EventCx, LayoutCx, Response, Size, Widget, WidgetMut, WidgetPointer};
-use crate::{App, Embedded, PointerEvent, PointerPhase, SceneProxy, rect};
+use crate::{App, Embedded, GestureEvent, PointerEvent, PointerPhase, SceneProxy, rect};
 
 /// Runs another app inside it, as if that app had a viewer the widget's
 /// size: the widget form of [`Embedded`].
@@ -84,6 +84,12 @@ impl<M: 'static> Widget<M> for AppView {
                 Response::Handled
             }
             _ => Response::Handled,
+        }
+    }
+
+    fn gesture(&mut self, cx: &mut EventCx<'_, M>, event: &GestureEvent) {
+        if let Some(app) = &mut self.app {
+            app.gesture(cx.ui(), event);
         }
     }
 

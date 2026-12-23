@@ -11,7 +11,7 @@ mod input;
 pub use input::{EventCx, Response, WidgetPointer};
 
 use super::{Constraints, Size, Sizing, Style};
-use crate::{LayerId, Props, Rect, SceneProxy, Transition, rect};
+use crate::{GestureEvent, LayerId, Props, Rect, SceneProxy, Transition, rect};
 
 /// Something on screen: the type every widget implements.
 ///
@@ -45,6 +45,11 @@ pub trait Widget<M>: Any + Send {
     fn pointer(&mut self, _cx: &mut EventCx<'_, M>, _event: &WidgetPointer) -> Response {
         Response::Ignored
     }
+
+    /// Called when a pointer changed a gesture value on one of the widget's
+    /// layers, which the widget set with
+    /// [`SceneProxy::set_gesture_value`].
+    fn gesture(&mut self, _cx: &mut EventCx<'_, M>, _event: &GestureEvent) {}
 
     /// Called when a pointer that is not down enters or leaves the widget,
     /// or one of its descendants.

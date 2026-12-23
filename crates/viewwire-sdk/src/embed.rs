@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::{App, LayerId, PointerEvent, Rect, SceneProxy};
+use crate::{App, GestureEvent, LayerId, PointerEvent, Rect, SceneProxy};
 
 /// An app running inside a layer of its host, the slot.
 ///
@@ -64,6 +64,16 @@ impl Embedded {
             ..*event
         };
         self.run(ui, |app, ui| app.pointer(ui, &event));
+    }
+
+    /// Passes a gesture event to the app, if its handle is one of the app's
+    /// layers. Returns whether it was.
+    pub fn gesture(&mut self, ui: &mut SceneProxy, event: &GestureEvent) -> bool {
+        if !self.layers.contains(&event.layer) {
+            return false;
+        }
+        self.run(ui, |app, ui| app.gesture(ui, event));
+        true
     }
 
     pub fn tick_interval(&self) -> Option<Duration> {
@@ -135,6 +145,11 @@ mod tests {
             self.seen.lock().unwrap().push((event.x, event.y));
             // A layer created later is cleaned up too.
             ui.create_layer(Props::new());
+        }
+
+        /// Records a gesture's value as a position at x = -1.
+        fn gesture(&mut self, _ui: &mut SceneProxy, event: &GestureEvent) {
+            self.seen.lock().unwrap().push((-1.0, event.value));
         }
     }
 
@@ -210,6 +225,28 @@ mod tests {
         host.sync();
         assert_eq!(host.ui.layer_count(), 2);
         assert_eq!(host.scene.layer_count(), 2);
+    }
+
+    #[test]
+    fn gestures_reach_the_app_whose_layer_is_the_handle() {
+        let mut host = Host::new();
+        let panel = Panel::default();
+        let seen = panel.seen.clone();
+        let mut embedded = Embedded::start(
+            Box::new(panel),
+            &mut host.ui,
+            host.slot,
+            rect(0.0, 40.0, 800.0, 560.0),
+        );
+        let mut event = GestureEvent {
+            phase: crate::GesturePhase::Began,
+            layer: host.slot,
+            value: 0.5,
+        };
+        assert!(!embedded.gesture(&mut host.ui, &event), "the host's layer");
+        event.layer = embedded.layers[0];
+        assert!(embedded.gesture(&mut host.ui, &event));
+        assert_eq!(*seen.lock().unwrap(), [(-1.0, 0.5)]);
     }
 
     #[test]
