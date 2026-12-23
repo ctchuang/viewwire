@@ -31,6 +31,11 @@ impl PendingMoves {
         self.moves.drain(..)
     }
 
+    /// The pending movements, without taking them.
+    pub fn pending(&self) -> &[(u32, f32, f32)] {
+        &self.moves
+    }
+
     pub fn is_empty(&self) -> bool {
         self.moves.is_empty()
     }

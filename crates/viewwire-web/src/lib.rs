@@ -26,7 +26,7 @@ use viewwire_protocol::v1::{
     AppToViewer, PointerEvent as PointerMessage, ViewerToApp, Viewport, app_to_viewer,
     pointer_event::Phase, viewer_to_app,
 };
-use viewwire_viewer::{DrawCommand, Scene};
+use viewwire_viewer::{DrawCommand, PointerPhase, Scene};
 use wasm_bindgen::prelude::*;
 use web_sys::{
     BinaryType, CloseEvent, HtmlCanvasElement, MessageEvent, PointerEvent, WebSocket, Window,
@@ -224,6 +224,17 @@ impl Viewer {
             .as_ref()
             .is_some_and(|connection| connection.socket.buffered_amount() > MOVE_BACKLOG_BYTES);
         if backed_up {
+            // Looks follow the pointer even while the app cannot hear it.
+            let moves = self.moves.pending().to_vec();
+            for (pointer_id, x, y) in moves {
+                let layer = self.scene.hit_test(x, y, now());
+                if self
+                    .scene
+                    .pointer(PointerPhase::Move, pointer_id, layer, now())
+                {
+                    self.dirty = true;
+                }
+            }
             return;
         }
         let moves: Vec<_> = self.moves.drain().collect();
@@ -233,12 +244,28 @@ impl Viewer {
     }
 
     /// Reports a pointer event with the layer under the pointer.
-    fn send_pointer_at(&self, phase: Phase, pointer_id: u32, x: f32, y: f32) {
+    fn send_pointer_at(&mut self, phase: Phase, pointer_id: u32, x: f32, y: f32) {
         let layer_id = self.scene.hit_test(x, y, now()).unwrap_or(0);
         self.send_pointer(phase, pointer_id, x, y, layer_id);
     }
 
-    fn send_pointer(&self, phase: Phase, pointer_id: u32, x: f32, y: f32, layer_id: u32) {
+    /// Reports a pointer event to the app, and to the scene, which shows
+    /// the hover and pressed looks it calls for at once.
+    fn send_pointer(&mut self, phase: Phase, pointer_id: u32, x: f32, y: f32, layer_id: u32) {
+        let looks_phase = match phase {
+            Phase::Down => Some(PointerPhase::Down),
+            Phase::Move => Some(PointerPhase::Move),
+            Phase::Up => Some(PointerPhase::Up),
+            Phase::Cancel => Some(PointerPhase::Cancel),
+            Phase::Leave => Some(PointerPhase::Leave),
+            Phase::Unspecified => None,
+        };
+        let layer = (layer_id != 0).then_some(layer_id);
+        if let Some(looks_phase) = looks_phase
+            && self.scene.pointer(looks_phase, pointer_id, layer, now())
+        {
+            self.dirty = true;
+        }
         self.send(viewer_to_app::Body::Pointer(PointerMessage {
             phase: phase.into(),
             pointer_id,
