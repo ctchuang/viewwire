@@ -30,13 +30,19 @@ use viewwire_protocol::v1::{
 use viewwire_viewer::{DrawCommand, GesturePhase, PointerPhase, Scene};
 use wasm_bindgen::prelude::*;
 use web_sys::{
-    BinaryType, CloseEvent, HtmlCanvasElement, MessageEvent, PointerEvent, WebSocket, Window,
+    AddEventListenerOptions, BinaryType, CloseEvent, HtmlCanvasElement, MessageEvent, PointerEvent,
+    WebSocket, WheelEvent, Window,
 };
 
 use debug::{DebugInfo, FrameCounter, Traffic};
 use moves::PendingMoves;
 use presses::{Press, Presses, primary_down};
 use renderer::Renderer;
+
+/// CSS pixels that a wheel which counts in lines scrolls per line.
+const WHEEL_LINE: f64 = 40.0;
+/// CSS pixels that a wheel which counts in pages scrolls per page.
+const WHEEL_PAGE: f64 = 800.0;
 
 const CANVAS_ID: &str = "viewwire";
 const STATUS_ID: &str = "viewwire-status";
@@ -198,6 +204,28 @@ impl Viewer {
                 false
             }
         }
+    }
+
+    /// Moves the gesture values that take the wheel under the pointer by
+    /// `event`'s scrolling. Returns whether one moved.
+    fn wheel(&mut self, event: &WheelEvent) -> bool {
+        let unit = match event.delta_mode() {
+            WheelEvent::DOM_DELTA_LINE => WHEEL_LINE,
+            WheelEvent::DOM_DELTA_PAGE => WHEEL_PAGE,
+            _ => 1.0,
+        };
+        let (x, y) = self.renderer.to_logical(event.offset_x(), event.offset_y());
+        let delta = self
+            .renderer
+            .to_logical(event.delta_x() * unit, event.delta_y() * unit);
+        let now = now();
+        let layer = self.scene.hit_test(x, y, now);
+        if !self.scene.wheel(layer, delta, now) {
+            return false;
+        }
+        self.dirty = true;
+        self.send_gestures();
+        true
     }
 
     fn pointer_cancelled(&mut self, event: &PointerEvent) {
@@ -476,6 +504,24 @@ fn listen_for_pointers(
     };
     canvas.add_event_listener_with_callback("pointerleave", on_leave.as_ref().unchecked_ref())?;
     on_leave.forget();
+    // A wheel that moves a gesture value does not scroll the page; one that
+    // zooms is the zoom blocker's.
+    let on_wheel = {
+        let viewer = viewer.clone();
+        Closure::<dyn FnMut(WheelEvent)>::new(move |event: WheelEvent| {
+            if !event.ctrl_key() && viewer.borrow_mut().wheel(&event) {
+                event.prevent_default();
+            }
+        })
+    };
+    let options = AddEventListenerOptions::new();
+    options.set_passive(false);
+    canvas.add_event_listener_with_callback_and_add_event_listener_options(
+        "wheel",
+        on_wheel.as_ref().unchecked_ref(),
+        &options,
+    )?;
+    on_wheel.forget();
     Ok(())
 }
 
