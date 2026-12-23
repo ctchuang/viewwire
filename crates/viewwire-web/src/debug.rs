@@ -1,5 +1,5 @@
 //! The debug overlay: a translucent box in the page's corner, outside the
-//! scene, that says which renderer draws and why, whether HDR is shown and
+//! scene, that says which build of the viewer runs, which renderer draws and why, whether HDR is shown and
 //! why not, the drawing area, how many frames are drawn each second, and
 //! how many bytes go between viewer and app each second.
 
@@ -10,6 +10,8 @@ const UPDATE_MS: f64 = 1000.0;
 
 /// What the overlay shows.
 pub struct DebugInfo {
+    /// The viewer's build, as `scripts/build-web.sh` names it.
+    pub build: &'static str,
     /// The API that draws, such as "WebGPU".
     pub api: &'static str,
     /// Why WebGPU does not draw, if it does not.
@@ -32,7 +34,10 @@ pub struct DebugInfo {
 
 impl DebugInfo {
     pub fn text(&self) -> String {
-        let mut lines = vec![format!("Renderer: {}", self.api)];
+        let mut lines = vec![
+            format!("Build: {}", self.build),
+            format!("Renderer: {}", self.api),
+        ];
         if let Some(reason) = &self.fallback_reason {
             lines.push(format!("Not WebGPU: {reason}"));
         }
@@ -136,6 +141,7 @@ mod tests {
     #[test]
     fn says_why_webgpu_is_not_used() {
         let info = DebugInfo {
+            build: "20261224T000000Z-abc1234",
             api: "WebGL 2",
             fallback_reason: Some("insecure context: WebGPU needs HTTPS or localhost".into()),
             hdr: Err("WebGL cannot show HDR"),
@@ -148,7 +154,8 @@ mod tests {
         };
         assert_eq!(
             info.text(),
-            "Renderer: WebGL 2\n\
+            "Build: 20261224T000000Z-abc1234\n\
+             Renderer: WebGL 2\n\
              Not WebGPU: insecure context: WebGPU needs HTTPS or localhost\n\
              HDR: off (WebGL cannot show HDR)\n\
              Viewport: 585x1266 at 2x (device pixel ratio 3)\n\
@@ -161,6 +168,7 @@ mod tests {
     #[test]
     fn webgpu_needs_no_reason() {
         let info = DebugInfo {
+            build: "20261224T000000Z-abc1234",
             api: "WebGPU",
             fallback_reason: None,
             hdr: Ok(()),

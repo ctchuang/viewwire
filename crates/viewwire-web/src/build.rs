@@ -7,7 +7,12 @@ use web_sys::{RequestCache, RequestInit, Response, Window};
 
 /// The build this viewer is, which `scripts/build-web.sh` sets, and writes
 /// next to the viewer as `pkg/build-id`. Builds without it never reload.
-const BUILD_ID: Option<&str> = option_env!("VIEWWIRE_BUILD_ID");
+pub const BUILD_ID: Option<&str> = option_env!("VIEWWIRE_BUILD_ID");
+
+/// How the overlay and the console name this viewer's build.
+pub fn name() -> &'static str {
+    BUILD_ID.unwrap_or("development")
+}
 
 /// Where the server's build ID is, relative to the page.
 const BUILD_ID_URL: &str = "pkg/build-id";

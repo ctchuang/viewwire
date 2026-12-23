@@ -73,6 +73,7 @@ async fn run() -> Result<(), JsValue> {
 
     let choice = renderer_choice(&window);
     let renderer = Renderer::new(canvas.clone(), choice.as_deref()).await?;
+    web_sys::console::info_1(&format!("ViewWire: viewer build {}", build::name()).into());
     web_sys::console::info_1(&format!("ViewWire: drawing with {}", renderer.api()).into());
 
     let viewer = Rc::new(RefCell::new(Viewer {
@@ -325,6 +326,7 @@ impl Viewer {
     fn show_debug_info(&self, now: f64, device_pixel_ratio: f64, frames_per_second: u32) {
         let (download, upload) = self.traffic.report(now);
         let info = DebugInfo {
+            build: build::name(),
             api: self.renderer.api(),
             fallback_reason: self.renderer.fallback_reason().map(str::to_owned),
             hdr: self.renderer.hdr(),
