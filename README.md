@@ -82,6 +82,8 @@ a stateless web service that forgets each request once it has answered.
   such as the glass lens on the launcher's icons
 - [Security](docs/security.md): what the viewer guarantees against a
   hostile app, and what is left to the app
+- [Performance](docs/performance.md): budgets, measurements, and what
+  scenes with many layers cost
 - [Troubleshooting](docs/troubleshooting.md)
 - [Changelog](CHANGELOG.md)
 

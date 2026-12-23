@@ -122,6 +122,14 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   checks and regression tests (`scripts/screenshots.py`). (P2)
 - [ ] Run the screenshot comparisons in CI, which needs Playwright and
   Chrome there. (P3)
-- [ ] Measure performance with many layers (message size, frame rate). (P2)
+- [x] Measure performance with many layers: message sizes and the viewer
+  core's time ([performance](docs/performance.md)). (P2)
+- [ ] Measure the web viewer's frame time in the browser on real GPUs,
+  with a demo app of many layers and the frame time split by step in the
+  debug overlay. (P2)
+- [ ] Skip layers outside the viewport, or clipped away, in the draw walk
+  and the hit test. (P2)
+- [ ] Find why applying 1,000 layers costs more per layer than applying
+  10,000 ([performance](docs/performance.md#findings)). (P3)
 - [ ] Accessibility: carry enough meaning in the scene graph for screen
   readers. (P2)
