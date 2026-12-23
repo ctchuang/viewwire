@@ -127,6 +127,8 @@ right-hand columns name the closest counterparts.
 | `Label` | Shows one line of text | `TextView` | `UILabel` | `Text` |
 | `Image` | Shows an image downloaded over HTTP | `ImageView` | `UIImageView` | `Image` |
 | `Button` | Shows content and sends a message when tapped | `Button` | `UIButton` | `Button` |
+| `Slider` | Chooses a value from 0 to 1 by dragging a knob | `SeekBar` | `UISlider` | `Slider` |
+| `Toggle` | A switch that flips when tapped | `Switch` | `UISwitch` | `Switch` |
 | `AppView` | Runs another app inside it, the widget form of `Embedded` | | | |
 | `Particles` | The particle effect that exists today, as a widget | | | |
 | `Layers` | A widget whose layers the app makes itself: the escape hatch | `SurfaceView` | | `AndroidView` |
@@ -140,7 +142,6 @@ Planned, each after what it needs:
 |---|---|
 | `ScrollView`, then lazy lists | Clipping and viewer-side momentum (TODO) |
 | `TextField` | Keyboard and text input (TODO) |
-| `Toggle`, `Slider` | Dragging, for the slider |
 
 Custom widgets implement the `Widget` trait; a custom layout, such as the
 cards' cover flow if it were not done with transforms, is a widget that
@@ -256,8 +257,15 @@ launcher's icons light up and wobble this way.
 `Press` is the state machine of a tap: pressed by one pointer, released
 inside to complete, released outside or cancelled to abandon. `Button`
 uses it; so does any widget that can be tapped, such as a launcher icon
-or a card. Long presses, drags, and swipes come later as more such
-behaviors, built on capture and interception.
+or a card.
+
+`Drag` is the state machine of a drag: pressed by one pointer, which
+becomes a drag once it moves more than a small slop (4 logical pixels)
+from where it went down, so that a tap with a shaking finger stays a tap.
+It reports every movement after that, wherever it happens, until the
+release or a cancellation. `Slider` uses it, capturing the pointer on the
+press. Long presses and swipes come later as more such behaviors, built on
+capture and interception.
 
 ### Messages
 

@@ -66,6 +66,9 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [x] Widgets ([design](docs/widgets.md)): a widget tree with layout,
   pointer capture, hover, and messages; stacks, rows, columns, grids,
   labels, images, buttons, particles, app views, and layers. (P1)
+- [x] Dragging (`Drag`), with `Slider` and `Toggle`. (P1)
+- [ ] Let a slider's knob follow the pointer on the viewer, so it does
+  not trail the finger by a round trip on a slow connection. (P2)
 - [ ] Decide which widgets let presses through by default: today each
   widget that covers others sets `pointer_transparent` itself
   ([open points](docs/scene-graph.md#open-points)). (P1)
