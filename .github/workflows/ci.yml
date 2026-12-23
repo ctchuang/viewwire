@@ -21,6 +21,9 @@ jobs:
       # Caches dependencies and build output between runs, keyed on
       # Cargo.lock and the toolchain.
       - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
       - name: Check
         run: ./scripts/check.sh
       # The wasm-bindgen CLI must match the wasm-bindgen crate exactly.

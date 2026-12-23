@@ -116,6 +116,17 @@ anything else from the device.
   from one that imitates another site. Users must trust the app they
   connect to, as with any website.
 
+## Checks
+
+- [`clippy.toml`](../clippy.toml) bans the APIs that turn strings into
+  markup or code, as described above.
+- [`deny.toml`](../deny.toml) has `cargo-deny` fail on any RustSec advisory
+  against a dependency and on dependencies from anywhere but crates.io.
+- Tests check the viewer's validation of every value an app sends,
+  including image paths and font families.
+
+All of them run in `./scripts/check.sh`, and so in CI.
+
 ## Known gaps
 
 These are not done yet:

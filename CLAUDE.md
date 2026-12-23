@@ -65,8 +65,10 @@ Then open `http://<host>:8080/` for the launcher, which opens the example
 apps.
 
 `./scripts/check.sh` runs rustfmt, clippy for the native and WebAssembly
-targets with warnings as errors, and all tests. CI runs the same script. It
-must pass before committing.
+targets with warnings as errors, all tests, and `cargo-deny`, which fails
+on known vulnerabilities in the dependencies
+(`cargo install --locked cargo-deny`). CI runs the same script. It must
+pass before committing.
 
 New code needs tests. Widgets and apps can be tested against a real
 `viewwire_viewer::Scene`, which validates transactions exactly as the viewer

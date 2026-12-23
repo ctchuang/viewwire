@@ -1,0 +1,12 @@
+# Checks of the dependencies, run by ./scripts/check.sh with cargo-deny;
+# see docs/security.md.
+
+[advisories]
+# Fails on any RustSec advisory against a dependency, unmaintained crates
+# included, unless it is listed here with the reason it does not apply.
+ignore = []
+
+[sources]
+# Dependencies come from crates.io only.
+unknown-registry = "deny"
+unknown-git = "deny"
