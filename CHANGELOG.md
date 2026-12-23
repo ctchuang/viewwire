@@ -20,6 +20,10 @@ a one-line summary.
   rounded corners, in drawing and in hit testing, and flattens them into
   its plane (design decision 14). The SDK sets it with
   `Props::clips_children` and `Style::clips_children`.
+- Momentum and the wheel for gesture values: a value released while it
+  moves coasts on, slowing down at a deceleration rate, and a wheel over
+  its handle moves it (design decision 15). The SDK sets them with
+  `GestureValue::momentum` and `GestureValue::wheel`.
 
 ### Changed
 

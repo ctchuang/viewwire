@@ -323,6 +323,33 @@ pub struct GestureValue {
     snap_points: Vec<f32>,
     tap_to_next: bool,
     transition: Option<Transition>,
+    deceleration_rate: f32,
+    wheel: bool,
+}
+
+/// How fast a released gesture value slows down: the fraction of its speed
+/// it keeps each millisecond.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Deceleration(f32);
+
+impl Deceleration {
+    /// Ordinary scrolling.
+    pub const NORMAL: Deceleration = Deceleration(0.998);
+    /// Stops sooner, as for a picker.
+    pub const FAST: Deceleration = Deceleration(0.99);
+
+    /// Keeps `rate` of the speed each millisecond.
+    ///
+    /// # Panics
+    ///
+    /// If `rate` is not from 0.9 to below 1.
+    pub fn new(rate: f32) -> Deceleration {
+        assert!(
+            (0.9..1.0).contains(&rate),
+            "a deceleration rate is from 0.9 to below 1"
+        );
+        Deceleration(rate)
+    }
 }
 
 impl GestureValue {
@@ -361,7 +388,24 @@ impl GestureValue {
             snap_points: Vec::new(),
             tap_to_next: false,
             transition: None,
+            deceleration_rate: 0.0,
+            wheel: false,
         }
+    }
+
+    /// Makes the value move on when released while moving, slowing down
+    /// as `deceleration` says, as scrolling does. With snap points, it
+    /// settles on the one nearest where it would stop.
+    pub fn momentum(mut self, deceleration: Deceleration) -> GestureValue {
+        self.deceleration_rate = deceleration.0;
+        self
+    }
+
+    /// Makes a wheel, or a trackpad's scrolling, over the handle move the
+    /// value, as dragging the pointer the other way would.
+    pub fn wheel(mut self) -> GestureValue {
+        self.wheel = true;
+        self
     }
 
     /// Makes the value move with the pointer from where it is, as far as
@@ -798,6 +842,8 @@ impl SceneProxy {
             .into(),
             transition_ms: gesture.transition.map_or(0, |t| t.duration_ms),
             transition_easing: gesture.transition.and_then(|t| t.easing),
+            deceleration_rate: gesture.deceleration_rate,
+            wheel: gesture.wheel,
         }));
     }
 

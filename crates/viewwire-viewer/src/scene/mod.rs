@@ -269,6 +269,9 @@ pub struct Scene {
     dragging: HashMap<u32, u32>,
     /// Changes of gesture values the app has not been told of.
     gesture_events: Vec<GestureEvent>,
+    /// The handle whose wheel gesture was queued last, if nothing was
+    /// queued after it, so that the next turn of the wheel joins it.
+    wheeled: Option<u32>,
 }
 
 /// The most layers a scene holds, which bounds the memory an app can make

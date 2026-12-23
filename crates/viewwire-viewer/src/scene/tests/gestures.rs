@@ -340,3 +340,156 @@ fn a_value_at_an_end_shows_exactly_what_the_binding_says() {
     let (_, fill) = drawn.iter().find(|(rect, _)| rect.y == 11.0).unwrap();
     assert_eq!(fill.red, 0.8);
 }
+
+/// The gesture value of [`gesture`] as a scroll view's: relative, with
+/// momentum at `rate`, taking the wheel.
+fn scroller(value: f32, rate: f32) -> v1::Operation {
+    let mut op = gesture(value, vec![knob()]);
+    if let Some(Kind::SetGestureValue(op)) = &mut op.kind {
+        op.relative = true;
+        op.deceleration_rate = rate;
+        op.wheel = true;
+    }
+    op
+}
+
+fn scroller_tree(rate: f32) -> Scene {
+    let mut scene = small_tree();
+    scene.apply(&tx(vec![scroller(0.0, rate)]), 0.0).unwrap();
+    scene
+}
+
+/// Drags the value of [`scroller_tree`] 20 to the right in 20 ms, a
+/// quarter of its range at 1 logical pixel per millisecond, and releases
+/// it. Returns the value it will stop at.
+fn flick(scene: &mut Scene) -> f32 {
+    scene.pointer(PointerPhase::Down, 1, Some(1), (20.0, 50.0), 0.0);
+    scene.pointer(PointerPhase::Move, 1, None, (30.0, 50.0), 10.0);
+    scene.pointer(PointerPhase::Move, 1, None, (40.0, 50.0), 20.0);
+    scene.pointer(PointerPhase::Up, 1, None, (40.0, 50.0), 20.0);
+    let events = scene.take_gesture_events();
+    let ended = events.last().expect("an end");
+    assert_eq!(ended.phase, GesturePhase::Ended);
+    ended.value
+}
+
+#[test]
+fn a_released_value_coasts_and_slows_down() {
+    let mut scene = scroller_tree(0.95);
+    let stop = flick(&mut scene);
+    // The speed, 1/80 per millisecond, times 1 / -ln(0.95), less the
+    // distance it would go below the minimum speed.
+    let expected = 0.25 + 0.0125 * (1.0 - 0.02) / -(0.95f32.ln());
+    assert!((stop - expected).abs() < 1e-4, "{stop}");
+    // It goes on from where it was released, ever more slowly.
+    let at = |now| (x_of_2_at(&scene, now) - 11.0) / 80.0;
+    assert_eq!(at(20.0), 0.25);
+    let (a, b, c) = (at(30.0), at(40.0), at(50.0));
+    assert!(0.25 < a && a < b && b < c && c < stop);
+    assert!(b - a < a - 0.25);
+    let mut out = Vec::new();
+    assert!(scene.draw(50.0, &mut out), "still moving");
+    assert!((at(200.0) - stop).abs() < 1e-6);
+    assert!(!scene.draw(200.0, &mut out));
+}
+
+#[test]
+fn coasting_stops_at_the_end() {
+    let mut scene = scroller_tree(0.998);
+    assert_eq!(flick(&mut scene), 1.0);
+    assert_eq!(x_of_2_at(&scene, 1000.0), 11.0 + 80.0);
+}
+
+#[test]
+fn a_value_held_still_before_its_release_does_not_coast() {
+    let mut scene = scroller_tree(0.95);
+    scene.pointer(PointerPhase::Down, 1, Some(1), (20.0, 50.0), 0.0);
+    scene.pointer(PointerPhase::Move, 1, None, (40.0, 50.0), 20.0);
+    scene.pointer(PointerPhase::Up, 1, None, (40.0, 50.0), 200.0);
+    let events = scene.take_gesture_events();
+    assert_eq!(events.last().map(|event| event.value), Some(0.25));
+    let mut out = Vec::new();
+    assert!(!scene.draw(200.0, &mut out));
+}
+
+#[test]
+fn momentum_settles_on_the_snap_point_nearest_where_it_would_stop() {
+    let mut scene = small_tree();
+    let mut op = scroller(0.0, 0.95);
+    if let Some(Kind::SetGestureValue(op)) = &mut op.kind {
+        op.snap_points = vec![0.0, 0.5, 1.0];
+        op.transition_ms = 100;
+    }
+    scene.apply(&tx(vec![op]), 0.0).unwrap();
+    // Released at 0.25, nearer 0, it would coast to about 0.49.
+    assert_eq!(flick(&mut scene), 0.5);
+    assert_eq!(x_of_2_at(&scene, 200.0), 11.0 + 40.0);
+}
+
+#[test]
+fn the_app_setting_where_a_value_coasts_to_does_not_stop_it() {
+    let mut scene = scroller_tree(0.95);
+    let stop = flick(&mut scene);
+    let before = x_of_2_at(&scene, 30.0);
+    scene.apply(&tx(vec![scroller(stop, 0.95)]), 25.0).unwrap();
+    assert_eq!(x_of_2_at(&scene, 30.0), before);
+    // A different value does.
+    scene.apply(&tx(vec![scroller(0.0, 0.95)]), 30.0).unwrap();
+    assert_eq!(x_of_2_at(&scene, 30.0), 11.0);
+}
+
+#[test]
+fn a_press_stops_a_coasting_value() {
+    let mut scene = scroller_tree(0.95);
+    flick(&mut scene);
+    let shown = x_of_2_at(&scene, 30.0);
+    scene.pointer(PointerPhase::Down, 1, Some(1), (60.0, 50.0), 30.0);
+    assert_eq!(x_of_2_at(&scene, 300.0), shown);
+}
+
+#[test]
+fn a_wheel_moves_a_value_as_dragging_the_other_way_would() {
+    let mut scene = scroller_tree(0.95);
+    // Wheeling 20 to the left is dragging 20 to the right: a quarter.
+    assert!(scene.wheel(Some(3), (-20.0, 0.0), 0.0));
+    assert_eq!(x_of_2(&scene), 11.0 + 20.0);
+    // Its other axis, and a value that does not take the wheel, do not
+    // move.
+    assert!(!scene.wheel(Some(3), (0.0, 30.0), 0.0));
+    scene.wheel(Some(3), (-20.0, 0.0), 0.0);
+    // The app hears the turns it has not heard yet as one gesture.
+    let events: Vec<_> = scene
+        .take_gesture_events()
+        .iter()
+        .map(|event| (event.phase, event.value))
+        .collect();
+    assert_eq!(
+        events,
+        [(GesturePhase::Began, 0.25), (GesturePhase::Ended, 0.5)]
+    );
+    // It stops at the end.
+    assert!(scene.wheel(Some(1), (-500.0, 0.0), 0.0));
+    assert!(!scene.wheel(Some(1), (-500.0, 0.0), 0.0));
+    assert_eq!(x_of_2(&scene), 11.0 + 80.0);
+
+    scene
+        .apply(&tx(vec![gesture(0.0, vec![knob()])]), 0.0)
+        .unwrap();
+    assert!(!scene.wheel(Some(1), (-20.0, 0.0), 0.0));
+}
+
+#[test]
+fn rejects_invalid_deceleration_rates() {
+    let mut scene = small_tree();
+    assert_eq!(
+        scene.apply(&tx(vec![scroller(0.0, f32::NAN)]), 0.0),
+        Err(Error::NonFinite("deceleration rate"))
+    );
+    for rate in [0.5, 1.0, -0.99] {
+        assert_eq!(
+            scene.apply(&tx(vec![scroller(0.0, rate)]), 0.0),
+            Err(Error::OutOfRange("deceleration rate")),
+            "{rate}"
+        );
+    }
+}

@@ -640,6 +640,38 @@ fn snap_points_and_taps_reach_the_viewer() {
 }
 
 #[test]
+fn momentum_and_the_wheel_reach_the_viewer() {
+    let mut ui = SceneProxy::new();
+    let mut scene = Scene::new();
+    let handle = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 100.0, 100.0)));
+    ui.set_root(handle);
+    let gesture = GestureValue::vertical(0.0, -400.0, 0.0)
+        .relative()
+        .momentum(crate::Deceleration::NORMAL)
+        .wheel();
+    ui.set_gesture_value(handle, gesture);
+    let transaction = ui.take_transaction().expect("a transaction");
+    match transaction.operations.last().and_then(|op| op.kind.clone()) {
+        Some(Kind::SetGestureValue(op)) => {
+            assert_eq!(op.deceleration_rate, 0.998);
+            assert!(op.wheel);
+        }
+        other => panic!("not a gesture value: {other:?}"),
+    }
+    scene.apply(&transaction, 0.0).expect("viewer rejected");
+    // Wheeling down 100 scrolls a quarter of the way.
+    assert!(scene.wheel(Some(handle.get()), (0.0, 100.0), 0.0));
+    let events = scene.take_gesture_events();
+    assert_eq!(events.last().map(|event| event.value), Some(0.25));
+}
+
+#[test]
+#[should_panic(expected = "a deceleration rate is from 0.9 to below 1")]
+fn a_deceleration_rate_is_below_1() {
+    crate::Deceleration::new(1.0);
+}
+
+#[test]
 #[should_panic(expected = "snap points are from 0 to 1")]
 fn snap_points_are_from_0_to_1() {
     GestureValue::horizontal(0.0, 1.0, 0.0).snap_points(&[2.0]);

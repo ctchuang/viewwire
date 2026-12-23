@@ -613,6 +613,14 @@ message Look {
 // press released within 4 logical pixels of where it went down, can move
 // it to the next snap point instead.
 //
+// With a deceleration rate, a value released while moving keeps moving
+// with the speed it had, slowing down exponentially, as scrolling does,
+// and stops at 0 or 1 if it gets there first. With snap points too, it
+// settles on the snap point nearest where it would have stopped. The app
+// hears at once where it will stop. A wheel, or a trackpad's scrolling,
+// over the handle can move the value too, as dragging the pointer the
+// other way would, so that a wheel scrolls content as dragging it does.
+//
 // Each SetGestureValue replaces the handle's gesture value and its
 // bindings. Its `value` moves there with `transition`, unless a gesture is
 // in progress on the handle, which keeps its value; the app hears the
@@ -661,6 +669,16 @@ message SetGestureValue {
   // after a release, and to a value the app sets. None moves it at once.
   uint32 transition_ms = 10;
   CubicBezier transition_easing = 11;
+
+  // The fraction of its speed that a released value keeps after each
+  // millisecond: 0 for no momentum, or from 0.9 to below 1. 0.998 is
+  // ordinary scrolling, and 0.99 stops sooner.
+  float deceleration_rate = 12;
+
+  // Whether a wheel over the handle moves the value. Of the handles under
+  // the pointer that take the wheel along the axis it turns, the
+  // innermost moves; a wheel along both axes may move one of each.
+  bool wheel = 13;
 }
 
 // Values a layer shows at either end of a gesture value.

@@ -667,6 +667,8 @@ trip.
 | `snap_points` | Up to 16 values from 0 to 1 that the value settles on when released |
 | `tap` | `TAP_NEAREST`, or `TAP_NEXT_SNAP_POINT` to move to the next snap point on a tap |
 | `transition_ms`, `transition_easing` | How the value moves when no pointer drags it |
+| `deceleration_rate` | 0 for no momentum, or the fraction of its speed a released value keeps each millisecond, from 0.9 to below 1 |
+| `wheel` | Whether a wheel over the handle moves the value |
 
 The rules:
 
@@ -686,6 +688,12 @@ The rules:
    where it went down, moves it to the next snap point above the nearest,
    or to the lowest after the highest, if `tap` is
    `TAP_NEXT_SNAP_POINT`: with snap points at 0 and 1, a tap flips it.
+   With a `deceleration_rate`, a value released while it moves keeps
+   moving with the speed it had over the last 100 milliseconds, slowing
+   down exponentially, until it is slower than 0.02 logical pixels per
+   millisecond or reaches 0 or 1, where it stops. With snap points too,
+   it settles instead on the snap point nearest where it would have
+   stopped. A value released after holding still does not move on.
 3. **Bound layers follow the value.** A binding makes a layer show the
    values in `at_start` at 0 and those in `at_end` at 1, interpolated in
    between, instead of its own values for those properties; its looks are
@@ -695,13 +703,23 @@ The rules:
 4. **The app hears the value.** The viewer sends a `GestureEvent` when a
    gesture begins, each time the value changes, at most once a frame like
    movement, and when it ends, with the final value: the snap point it
-   settles on, even while it is still moving there. The pointer's own
-   events still go to the app as usual.
-5. **The app can set the value, but not under the finger.** Each
+   settles on, or where its momentum will stop it, even while it is still
+   moving there. The pointer's own events still go to the app as usual.
+5. **A wheel moves a value that takes it.** A wheel, or a trackpad's
+   scrolling, over a handle with `wheel` moves its value at once, as
+   dragging the pointer as far the other way would, so that content
+   bound to it scrolls the way the wheel does. Of the handles under the
+   pointer that take the wheel along an axis, and that no pointer drags,
+   the innermost moves; a wheel turned along both axes can move two
+   values. The app hears each move as a gesture that begins and ends at
+   once, and the moves it has not heard yet as one such gesture.
+6. **The app can set the value, but not under the finger.** Each
    `SetGestureValue` replaces the value and the bindings, and the value
    moves to the new one with the transition, at once without one, unless
-   a gesture is in progress on the handle, which keeps its value.
-6. **Removing the handle removes its gesture value**, and the layers it
+   a gesture is in progress on the handle, which keeps its value. A value
+   the same as before keeps moving as it was, so an app that sends back
+   where a fling will stop does not stop it.
+7. **Removing the handle removes its gesture value**, and the layers it
    bound show their own values again.
 
 ### Design notes
@@ -709,9 +727,9 @@ The rules:
 - **This is step 2 of direct manipulation** (see
   [direct-manipulation.md](direct-manipulation.md)), and its smallest
   useful part: clamping and linear bindings, enough for a slider. Step 3
-  added relative values, snap points, and taps, for a toggle. Momentum
-  and rubber banding are later steps, which will add fields to
-  `SetGestureValue`.
+  added relative values, snap points, and taps, for a toggle, and step 4
+  momentum and the wheel, for a scroll view. Rubber banding is a later
+  step, which will add fields to `SetGestureValue`.
 - **The transition is a curve, not a spring.** A duration and an easing,
   as everywhere else in the protocol, are enough for a toggle. Springs
   come with rubber banding, which needs them to keep the speed of a
@@ -756,8 +774,9 @@ The following are invalid:
   properties include anything other than `opacity`, `background_color`,
   `text_color`, `transform`, and `shadow`
 - A `SetGestureValue` on a layer that does not exist, whose `start` and
-  `end` are equal, whose `value` or a snap point is outside 0 to 1, with
-  more than 16 snap points or bindings, or with a binding of a layer that does not exist, whose ends
+  `end` are equal, whose `value` or a snap point is outside 0 to 1, whose
+  `deceleration_rate` is neither 0 nor from 0.9 to below 1, with more
+  than 16 snap points or bindings, or with a binding of a layer that does not exist, whose ends
   set different properties, or that sets a property a look may not set
 - A negative `child_perspective` or `corner_radius`
 - A shadow radius outside 0 to 1000, a light strength (diffuse, ambient, or

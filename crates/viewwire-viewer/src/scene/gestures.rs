@@ -17,6 +17,14 @@ pub const MAX_BINDINGS: usize = 16;
 pub const MAX_SNAP_POINTS: usize = 16;
 /// How far, in logical pixels, a press may move and still be a tap.
 const TAP_SLOP: f32 = 4.0;
+/// How far back, in milliseconds, the speed of a released value is
+/// measured.
+const VELOCITY_WINDOW: f64 = 100.0;
+/// The speed, in logical pixels per millisecond, below which a released
+/// value does not coast, and at which coasting stops.
+const MIN_SPEED: f32 = 0.02;
+/// The lowest deceleration rate other than 0.
+const MIN_DECELERATION_RATE: f32 = 0.9;
 
 /// A gesture value, kept on its handle.
 #[derive(Clone, Debug)]
@@ -34,6 +42,16 @@ pub(crate) struct Gesture {
     snap_points: Vec<f32>,
     tap_to_next: bool,
     transition: Fade,
+    /// The fraction of its speed a released value keeps each millisecond,
+    /// or 0 for no momentum.
+    deceleration_rate: f32,
+    /// Whether a wheel moves it.
+    pub wheel: bool,
+    /// The momentum of a released value, while it coasts to `value`.
+    coast: Option<Coast>,
+    /// The values while dragged, with their times, over the last
+    /// [`VELOCITY_WINDOW`].
+    samples: Vec<(f64, f32)>,
     /// The layers bound to it.
     pub bound: Vec<u32>,
     /// The pointer dragging it, if one is.
@@ -51,6 +69,73 @@ pub(crate) struct Grab {
     value: f32,
     /// Whether it moved beyond the slop of a tap.
     moved: bool,
+}
+
+/// A released value moving on with the speed it had, slowing down
+/// exponentially.
+#[derive(Clone, Copy, Debug)]
+struct Coast {
+    start: f64,
+    from: f32,
+    /// In value per millisecond, at the start.
+    velocity: f32,
+    /// The natural logarithm of the deceleration rate: below 0.
+    log_rate: f32,
+    /// How long it coasts, in milliseconds, and where it stops.
+    duration: f64,
+    to: f32,
+}
+
+impl Coast {
+    /// The coast from `from` at `velocity` starting at `now`, stopping at
+    /// 0 or 1, or where its speed falls to `min_speed`, both in value per
+    /// millisecond; `None` if it is already slower than that.
+    fn new(from: f32, velocity: f32, rate: f32, min_speed: f32, now: f64) -> Option<Coast> {
+        if velocity.abs() <= min_speed {
+            return None;
+        }
+        let log_rate = rate.ln();
+        let mut duration = (min_speed / velocity.abs()).ln() / log_rate;
+        let mut to = from + velocity * ((log_rate * duration).exp() - 1.0) / log_rate;
+        let bound = if velocity > 0.0 { 1.0 } else { 0.0 };
+        if (to - bound) * velocity.signum() >= 0.0 {
+            // It gets to the bound first: when the distance it has moved
+            // reaches the bound's.
+            duration = (1.0 + log_rate * (bound - from) / velocity).ln() / log_rate;
+            to = bound;
+        }
+        Some(Coast {
+            start: now,
+            from,
+            velocity,
+            log_rate,
+            duration: f64::from(duration),
+            to,
+        })
+    }
+
+    fn value_at(&self, now: f64) -> f32 {
+        let elapsed = now - self.start;
+        if elapsed >= self.duration {
+            return self.to;
+        }
+        let t = elapsed.max(0.0) as f32;
+        let value = self.from + self.velocity * ((self.log_rate * t).exp() - 1.0) / self.log_rate;
+        // Within the coast, without rounding past where it stops.
+        value.clamp(self.from.min(self.to), self.from.max(self.to))
+    }
+
+    fn is_running(&self, now: f64) -> bool {
+        now - self.start < self.duration
+    }
+
+    /// Where it would stop if nothing stopped it.
+    fn projected(from: f32, velocity: f32, rate: f32) -> f32 {
+        if rate <= 0.0 {
+            return from;
+        }
+        (from - velocity / rate.ln()).clamp(0.0, 1.0)
+    }
 }
 
 /// What a bound layer shows at either end of its gesture value.
@@ -116,6 +201,10 @@ impl Gesture {
             .collect::<Result<Vec<_>, Error>>()?;
         snap_points.sort_by(f32::total_cmp);
         let value = unit(op.value, "value")?;
+        let deceleration_rate = finite(op.deceleration_rate, "deceleration rate")?;
+        if deceleration_rate != 0.0 && !(MIN_DECELERATION_RATE..1.0).contains(&deceleration_rate) {
+            return Err(Error::OutOfRange("deceleration rate"));
+        }
         let gesture = Gesture {
             vertical: op.axis() == v1::set_gesture_value::Axis::Y,
             start,
@@ -133,6 +222,10 @@ impl Gesture {
                     .map(CubicBezier::try_from)
                     .transpose()?,
             },
+            deceleration_rate,
+            wheel: op.wheel,
+            coast: None,
+            samples: Vec::new(),
             bound: bindings.iter().map(|(id, _)| *id).collect(),
             grab: None,
         };
@@ -140,26 +233,97 @@ impl Gesture {
     }
 
     /// Takes the place of `old`, the handle's earlier gesture value, at
-    /// `now`: a gesture in progress keeps its pointer and its value, and
-    /// otherwise the value moves to the new one with the transition.
+    /// `now`: a gesture in progress keeps its pointer and its value, a
+    /// value that stays the same keeps moving as it was, and otherwise the
+    /// value moves to the new one with the transition.
     pub fn replace(&mut self, old: &Gesture, now: f64) {
         if old.grab.is_some() {
             self.grab = old.grab;
+            self.samples.clone_from(&old.samples);
             self.value = old.value;
             self.mix = old.mix;
-        } else {
+        } else if self.value == old.value {
             self.mix = old.mix;
+            self.coast = old.coast;
+        } else {
+            self.mix = Mix::at(old.shown(now));
             self.mix.go(self.value, self.transition, now);
         }
     }
 
     /// The value as it is shown at `now`.
     pub fn shown(&self, now: f64) -> f32 {
-        self.mix.value_at(now)
+        match self.coast {
+            Some(coast) if coast.is_running(now) => coast.value_at(now),
+            _ => self.mix.value_at(now),
+        }
     }
 
     pub fn is_moving(&self, now: f64) -> bool {
-        self.mix.is_running(now)
+        self.coast.is_some_and(|coast| coast.is_running(now)) || self.mix.is_running(now)
+    }
+
+    /// Stops the value where it is shown at `now`.
+    fn stop(&mut self, now: f64) {
+        self.value = self.shown(now);
+        self.mix = Mix::at(self.value);
+        self.coast = None;
+    }
+
+    /// The length of the range in the handle's coordinates.
+    fn length(&self) -> f32 {
+        (self.end - self.start).abs()
+    }
+
+    /// Notes the value at `now`, while dragged, for measuring its speed.
+    fn sample(&mut self, now: f64) {
+        self.samples
+            .retain(|&(time, _)| now - time <= VELOCITY_WINDOW);
+        self.samples.push((now, self.value));
+    }
+
+    /// The speed of the dragged value, in value per millisecond, over the
+    /// samples: 0 if the pointer held still before it was released.
+    fn velocity(&self) -> f32 {
+        match (self.samples.first(), self.samples.last()) {
+            (Some(&(t0, v0)), Some(&(t1, v1))) if t1 - t0 >= 1.0 => (v1 - v0) / (t1 - t0) as f32,
+            _ => 0.0,
+        }
+    }
+
+    /// Releases the value at `now`, as a tap or not, with momentum if it
+    /// has any: it settles, or coasts, and `value` is where it will stop.
+    fn release(&mut self, tapped: bool, with_momentum: bool, now: f64) {
+        let velocity = if with_momentum && self.deceleration_rate > 0.0 {
+            self.velocity()
+        } else {
+            0.0
+        };
+        self.samples.clear();
+        if self.snap_points.is_empty() {
+            let min_speed = MIN_SPEED / self.length();
+            self.coast = Coast::new(self.value, velocity, self.deceleration_rate, min_speed, now);
+            if let Some(coast) = self.coast {
+                self.value = coast.to;
+                self.mix = Mix::at(coast.to);
+            }
+            return;
+        }
+        let projected = Coast::projected(self.value, velocity, self.deceleration_rate);
+        let settled = self.settle(tapped, projected);
+        self.value = settled;
+        self.mix.go(settled, self.transition, now);
+    }
+
+    /// Moves the value by a wheel's `delta` along its axis, in logical
+    /// pixels, at `now`, as dragging the pointer the other way would.
+    /// Returns whether it changed.
+    fn turn_wheel(&mut self, delta: f32, now: f64) -> bool {
+        self.stop(now);
+        let before = self.value;
+        self.value = (self.value - delta / (self.end - self.start)).clamp(0.0, 1.0);
+        self.mix = Mix::at(self.value);
+        self.value != before
     }
 
     /// Where along the axis a point in the handle's coordinates is.
@@ -181,10 +345,10 @@ impl Gesture {
     }
 
     /// Where the value settles when its pointer is released, as a tap or
-    /// not.
-    fn settle(&self, tapped: bool) -> f32 {
-        let Some(nearest) = self.nearest_snap_point() else {
-            return self.value;
+    /// not, if it would stop at `projected` by itself.
+    fn settle(&self, tapped: bool, projected: f32) -> f32 {
+        let Some(nearest) = self.nearest_snap_point(projected) else {
+            return projected;
         };
         if tapped && self.tap_to_next {
             let next = (nearest + 1) % self.snap_points.len();
@@ -193,9 +357,9 @@ impl Gesture {
         self.snap_points[nearest]
     }
 
-    /// The index of the snap point nearest the value.
-    fn nearest_snap_point(&self) -> Option<usize> {
-        let distance = |&(_, point): &(usize, &f32)| (point - self.value).abs();
+    /// The index of the snap point nearest `value`.
+    fn nearest_snap_point(&self, value: f32) -> Option<usize> {
+        let distance = |&(_, point): &(usize, &f32)| (point - value).abs();
         self.snap_points
             .iter()
             .enumerate()
@@ -266,8 +430,8 @@ impl Scene {
                 let local = self.local_point(handle, position, now);
                 let gesture = self.gesture_mut(handle).expect("found above");
                 // A value on its way somewhere stops where it is shown.
-                gesture.value = gesture.shown(now);
-                gesture.mix = Mix::at(gesture.value);
+                gesture.stop(now);
+                gesture.samples.clear();
                 gesture.grab = Some(Grab {
                     origin: position,
                     along: local.map(|local| gesture.along(local)),
@@ -307,13 +471,12 @@ impl Scene {
         }
         gesture.mix = Mix::at(gesture.value);
         gesture.grab = Some(grab);
+        gesture.sample(now);
         let event_phase = match phase {
             Phase::Down => GesturePhase::Began,
             Phase::Up | Phase::Cancel | Phase::Leave => {
-                let tapped = phase == Phase::Up && !grab.moved;
-                let settled = gesture.settle(tapped);
-                gesture.value = settled;
-                gesture.mix.go(settled, gesture.transition, now);
+                let released = phase == Phase::Up;
+                gesture.release(released && !grab.moved, released, now);
                 gesture.grab = None;
                 self.dragging.remove(&pointer_id);
                 GesturePhase::Ended
@@ -322,16 +485,23 @@ impl Scene {
             Phase::Move => GesturePhase::Changed,
         };
         let value = gesture.value;
+        self.report(event_phase, handle, value);
+        value != before
+    }
+
+    /// Queues a change of the gesture value on `handle` for the app.
+    /// Changes it has not heard yet are reported once, with the latest
+    /// value, as movement is.
+    fn report(&mut self, phase: GesturePhase, handle: u32, value: f32) {
         let event = GestureEvent {
-            phase: event_phase,
+            phase,
             layer: handle,
             value,
         };
-        // Changes the app has not heard yet are reported once, with the
-        // latest value, as movement is.
+        self.wheeled = None;
         match self.gesture_events.last_mut() {
             Some(last)
-                if event_phase == GesturePhase::Changed
+                if phase == GesturePhase::Changed
                     && last.phase == GesturePhase::Changed
                     && last.layer == handle =>
             {
@@ -339,12 +509,56 @@ impl Scene {
             }
             _ => self.gesture_events.push(event),
         }
-        value != before
+    }
+
+    /// Moves gesture values that take the wheel by `delta`, in logical
+    /// pixels along x and y, at `now`: on each axis, the innermost handle
+    /// at or above `layer` that takes the wheel along it and that no
+    /// pointer drags. The app hears each move as a gesture that began and
+    /// ended, and moves it has not heard yet as one. Returns whether a
+    /// value changed.
+    pub fn wheel(&mut self, layer: Option<u32>, delta: (f32, f32), now: f64) -> bool {
+        let mut changed = false;
+        for (vertical, along) in [(false, delta.0), (true, delta.1)] {
+            if along == 0.0 {
+                continue;
+            }
+            let handle = self.ancestors(layer).into_iter().find(|id| {
+                self.layers[id].gesture.as_ref().is_some_and(|gesture| {
+                    gesture.wheel && gesture.vertical == vertical && gesture.grab.is_none()
+                })
+            });
+            let Some(handle) = handle else {
+                continue;
+            };
+            let gesture = self.gesture_mut(handle).expect("found above");
+            if !gesture.turn_wheel(along, now) {
+                continue;
+            }
+            changed = true;
+            let value = gesture.value;
+            let ended = GestureEvent {
+                phase: GesturePhase::Ended,
+                layer: handle,
+                value,
+            };
+            if self.wheeled == Some(handle)
+                && let Some(last) = self.gesture_events.last_mut()
+            {
+                *last = ended;
+                continue;
+            }
+            self.report(GesturePhase::Began, handle, value);
+            self.gesture_events.push(ended);
+            self.wheeled = Some(handle);
+        }
+        changed
     }
 
     /// The changes of gesture values since this was last called, for the
     /// app.
     pub fn take_gesture_events(&mut self) -> Vec<GestureEvent> {
+        self.wheeled = None;
         std::mem::take(&mut self.gesture_events)
     }
 

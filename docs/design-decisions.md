@@ -750,3 +750,60 @@ effect clipped, by drawing into an offscreen image.
 - Layers entirely outside their clips are still drawn, invisibly, until
   the draw walk skips them.
 
+## 15. Momentum is an exponential decay known at release, and wheels drag
+
+**Status:** Accepted\
+**Date:** 2026-12-24
+
+### Context
+
+A scroll view must keep moving after a fling, on the viewer, and a mouse
+or trackpad user scrolls with the wheel rather than by dragging. Step 4 of
+[direct manipulation](direct-manipulation.md) adds both to gesture values.
+
+### Decision
+
+- A gesture value with a `deceleration_rate` keeps the speed it had over
+  the last 100 milliseconds of a drag when released, and loses a fixed
+  fraction of it each millisecond. It stops when it is slower than 0.02
+  logical pixels per millisecond, or at 0 or 1.
+- With snap points, momentum chooses the snap point nearest where it
+  would stop, and the value moves there with the transition.
+- Where it stops is computed at release, and the app hears it in the
+  `GestureEvent` that ends the gesture.
+- An app that sets the value it already has does not interrupt the
+  motion.
+- A gesture value with `wheel` moves at once with the wheel over its
+  handle, as a drag the other way would. Each move is reported as a
+  gesture that begins and ends, coalesced until the app hears them.
+
+### Rationale
+
+- The exponential decay is what native toolkits use; its rate per
+  millisecond is the familiar parameter (0.998 and 0.99 on iOS), and its
+  end is known in closed form, so the app learns at once where content
+  will rest, for loading what will be seen there.
+- Snap points with momentum are how paging works: the fling picks the
+  page.
+- Not stopping on a value the app already has lets a widget send its
+  state back without fighting the viewer.
+- Moving at once with the wheel follows trackpads exactly, which already
+  send smoothed and decelerating deltas.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Springs for momentum | A spring is for settling on a target, which momentum does not have |
+| Reporting only when the motion ends | The app would learn where content rests only after it gets there |
+| Sending wheel events to the app | A round trip per wheel turn, the problem direct manipulation solves |
+| Animating each wheel notch | Smoother for wheels with notches, but trackpads, which send small deltas, would lag |
+
+### Consequences
+
+- `ScrollView` scrolls on the viewer, with a finger, a mouse, or a wheel.
+- A mouse wheel that moves in notches scrolls in steps. Easing notches is
+  left for later.
+- Rubber banding and springs, step 5, will change what happens at 0 and
+  1: momentum that reaches them will run on, slowed, and spring back.
+
