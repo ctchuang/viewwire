@@ -6,7 +6,7 @@
 //! graph, and has a [`Style`] for the look of that layer. Pointer events go
 //! to widgets through [`Widgets::pointer`], and widgets answer with the
 //! app's messages. The widgets so far are [`Stack`], [`Row`], [`Column`],
-//! [`Grid`], [`Spacer`], [`Label`], [`Image`], [`Button`], [`AppView`],
+//! [`Grid`], [`Spacer`], [`Label`], [`Image`], [`Button`], [`Slider`], [`AppView`],
 //! which runs another app, and [`Layers`], the escape hatch for drawing
 //! with layers directly; `docs/widgets.md` has the design.
 //!
@@ -15,6 +15,9 @@
 //!
 //! Widgets run entirely in the app. The viewer only ever sees the layers they
 //! create, so adding a widget never requires a viewer change.
+//!
+//! [`Press`] and [`Drag`] follow a tap and a drag, for widgets that can
+//! be tapped or dragged.
 //!
 //! [`Particles`] fills its area with glowing particles that drift and
 //! burst. [`GridLayout`] computes frames for code that places layers
@@ -32,6 +35,7 @@ mod layout;
 mod linear;
 mod particles;
 mod press;
+mod slider;
 mod stack;
 mod style;
 mod tree;
@@ -48,6 +52,7 @@ pub use layout::{Align, Constraints, Insets, Length, Size, Sizing};
 pub use linear::{Column, Row, Spacer};
 pub use particles::Particles;
 pub use press::{Press, PressChange};
+pub use slider::{KNOB_SIZE, Slider, SliderStyle};
 pub use stack::Stack;
 pub use style::Style;
 pub use tree::{

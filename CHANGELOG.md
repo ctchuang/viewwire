@@ -24,6 +24,9 @@ a one-line summary.
 - `pointer_transparent`, a layer property that lets presses pass through
   the layer itself to the layers beneath it, while its children are still
   hit.
+- `Slider`, a widget for choosing a value by dragging a knob, and `Drag`,
+  which follows a drag past a small slop for any widget that can be
+  dragged.
 - `scripts/screenshots.py` draws scenes of the demo in headless Chrome
   with a clock that moves only when told, so the pixels are the same
   every time, and compares WebGPU with WebGL 2, and a baseline revision
