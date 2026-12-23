@@ -1,0 +1,30 @@
+# The web viewer must never turn data from an app into markup or code, so
+# that an app cannot inject scripts into the page; see docs/security.md.
+#
+# Entries for web-sys features that the viewer does not enable carry
+# `allow-invalid`, so that the ban already holds if one is enabled later.
+# The others do not, so that a misspelled path fails the check.
+disallowed-methods = [
+  { path = "web_sys::Element::set_inner_html", reason = "parses a string as HTML; set text with Node::set_text_content" },
+  { path = "web_sys::Element::set_outer_html", reason = "parses a string as HTML" },
+  { path = "web_sys::Element::insert_adjacent_html", reason = "parses a string as HTML" },
+  { path = "web_sys::Element::set_attribute", reason = "an attribute such as onclick or href can run script" },
+  { path = "web_sys::Element::set_attribute_ns", reason = "an attribute such as onclick or href can run script" },
+  { path = "web_sys::ShadowRoot::set_inner_html", reason = "parses a string as HTML", allow-invalid = true },
+  { path = "web_sys::Range::create_contextual_fragment", reason = "parses a string as HTML", allow-invalid = true },
+  { path = "web_sys::Location::set_href", reason = "a javascript: URL runs script" },
+  { path = "web_sys::Location::assign", reason = "a javascript: URL runs script" },
+  { path = "web_sys::Location::replace", reason = "a javascript: URL runs script" },
+  { path = "js_sys::eval", reason = "runs a string as JavaScript" },
+  { path = "js_sys::Function::new_no_args", reason = "runs a string as JavaScript" },
+  { path = "js_sys::Function::new_with_args", reason = "runs a string as JavaScript" },
+]
+disallowed-types = [
+  { path = "web_sys::HtmlDocument", reason = "its write, writeln, and exec_command insert HTML", allow-invalid = true },
+  { path = "web_sys::DomParser", reason = "parses a string as HTML", allow-invalid = true },
+  { path = "web_sys::HtmlScriptElement", reason = "loads and runs script", allow-invalid = true },
+  { path = "web_sys::HtmlIFrameElement", reason = "loads another document into the page", allow-invalid = true },
+  { path = "web_sys::HtmlObjectElement", reason = "loads another document into the page", allow-invalid = true },
+  { path = "web_sys::HtmlEmbedElement", reason = "loads another document into the page", allow-invalid = true },
+  { path = "web_sys::HtmlTemplateElement", reason = "holds parsed HTML", allow-invalid = true },
+]

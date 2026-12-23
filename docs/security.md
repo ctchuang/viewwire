@@ -48,7 +48,8 @@ anything the app sends into such a place:
   overlay, are set with `textContent`, which the browser never parses as
   HTML.
 - The viewer has no code that calls `innerHTML`, `eval`, or a similar API
-  that turns a string into markup or code.
+  that turns a string into markup or code. [`clippy.toml`](../clippy.toml)
+  bans them, so `./scripts/check.sh` fails if one is added.
 
 ### The app cannot make the device contact anyone else
 
