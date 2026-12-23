@@ -26,6 +26,7 @@ a one-line summary.
   `GestureValue::momentum` and `GestureValue::wheel`.
 - `ScrollView`, which clips its child and scrolls it along one axis on the
   viewer, with a drag, a fling, or the wheel.
+- A List demo app: a long list of rows in a scroll view.
 
 ### Changed
 
