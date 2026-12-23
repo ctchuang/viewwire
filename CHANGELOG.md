@@ -9,6 +9,12 @@ a one-line summary.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+Basic widgets: apps are built from a widget tree with layout and input,
+and the viewer responds to presses and drags by itself, without a round
+trip to the app.
+
 ### Added
 
 - `SetLooks`, hover and pressed looks: values a layer shows by itself
@@ -380,7 +386,8 @@ First version: the protocol, a viewer core, and a WebGL web viewer.
   WebSocket, reconnecting when the connection drops.
 - `viewwire-demo-server`: serves the viewer and runs an animation demo.
 
-[Unreleased]: https://github.com/wireos-dev/viewwire/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/wireos-dev/viewwire/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/wireos-dev/viewwire/compare/v0.1.7...v0.2.0
 [0.1.7]: https://github.com/wireos-dev/viewwire/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/wireos-dev/viewwire/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/wireos-dev/viewwire/compare/v0.1.4...v0.1.5
