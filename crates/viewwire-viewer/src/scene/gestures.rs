@@ -218,7 +218,14 @@ impl Scene {
             let gesture = self.layers.get(&binding.handle)?.gesture.as_ref()?;
             let from = pick(&binding.at_start)?;
             let to = pick(&binding.at_end)?;
-            Some(from.lerp(to, gesture.shown(now)).valid())
+            // At either end, exactly what the binding says, without the
+            // rounding of interpolating.
+            let value = match gesture.shown(now) {
+                0.0 => from,
+                1.0 => to,
+                value => from.lerp(to, value).valid(),
+            };
+            Some(value)
         });
         layer.with_looks(bound.unwrap_or(value), pick, now)
     }

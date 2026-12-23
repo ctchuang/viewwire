@@ -315,3 +315,28 @@ fn rejects_invalid_snap_points() {
         Err(Error::OutOfRange("snap point"))
     );
 }
+
+#[test]
+fn a_value_at_an_end_shows_exactly_what_the_binding_says() {
+    let mut scene = small_tree();
+    let color = |red: f32| v1::LayerProperties {
+        background_color: Some(v1::Color {
+            red,
+            green: 0.0,
+            blue: 0.0,
+            alpha: 1.0,
+        }),
+        ..Default::default()
+    };
+    let tint = v1::GestureBinding {
+        layer_id: 2,
+        at_start: Some(color(0.1)),
+        at_end: Some(color(0.8)),
+    };
+    scene
+        .apply(&tx(vec![gesture(1.0, vec![tint])]), 0.0)
+        .unwrap();
+    let drawn = draw(&scene, 0.0);
+    let (_, fill) = drawn.iter().find(|(rect, _)| rect.y == 11.0).unwrap();
+    assert_eq!(fill.red, 0.8);
+}
