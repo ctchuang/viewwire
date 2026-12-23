@@ -127,6 +127,16 @@ anything else from the device.
 
 All of them run in `./scripts/check.sh`, and so in CI.
 
+CI also fuzzes the viewer for two minutes on every push: the `scene`
+target in [`fuzz/`](../fuzz) feeds the scene arbitrary messages over time,
+as a hostile app could send them, then draws and hit-tests it. A panic, a
+hang, or excessive memory use fails the run. To fuzz longer locally,
+with nightly Rust and `cargo install --locked cargo-fuzz`:
+
+```sh
+cargo +nightly fuzz run scene -- -max_total_time=600
+```
+
 ## Known gaps
 
 These are not done yet:

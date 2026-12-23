@@ -38,3 +38,26 @@ jobs:
           tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
       - name: Build the web viewer
         run: ./scripts/build-web.sh
+
+  # Feeds the viewer arbitrary messages for a while; see fuzz/.
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install nightly --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - name: Fuzz the scene
+        run: cargo +nightly fuzz run scene -- -max_total_time=120 -rss_limit_mb=2048 -timeout=10
+      # The input that made it fail, to reproduce with
+      # cargo +nightly fuzz run scene <file>.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/

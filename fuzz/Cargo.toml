@@ -1,0 +1,25 @@
+[package]
+name = "viewwire-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+viewwire-protocol = { path = "../crates/viewwire-protocol" }
+viewwire-viewer = { path = "../crates/viewwire-viewer" }
+
+# Not a member of the main workspace, which builds on stable Rust; fuzzing
+# needs nightly.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "scene"
+path = "fuzz_targets/scene.rs"
+test = false
+doc = false
+bench = false
