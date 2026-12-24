@@ -2,8 +2,8 @@ use viewwire_viewer::Scene;
 
 use super::*;
 use crate::widgets::{
-    AppAdapter, Button, ButtonStyle, Column, Grid, Label, Length, Row, Slider, SliderStyle, Spacer,
-    Toggle, ToggleStyle, Widgets,
+    Button, ButtonStyle, Column, Grid, ImperativeAdapter, Label, Length, Row, Slider, SliderStyle,
+    Spacer, Toggle, ToggleStyle, Widgets,
 };
 use crate::{PointerEvent, PointerPhase, SceneGraphApp, SceneProxy, Transition, hex};
 
@@ -232,7 +232,7 @@ fn sizing_and_style_follow_the_view() {
 #[test]
 fn a_tap_reaches_update_and_the_view_follows() {
     let mut ui = SceneProxy::new();
-    let mut app = AppAdapter::new(ViewAdapter::new(Model::default()));
+    let mut app = ImperativeAdapter::new(ViewAdapter::new(Model::default()));
     app.start(&mut ui);
     let mut scene = Scene::new();
     scene
@@ -279,7 +279,7 @@ impl ViewApp for Two {
 #[should_panic(expected = "an app's view describes one widget")]
 fn an_apps_view_must_describe_one_widget() {
     let mut ui = SceneProxy::new();
-    AppAdapter::new(ViewAdapter::new(Two)).start(&mut ui);
+    ImperativeAdapter::new(ViewAdapter::new(Two)).start(&mut ui);
 }
 
 /// An app whose whole view changes type.

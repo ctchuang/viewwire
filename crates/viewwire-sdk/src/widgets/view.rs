@@ -52,7 +52,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::time::Duration;
 
-use super::{Cell, Cx, Sizing, Style, Widget, WidgetApp, WidgetId, WidgetMut};
+use super::{Cell, Cx, ImperativeApp, Sizing, Style, Widget, WidgetId, WidgetMut};
 use crate::Transition;
 
 /// A description of widgets: none, one, or several in a row.
@@ -627,7 +627,7 @@ impl<M: 'static> View<M> for AnyView<M> {
     }
 }
 
-/// An app made of views, run as a [`WidgetApp`] by [`ViewAdapter`].
+/// An app made of views, run as a [`ImperativeApp`] by [`ViewAdapter`].
 ///
 /// The app holds its state, changes it in `update`, and describes its
 /// widgets for that state in `view`.
@@ -652,7 +652,7 @@ pub trait ViewApp: Send + 'static {
     fn tick(&mut self) {}
 }
 
-/// Runs a [`ViewApp`] as a [`WidgetApp`]: it builds the widgets of the
+/// Runs a [`ViewApp`] as a [`ImperativeApp`]: it builds the widgets of the
 /// app's view, and reconciles them with the view again after every change.
 pub struct ViewAdapter<A: ViewApp> {
     app: A,
@@ -690,7 +690,7 @@ fn one_widget(widgets: &[WidgetId]) -> WidgetId {
     }
 }
 
-impl<A: ViewApp> WidgetApp for ViewAdapter<A> {
+impl<A: ViewApp> ImperativeApp for ViewAdapter<A> {
     type Message = A::Message;
 
     fn start(&mut self, cx: &mut Cx<'_, A::Message>) -> WidgetId {

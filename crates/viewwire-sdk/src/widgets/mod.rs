@@ -11,12 +11,13 @@
 //! escape hatch for drawing with layers directly; `docs/widgets.md` has the
 //! design.
 //!
-//! An app made of widgets implements [`WidgetApp`], which [`AppAdapter`]
-//! runs as an [`SceneGraphApp`](crate::SceneGraphApp).
+//! An app that builds and changes its widgets itself implements
+//! [`ImperativeApp`], which [`ImperativeAdapter`] runs as a
+//! [`SceneGraphApp`](crate::SceneGraphApp).
 //!
 //! An app can also describe its widgets as a [`View`] of its state, and
 //! leave changing them to the framework: it implements [`ViewApp`], which
-//! [`ViewAdapter`] runs as a [`WidgetApp`].
+//! [`ViewAdapter`] runs as an [`ImperativeApp`].
 //!
 //! Widgets run entirely in the app. The viewer only ever sees the layers they
 //! create, so adding a widget never requires a viewer change.
@@ -48,7 +49,7 @@ mod toggle;
 mod tree;
 mod view;
 
-pub use app::{AppAdapter, Cx, WidgetApp};
+pub use app::{Cx, ImperativeAdapter, ImperativeApp};
 pub use app_view::AppView;
 pub use button::{Button, ButtonStyle};
 pub use drag::{DRAG_SLOP, Drag, DragChange};

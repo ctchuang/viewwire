@@ -804,9 +804,9 @@ impl SceneProxy {
     /// Puts a gesture value on layer `handle`: a pointer that goes down on
     /// it or a descendant drags the value along an axis, on the viewer and
     /// without a round trip, and the bound layers follow. The app hears it
-    /// through [`SceneGraphApp::gesture`](crate::SceneGraphApp::gesture). Replaces the handle's
-    /// earlier gesture value; the value given is shown unless a pointer is
-    /// dragging it.
+    /// through [`SceneGraphApp::gesture`](crate::SceneGraphApp::gesture).
+    /// Replaces the handle's earlier gesture value; the value given is shown
+    /// unless a pointer is dragging it.
     pub fn set_gesture_value(&mut self, handle: LayerId, gesture: GestureValue) {
         self.node(handle);
         for (layer, _, _) in &gesture.bindings {

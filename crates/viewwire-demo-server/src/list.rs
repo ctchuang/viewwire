@@ -123,7 +123,7 @@ impl ViewApp for List {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_sdk::widgets::{AppAdapter, ViewAdapter, WidgetId, WidgetRef};
+    use viewwire_sdk::widgets::{ImperativeAdapter, ViewAdapter, WidgetId, WidgetRef};
     use viewwire_sdk::{GestureEvent, GesturePhase, LayerId, SceneGraphApp, SceneProxy};
     use viewwire_viewer::{GesturePhase as ViewerGesturePhase, PointerPhase, Scene};
 
@@ -131,7 +131,7 @@ mod tests {
 
     /// The list, running against a viewer scene.
     struct Harness {
-        app: AppAdapter<ViewAdapter<List>>,
+        app: ImperativeAdapter<ViewAdapter<List>>,
         ui: SceneProxy,
         scene: Scene,
     }
@@ -139,7 +139,7 @@ mod tests {
     impl Harness {
         fn new() -> Harness {
             let mut harness = Harness {
-                app: AppAdapter::new(ViewAdapter::new(List::new())),
+                app: ImperativeAdapter::new(ViewAdapter::new(List::new())),
                 ui: SceneProxy::new(),
                 scene: Scene::new(),
             };

@@ -4,7 +4,7 @@ use viewwire_viewer::{DrawCommand, Scene};
 use super::*;
 
 struct Harness {
-    app: AppAdapter<Launcher>,
+    app: ImperativeAdapter<Launcher>,
     ui: SceneProxy,
     scene: Scene,
     now: f64,
@@ -16,7 +16,7 @@ struct Harness {
 impl Harness {
     fn new() -> Self {
         let mut harness = Harness {
-            app: AppAdapter::new(Launcher::new()),
+            app: ImperativeAdapter::new(Launcher::new()),
             ui: SceneProxy::new(),
             scene: Scene::new(),
             now: 0.0,

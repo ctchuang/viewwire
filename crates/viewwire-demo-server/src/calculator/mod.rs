@@ -189,7 +189,7 @@ impl ViewApp for Calculator {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_sdk::widgets::{AppAdapter, ViewAdapter, WidgetId};
+    use viewwire_sdk::widgets::{ImperativeAdapter, ViewAdapter, WidgetId};
     use viewwire_sdk::{LayerId, PointerEvent, PointerPhase, SceneGraphApp, SceneProxy, Session};
     use viewwire_viewer::Scene;
 
@@ -198,7 +198,7 @@ mod tests {
     /// Runs the calculator against a real viewer scene, pressing keys where
     /// they are drawn and letting the viewer hit-test them.
     struct Harness {
-        calculator: AppAdapter<ViewAdapter<Calculator>>,
+        calculator: ImperativeAdapter<ViewAdapter<Calculator>>,
         ui: SceneProxy,
         scene: Scene,
         now: f64,
@@ -207,7 +207,7 @@ mod tests {
     impl Harness {
         fn new() -> Self {
             let mut harness = Harness {
-                calculator: AppAdapter::new(ViewAdapter::new(Calculator::new())),
+                calculator: ImperativeAdapter::new(ViewAdapter::new(Calculator::new())),
                 ui: SceneProxy::new(),
                 scene: Scene::new(),
                 now: 0.0,
@@ -314,7 +314,7 @@ mod tests {
 
     #[test]
     fn runs_in_a_session() {
-        let mut session = Session::new(Box::new(AppAdapter::new(ViewAdapter::new(
+        let mut session = Session::new(Box::new(ImperativeAdapter::new(ViewAdapter::new(
             Calculator::new(),
         ))));
         session.start();

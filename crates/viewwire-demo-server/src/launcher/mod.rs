@@ -30,8 +30,8 @@
 use std::time::{Duration, Instant};
 
 use viewwire_sdk::widgets::{
-    Align, AppAdapter, AppView, Cx, Label, Length, Particles, Sizing, Stack, Style, ViewAdapter,
-    WidgetApp, WidgetId, WidgetRef,
+    Align, AppView, Cx, ImperativeAdapter, ImperativeApp, Label, Length, Particles, Sizing, Stack,
+    Style, ViewAdapter, WidgetId, WidgetRef,
 };
 use viewwire_sdk::{
     BlendMode, Color, CubicBezier, Font, Gradient, HorizontalAlignment, Keyframes, LayerId,
@@ -107,7 +107,7 @@ const ENTRIES: [Entry; 4] = [
         glyph: "=",
         color: 0xff9f0a,
         create: || {
-            Box::new(AppAdapter::new(ViewAdapter::new(
+            Box::new(ImperativeAdapter::new(ViewAdapter::new(
                 calculator::Calculator::new(),
             )))
         },
@@ -116,19 +116,27 @@ const ENTRIES: [Entry; 4] = [
         name: "Cards",
         glyph: "3D",
         color: 0x3d5a80,
-        create: || Box::new(AppAdapter::new(ViewAdapter::new(cards::Cards::new()))),
+        create: || {
+            Box::new(ImperativeAdapter::new(
+                ViewAdapter::new(cards::Cards::new()),
+            ))
+        },
     },
     Entry {
         name: "Controls",
         glyph: "\u{2261}",
         color: 0x5e5ce6,
-        create: || Box::new(AppAdapter::new(ViewAdapter::new(controls::Controls::new()))),
+        create: || {
+            Box::new(ImperativeAdapter::new(ViewAdapter::new(
+                controls::Controls::new(),
+            )))
+        },
     },
     Entry {
         name: "List",
         glyph: "\u{2195}",
         color: 0x30a2c7,
-        create: || Box::new(AppAdapter::new(ViewAdapter::new(list::List::new()))),
+        create: || Box::new(ImperativeAdapter::new(ViewAdapter::new(list::List::new()))),
     },
 ];
 
@@ -405,7 +413,7 @@ fn glyph_text(glyph: &str) -> Text {
         .align(HorizontalAlignment::Center)
 }
 
-impl WidgetApp for Launcher {
+impl ImperativeApp for Launcher {
     type Message = Msg;
 
     fn start(&mut self, cx: &mut Cx<'_, Msg>) -> WidgetId {

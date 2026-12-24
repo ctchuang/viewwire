@@ -163,7 +163,7 @@ impl ViewApp for Controls {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_sdk::widgets::{AppAdapter, KNOB_SIZE, ViewAdapter, WidgetId};
+    use viewwire_sdk::widgets::{ImperativeAdapter, KNOB_SIZE, ViewAdapter, WidgetId};
     use viewwire_sdk::{GestureEvent, GesturePhase, LayerId, SceneGraphApp, SceneProxy};
     use viewwire_viewer::{GesturePhase as ViewerGesturePhase, PointerPhase, Scene};
 
@@ -171,7 +171,7 @@ mod tests {
 
     /// The controls, running against a viewer scene.
     struct Harness {
-        app: AppAdapter<ViewAdapter<Controls>>,
+        app: ImperativeAdapter<ViewAdapter<Controls>>,
         ui: SceneProxy,
         scene: Scene,
     }
@@ -179,7 +179,7 @@ mod tests {
     impl Harness {
         fn new() -> Harness {
             let mut harness = Harness {
-                app: AppAdapter::new(ViewAdapter::new(Controls::new())),
+                app: ImperativeAdapter::new(ViewAdapter::new(Controls::new())),
                 ui: SceneProxy::new(),
                 scene: Scene::new(),
             };

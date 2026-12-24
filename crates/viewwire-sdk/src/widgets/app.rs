@@ -5,12 +5,15 @@ use std::time::Duration;
 use super::{Sizing, Style, Widget, WidgetId, WidgetMut, WidgetRef, Widgets};
 use crate::{GestureEvent, PointerEvent, Rect, SceneGraphApp, SceneProxy, Transition};
 
-/// An app made of widgets, run as an [`SceneGraphApp`] by [`AppAdapter`].
+/// An app that builds its widgets and changes them itself, run as a
+/// [`SceneGraphApp`] by [`ImperativeAdapter`].
 ///
 /// The app builds its widgets in `start` and changes them in `update`, in
 /// answer to the messages its widgets send. Pointer events, viewport
-/// changes, and layout are handled for it.
-pub trait WidgetApp: Send + 'static {
+/// changes, and layout are handled for it. Most apps describe their
+/// widgets as views instead, which keeps them in step with the app's state;
+/// this is for what views cannot describe yet.
+pub trait ImperativeApp: Send + 'static {
     /// What the app's widgets send it, such as which key was tapped.
     type Message: Send + 'static;
 
@@ -20,12 +23,12 @@ pub trait WidgetApp: Send + 'static {
     /// Handles a message a widget sent.
     fn update(&mut self, cx: &mut Cx<'_, Self::Message>, message: Self::Message);
 
-    /// How often [`WidgetApp::tick`] should be called, if at all.
+    /// How often [`ImperativeApp::tick`] should be called, if at all.
     fn tick_interval(&self) -> Option<Duration> {
         None
     }
 
-    /// Called every [`WidgetApp::tick_interval`], and as often as any widget
+    /// Called every [`ImperativeApp::tick_interval`], and as often as any widget
     /// asks to be ticked.
     fn tick(&mut self, _cx: &mut Cx<'_, Self::Message>) {}
 }
@@ -58,7 +61,7 @@ impl<'a, M: 'static> Cx<'a, M> {
     }
 
     /// Makes `id` the widget that fills the viewport, in place of the one
-    /// [`WidgetApp::start`] returned.
+    /// [`ImperativeApp::start`] returned.
     pub fn set_root(&mut self, id: impl Into<WidgetId>) {
         self.widgets.set_root(self.ui, id);
     }
@@ -110,17 +113,17 @@ impl<'a, M: 'static> Cx<'a, M> {
     }
 }
 
-/// Runs a [`WidgetApp`] as an [`SceneGraphApp`]: it passes pointer events to the
-/// widgets, hands their messages to the app, and lays the widgets out after
-/// every change.
-pub struct AppAdapter<A: WidgetApp> {
+/// Runs an [`ImperativeApp`] as a [`SceneGraphApp`]: it passes pointer
+/// events to the widgets, hands their messages to the app, and lays the
+/// widgets out after every change.
+pub struct ImperativeAdapter<A: ImperativeApp> {
     app: A,
     widgets: Widgets<A::Message>,
 }
 
-impl<A: WidgetApp> AppAdapter<A> {
-    pub fn new(app: A) -> AppAdapter<A> {
-        AppAdapter {
+impl<A: ImperativeApp> ImperativeAdapter<A> {
+    pub fn new(app: A) -> ImperativeAdapter<A> {
+        ImperativeAdapter {
             app,
             widgets: Widgets::new(),
         }
@@ -140,7 +143,7 @@ impl<A: WidgetApp> AppAdapter<A> {
     }
 }
 
-impl<A: WidgetApp> SceneGraphApp for AppAdapter<A> {
+impl<A: ImperativeApp> SceneGraphApp for ImperativeAdapter<A> {
     fn start(&mut self, ui: &mut SceneProxy) {
         let root = self.app.start(&mut Cx::new(&mut self.widgets, ui));
         self.widgets.set_root(ui, root);
@@ -198,7 +201,7 @@ mod tests {
         ticks: u32,
     }
 
-    impl WidgetApp for Counter {
+    impl ImperativeApp for Counter {
         type Message = ();
 
         fn start(&mut self, cx: &mut Cx<'_, ()>) -> WidgetId {
@@ -233,7 +236,7 @@ mod tests {
     #[test]
     fn an_app_of_widgets_runs_as_an_app() {
         let mut ui = SceneProxy::new();
-        let mut app = AppAdapter::new(Counter::default());
+        let mut app = ImperativeAdapter::new(Counter::default());
         app.start(&mut ui);
         let mut scene = Scene::new();
         scene
@@ -279,7 +282,7 @@ mod tests {
 
     #[test]
     fn an_app_of_widgets_runs_in_a_session() {
-        let mut session = Session::new(Box::new(AppAdapter::new(Counter::default())));
+        let mut session = Session::new(Box::new(ImperativeAdapter::new(Counter::default())));
         session.start();
         assert!(session.take_message().is_some());
     }
