@@ -95,7 +95,7 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   such as a burst of particles, which the launcher needed
   ([design decision 18](docs/design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)). (P2)
 - [ ] Skip reconciling a view whose inputs did not change. (P2)
-- [ ] A `scroll_to` command, with which an app made of views scrolls a
+- [x] A `scroll_to` command, with which an app made of views scrolls a
   scroll view, for example back to the top, gliding there on the display,
   as `WidgetMut::scroll_to` does for an app that changes widgets by hand. Where it is
   scrolled stays the display's, not the app's state, which would take a

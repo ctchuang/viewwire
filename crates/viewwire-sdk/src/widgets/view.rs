@@ -52,7 +52,10 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::time::{Duration, Instant};
 
-use super::{Cell, Commands, Cx, ImperativeApp, Sizing, Style, Widget, WidgetId, WidgetMut};
+use super::{
+    Cell, Commands, Cx, ImperativeApp, ScrollId, ScrollView, Sizing, Style, Widget, WidgetId,
+    WidgetMut,
+};
 use crate::Transition;
 
 /// A description of widgets: none, one, or several in a row.
@@ -778,6 +781,8 @@ pub struct ViewAdapter<A: App> {
     /// Messages to send when they are due, in the order they were asked
     /// for.
     timers: Vec<(Instant, A::Message)>,
+    /// The scrolls asked for since the widgets last matched the view.
+    scrolls: Vec<(ScrollId, f32, Option<Transition>)>,
 }
 
 /// How often pending timers are checked: they fire up to this late.
@@ -789,6 +794,7 @@ impl<A: App> ViewAdapter<A> {
             app,
             shown: None,
             timers: Vec::new(),
+            scrolls: Vec::new(),
         }
     }
 
@@ -815,6 +821,7 @@ impl<A: App> ViewAdapter<A> {
     fn handle(&mut self, message: A::Message) {
         let mut commands = Commands::new();
         self.app.update(message, &mut commands);
+        self.scrolls.append(&mut commands.scrolls);
         let now = Instant::now();
         self.timers.extend(
             commands
@@ -834,6 +841,16 @@ impl<A: App> ViewAdapter<A> {
             cx.set_root(new_root);
         }
         self.shown = Some((view, new_root));
+        for (id, offset, transition) in self.scrolls.drain(..) {
+            let named = |view: &ScrollView| view.scroll_id() == Some(id);
+            let Some(view) = cx.widgets().find(named) else {
+                continue;
+            };
+            match transition {
+                Some(transition) => cx.get(view).glide_to(offset, transition),
+                None => cx.get(view).scroll_to(offset),
+            }
+        }
     }
 }
 

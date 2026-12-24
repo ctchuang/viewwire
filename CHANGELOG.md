@@ -27,6 +27,12 @@ a one-line summary.
 - `Image` and `Layers` are views, so every widget is: an app made of
   views describes an image by its path, and the layers of a `Layers`
   widget by their properties, `Layers::new().layer(props)`.
+- An app made of views scrolls a scroll view with a command:
+  `commands.scroll_to(id, offset)`, or
+  `commands.glide_to(id, offset, transition)`, which lets the display
+  move the content there. The command names the view by a `ScrollId`
+  that the app made and gave it with `ScrollView::id`. The widget has
+  `glide_to` too, and `Widgets::find` finds a widget by what it holds.
 - The List demo shows animated layout: a tap removes a row, which
   shrinks away while the rows below slide up, and Add puts a new row at
   the top, which grows in.

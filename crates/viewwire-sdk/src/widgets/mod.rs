@@ -73,7 +73,7 @@ pub use layout::{Align, Constraints, Insets, Length, Size, Sizing};
 pub use linear::{Column, Row, Spacer};
 pub use particles::Particles;
 pub use press::{Press, PressChange};
-pub use scroll::ScrollView;
+pub use scroll::{ScrollId, ScrollView};
 pub use slider::{KNOB_SIZE, Slider, SliderStyle};
 pub use stack::Stack;
 pub use style::Style;

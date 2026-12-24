@@ -1045,9 +1045,11 @@ time.
 - What the display moves continuously by itself, such as where a scroll
   view is scrolled, does not become the app's state: following it would
   take a message for every frame of a scroll. The app moves it with a
-  command instead, such as `scroll_to`: an app that changes its widgets
-  by hand has `WidgetMut::scroll_to`, and a command for views is not
-  built yet.
+  command instead: `commands.scroll_to(id, offset)`, or `glide_to` to
+  move there with a transition. The command names the scroll view by a
+  `ScrollId`, a value that the app makes and gives to the view, as
+  iced's `scrollable::Id` does, so the app still holds no widget. An app
+  that changes its widgets by hand has `WidgetMut::scroll_to`.
 - `App::viewport_changed` tells the app its viewport, for what it places
   by hand, such as the icon an app grows out of.
 

@@ -295,6 +295,19 @@ impl<M: 'static> Widgets<M> {
         widget
     }
 
+    /// A widget of type `T` that `matches`, if there is one: for finding a
+    /// widget by a name it carries, such as a scroll view's ID.
+    pub fn find<T: Widget<M>>(&self, matches: impl Fn(&T) -> bool) -> Option<WidgetRef<T>> {
+        self.nodes.iter().find_map(|(&id, node)| {
+            let widget: &dyn Any = node.widget.as_deref()?;
+            let widget = widget.downcast_ref::<T>()?;
+            matches(widget).then_some(WidgetRef {
+                id,
+                kind: PhantomData,
+            })
+        })
+    }
+
     /// Makes `id` the widget that fills the viewport.
     pub fn set_root(&mut self, ui: &mut SceneProxy, id: impl Into<WidgetId>) {
         let id = id.into();

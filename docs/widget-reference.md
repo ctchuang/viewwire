@@ -175,8 +175,8 @@ to its frame.
 
 | | |
 |---|---|
-| View | `ScrollView::vertical()` or `ScrollView::horizontal()`, with one child |
-| Notes | The view describes only the axis. Where it is scrolled is the display's, not the app's state: an app that changes its widgets by hand scrolls with `scroll_to`, and a command for views is planned ([design decision 18](design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)) |
+| View | `ScrollView::vertical()` or `ScrollView::horizontal()`, with one child; `.id(scroll_id)` names it for commands |
+| Notes | The view describes only the axis and the ID. Where it is scrolled is the display's, not the app's state, so the app moves it with a command: `commands.scroll_to(id, offset)` at once, or `commands.glide_to(id, offset, transition)`, with a `ScrollId` the app made and gave the view; an app that changes its widgets by hand calls `scroll_to` or `glide_to` on the widget ([design decision 18](design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)) |
 
 ## Specialized
 

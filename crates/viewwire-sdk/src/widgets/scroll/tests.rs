@@ -251,3 +251,103 @@ fn a_value_measured_before_the_content_changed_keeps_the_offset() {
         harness.offset()
     );
 }
+
+#[test]
+fn the_app_can_let_the_content_glide() {
+    let mut harness = Harness::new();
+    let glide = Transition::new(1000, crate::easing::LINEAR);
+    harness
+        .widgets
+        .get(&mut harness.ui, harness.view)
+        .glide_to(200.0, glide);
+    harness.sync(0.0);
+    assert_eq!(harness.offset(), 200.0);
+    // Halfway there, the third button is at the top; then the fifth.
+    assert_eq!(harness.button_at(25.0, 500.0), Some(2));
+    assert_eq!(harness.button_at(25.0, 1000.0), Some(4));
+
+    // A later scroll is at once again.
+    harness
+        .widgets
+        .get(&mut harness.ui, harness.view)
+        .scroll_to(0.0);
+    harness.sync(2000.0);
+    assert_eq!(harness.button_at(25.0, 2000.0), Some(0));
+}
+
+/// A list that scrolls to its end when told to, adding a row first.
+struct Log {
+    /// The view's ID, and the ID its commands name.
+    scroll: ScrollId,
+    named: ScrollId,
+    rows: usize,
+}
+
+impl crate::widgets::App for Log {
+    type Message = bool;
+
+    fn update(&mut self, glide: bool, commands: &mut crate::widgets::Commands<bool>) {
+        self.rows += 1;
+        if glide {
+            let glide = Transition::new(1000, crate::easing::LINEAR);
+            commands.glide_to(self.named, f32::INFINITY, glide);
+        } else {
+            commands.scroll_to(self.named, f32::INFINITY);
+        }
+    }
+
+    fn view(&self) -> impl crate::widgets::View<bool> + use<> {
+        use crate::widgets::ViewExt;
+        let rows: Vec<_> = (0..self.rows)
+            .map(|_| crate::widgets::Spacer::new().sizing(Sizing::fixed(100.0, 50.0)))
+            .collect();
+        crate::widgets::Stack::new().children(
+            ScrollView::vertical()
+                .id(self.scroll)
+                .sizing(Sizing::fixed(100.0, 200.0))
+                .children(Column::new().children(rows)),
+        )
+    }
+}
+
+#[test]
+fn a_command_scrolls_the_view_with_its_id() {
+    use crate::widgets::{Cx, ImperativeApp, ViewAdapter};
+
+    let scroll = ScrollId::new();
+    let log = Log {
+        scroll,
+        named: scroll,
+        rows: 6,
+    };
+    let mut ui = SceneProxy::new();
+    let mut widgets = Widgets::new();
+    let mut app = ViewAdapter::new(log);
+    let root = app.start(&mut Cx::new(&mut widgets, &mut ui));
+    widgets.set_root(&mut ui, root);
+    widgets.layout(&mut ui);
+    let mut scene = Scene::new();
+    scene
+        .apply(&ui.take_transaction().unwrap(), 0.0)
+        .expect("valid");
+    let view = widgets.cast::<ScrollView>(widgets.children(root)[0]);
+    assert_eq!(widgets.widget(view).offset(), 0.0);
+
+    // The row that the update adds counts: 7 rows of 50 in a view of 200.
+    for (glide, offset) in [(false, 150.0), (true, 200.0)] {
+        app.update(&mut Cx::new(&mut widgets, &mut ui), glide);
+        widgets.layout(&mut ui);
+        scene
+            .apply(&ui.take_transaction().unwrap(), 0.0)
+            .expect("valid");
+        assert_eq!(widgets.widget(view).offset(), offset);
+    }
+
+    // No two IDs are equal, and a command for an ID that no view has
+    // scrolls nothing.
+    app.app_mut().named = ScrollId::new();
+    assert_ne!(app.app().named, scroll);
+    app.update(&mut Cx::new(&mut widgets, &mut ui), false);
+    widgets.layout(&mut ui);
+    assert_eq!(widgets.widget(view).offset(), 200.0);
+}

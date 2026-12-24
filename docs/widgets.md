@@ -467,10 +467,17 @@ where it is scrolled stays as the display left it.
 
 What `update` cannot do by changing the state, it asks for with
 **commands**, as Elm's `update` returns a `Cmd`. The framework carries
-them out after `update` returns, and each ends in a message to the app.
+them out after `update` returns.
 `commands.after(delay, msg)` sends `msg` after `delay`: an app that
 starts an animation, which the display plays, can act once its duration
-has passed, without the display reporting that it ended. An effect
+has passed, without the display reporting that it ended.
+`commands.scroll_to(id, offset)` scrolls a scroll view, and
+`commands.glide_to(id, offset, transition)` lets the display move it
+there: where a view is scrolled is the display's, not the app's state,
+so the app can only ask. The app makes a `ScrollId`, keeps it in its
+state, and gives it to the view, `ScrollView::vertical().id(id)`, and to
+the command, which runs once the widgets match the new state, so the
+offset can lie in content that the same update added. An effect
 that state can describe is not a command: particles burst because the
 state says they are scattered, and an app view runs its app while it is
 shown
