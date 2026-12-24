@@ -100,6 +100,21 @@ impl<M: 'static> WidgetView<M> for Label {
             widget.set_color(self.color);
         }
     }
+
+    /// The text's color changes with the transition.
+    fn reconcile_widget_animated(
+        &self,
+        previous: &Label,
+        widget: &mut WidgetMut<'_, Label, M>,
+        transition: Transition,
+    ) {
+        widget.set_text(&self.text);
+        widget.set_font(self.font.clone());
+        widget.set_alignment(self.alignment);
+        if self.color != previous.color {
+            widget.animate_color(self.color, transition);
+        }
+    }
 }
 
 impl<M: 'static> WidgetMut<'_, Label, M> {

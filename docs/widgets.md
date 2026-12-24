@@ -427,7 +427,7 @@ is not disturbed.
 |---|---|
 | A widget, such as `Label::new("Hi")` | That widget |
 | `.children(..)`, `.sizing(..)`, `.style(..)` on it | The widget with children, a sizing, and a style |
-| `.animate(transition)` on it | Changes to its style animate with the transition, on the viewer, instead of happening at once, and so do its own values that the viewer moves, such as where a slider's knob is |
+| `.animate(transition)` on it | Changes to its style animate with the transition, on the viewer, instead of happening at once, and so do its own colors and values: a label's text color, a button's, a slider's, and a toggle's knob colors, and where a slider's or a toggle's knob is |
 | `.enter_from(style)` on it | When the widget is built, its style starts from `style` and animates to its own; a new key makes it appear again |
 | A tuple of views | The widgets of each, in order |
 | `Vec` of views | The widgets of each; a view takes over the widget of the view that had its place |

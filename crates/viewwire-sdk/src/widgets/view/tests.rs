@@ -637,3 +637,116 @@ fn a_widget_enters_from_the_style_it_is_given() {
     assert!((opacity(500.0) - 0.5).abs() < 1e-3, "{}", opacity(500.0));
     assert_eq!(opacity(1000.0), 1.0);
 }
+
+/// Shows `view(false)`, or `view(true)` once flipped.
+struct Flip {
+    flipped: bool,
+    view: fn(bool) -> AnyView<()>,
+}
+
+impl App for Flip {
+    type Message = ();
+
+    fn update(&mut self, (): (), _: &mut Commands<()>) {}
+
+    fn view(&self) -> impl View<()> + use<> {
+        (self.view)(self.flipped)
+    }
+}
+
+/// Red, or blue when `blue`.
+fn red_or_blue(blue: bool) -> crate::Color {
+    hex(if blue { 0x0000ff } else { 0xff0000 })
+}
+
+const A_SECOND: Transition = Transition::new(1000, crate::easing::LINEAR);
+
+/// The scene of a `Flip` app halfway through flipping.
+fn halfway(view: fn(bool) -> AnyView<()>) -> Scene {
+    let mut ui = SceneProxy::new();
+    let mut scene = Scene::new();
+    let mut app = ImperativeAdapter::new(ViewAdapter::new(Flip {
+        flipped: false,
+        view,
+    }));
+    app.start(&mut ui);
+    scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
+    app.app_mut().app_mut().flipped = true;
+    app.tick(&mut ui);
+    scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
+    scene
+}
+
+/// Whether something is drawn halfway between red and blue at `now`.
+fn draws_purple(scene: &Scene, now: f64) -> bool {
+    let mut commands = Vec::new();
+    scene.draw(now, &mut commands);
+    commands.iter().any(|command| {
+        let color = match command {
+            viewwire_viewer::DrawCommand::Fill { color, .. }
+            | viewwire_viewer::DrawCommand::Text { color, .. } => color,
+            _ => return false,
+        };
+        (color.red - 0.5).abs() < 0.01 && color.green == 0.0 && (color.blue - 0.5).abs() < 0.01
+    })
+}
+
+#[test]
+fn animated_views_change_the_colors_of_labels_buttons_and_sliders_gradually() {
+    let views: [fn(bool) -> AnyView<()>; 3] = [
+        |blue| AnyView::new(Label::new("Hi").color(red_or_blue(blue)).animate(A_SECOND)),
+        |blue| {
+            let style = ButtonStyle {
+                background: red_or_blue(blue),
+                ..STYLE
+            };
+            AnyView::new(Button::new("Hi", style).animate(A_SECOND))
+        },
+        |blue| {
+            let style = SliderStyle {
+                track: red_or_blue(blue),
+                fill: hex(0x333333),
+                knob: hex(0xffffff),
+            };
+            AnyView::new(Slider::new(0.5, style).animate(A_SECOND))
+        },
+    ];
+    for (index, view) in views.into_iter().enumerate() {
+        let scene = halfway(view);
+        assert!(draws_purple(&scene, 500.0), "view {index}");
+        assert!(!draws_purple(&scene, 1000.0), "view {index}");
+    }
+}
+
+#[test]
+fn an_animated_toggle_slides_with_the_views_transition() {
+    let scene = halfway(|on| {
+        let style = ToggleStyle {
+            off: hex(0x333333),
+            on: hex(0x32d74b),
+            knob: hex(0xffffff),
+        };
+        AnyView::new(Toggle::new(on, style).animate(A_SECOND))
+    });
+    let knob_x = |now: f64| {
+        let mut commands = Vec::new();
+        scene.draw(now, &mut commands);
+        commands
+            .iter()
+            .find_map(|command| match command {
+                viewwire_viewer::DrawCommand::Fill { quad, color, .. } if color.red == 1.0 => {
+                    Some(quad.transform.apply(0.0, 0.0, 0.0)[0])
+                }
+                _ => None,
+            })
+            .expect("the knob")
+    };
+    let (start, end) = (knob_x(0.0), knob_x(1000.0));
+    assert!(end > start);
+    // Its own slide takes 200 ms; the view's takes a second.
+    let middle = knob_x(500.0);
+    assert!(
+        (middle - (start + end) / 2.0).abs() < 0.5,
+        "{start} {middle} {end}"
+    );
+}

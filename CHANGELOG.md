@@ -53,7 +53,9 @@ a one-line summary.
   started, and the swatch's color with them.
 - `.animate` on a slider's view glides its knob to a value the app sets,
   through `WidgetView::reconcile_widget_animated`, which a widget with
-  values of its own can implement.
+  values of its own can implement. Labels, buttons, toggles, and sliders
+  change their own colors with it too, and a toggle's knob slides with
+  it.
 - `.enter_from(style)` on a view: a widget that is built animates from
   `style` to its own, so that it can grow or fade in.
 - Commands: an `App`'s `update` is given `Commands`, with which it asks

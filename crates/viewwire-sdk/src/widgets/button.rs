@@ -130,13 +130,18 @@ impl<M: Clone + Send + 'static> Widget<M> for Button<M> {
 impl<M: Clone + Send + 'static> WidgetMut<'_, Button<M>, M> {
     /// Changes the colors with a short animation.
     pub fn set_style(&mut self, style: ButtonStyle) {
+        self.animate_style(style, RESTYLE);
+    }
+
+    /// Changes the colors with `transition`.
+    pub fn animate_style(&mut self, style: ButtonStyle, transition: Transition) {
         if self.widget().style == style {
             return;
         }
         self.widget().style = style;
         let props = Props::from(self.widget().background()).text_color(style.text);
         let layer = self.layer();
-        self.ui().animate(layer, props, RESTYLE);
+        self.ui().animate(layer, props, transition);
         let (button, ui) = self.widget_and_ui();
         button.set_looks(ui, layer);
     }
@@ -198,6 +203,21 @@ impl<M: Clone + Send + 'static> WidgetView<M> for Button<M> {
         widget.set_font(self.font.clone());
         widget.set_padding(self.padding);
         widget.set_style(self.style);
+        widget.set_on_tap(self.on_tap.clone());
+    }
+
+    /// The colors change with the view's transition, instead of the
+    /// button's own short one.
+    fn reconcile_widget_animated(
+        &self,
+        _previous: &Button<M>,
+        widget: &mut WidgetMut<'_, Button<M>, M>,
+        transition: Transition,
+    ) {
+        widget.set_text(&self.text);
+        widget.set_font(self.font.clone());
+        widget.set_padding(self.padding);
+        widget.animate_style(self.style, transition);
         widget.set_on_tap(self.on_tap.clone());
     }
 }

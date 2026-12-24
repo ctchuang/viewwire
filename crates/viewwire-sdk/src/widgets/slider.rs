@@ -114,13 +114,23 @@ impl<M> Slider<M> {
         ui.set_gesture_value(parts.root, gesture);
     }
 
-    fn color(&self, ui: &mut SceneProxy) {
+    /// Colors the track, the fill, and the knob, at once or with
+    /// `transition`.
+    fn color(&self, ui: &mut SceneProxy, transition: Option<Transition>) {
         let Some(parts) = self.layers else {
             return;
         };
-        ui.set(parts.track, Props::new().background_color(self.style.track));
-        ui.set(parts.fill, Props::new().background_color(self.style.fill));
-        ui.set(parts.knob, Props::new().background_color(self.style.knob));
+        for (layer, color) in [
+            (parts.track, self.style.track),
+            (parts.fill, self.style.fill),
+            (parts.knob, self.style.knob),
+        ] {
+            let props = Props::new().background_color(color);
+            match transition {
+                Some(transition) => ui.animate(layer, props, transition),
+                None => ui.set(layer, props),
+            }
+        }
     }
 }
 
@@ -141,7 +151,7 @@ impl<M: Send + 'static> Widget<M> for Slider<M> {
             fill,
             knob,
         });
-        self.color(ui);
+        self.color(ui, None);
     }
 
     fn measure(&mut self, _cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
@@ -184,12 +194,7 @@ impl<M: Send + 'static> WidgetMut<'_, Slider<M>, M> {
     /// Glides the knob to `value` with `transition`, without sending a
     /// message. Only the transition's duration and easing are used.
     pub fn animate_value(&mut self, value: f32, transition: Transition) {
-        let glide = Transition {
-            duration_ms: transition.duration_ms,
-            easing: transition.easing,
-            ..Transition::new(0, crate::easing::LINEAR)
-        };
-        self.move_to(value, Some(glide));
+        self.move_to(value, Some(super::gesture_transition(transition)));
     }
 
     fn move_to(&mut self, value: f32, transition: Option<Transition>) {
@@ -203,9 +208,18 @@ impl<M: Send + 'static> WidgetMut<'_, Slider<M>, M> {
     }
 
     pub fn set_style(&mut self, style: SliderStyle) {
+        self.restyle(style, None);
+    }
+
+    /// Changes the colors with `transition`.
+    pub fn animate_style(&mut self, style: SliderStyle, transition: Transition) {
+        self.restyle(style, Some(transition));
+    }
+
+    fn restyle(&mut self, style: SliderStyle, transition: Option<Transition>) {
         let (slider, ui) = self.widget_and_ui();
         slider.style = style;
-        slider.color(ui);
+        slider.color(ui, transition);
     }
 }
 
@@ -231,7 +245,8 @@ impl<M: Send + 'static> WidgetView<M> for Slider<M> {
         widget.widget().on_change = self.on_change.clone();
     }
 
-    /// The knob glides to a value the app chose.
+    /// The knob glides to a value the app chose, and the colors change
+    /// with the transition too.
     fn reconcile_widget_animated(
         &self,
         previous: &Slider<M>,
@@ -239,7 +254,10 @@ impl<M: Send + 'static> WidgetView<M> for Slider<M> {
         transition: Transition,
     ) {
         widget.animate_value(self.value, transition);
-        self.reconcile_widget(previous, widget);
+        if self.style != previous.style {
+            widget.animate_style(self.style, transition);
+        }
+        widget.widget().on_change = self.on_change.clone();
     }
 }
 

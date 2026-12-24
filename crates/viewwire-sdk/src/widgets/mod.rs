@@ -49,6 +49,16 @@ mod toggle;
 mod tree;
 mod view;
 
+/// The part of `transition` that a gesture value can take: its duration and
+/// easing, played once without a delay.
+pub(crate) fn gesture_transition(transition: crate::Transition) -> crate::Transition {
+    crate::Transition {
+        duration_ms: transition.duration_ms,
+        easing: transition.easing,
+        ..crate::Transition::new(0, crate::easing::LINEAR)
+    }
+}
+
 pub use app::{Cx, ImperativeAdapter, ImperativeApp};
 pub use app_view::AppView;
 pub use button::{Button, ButtonStyle};

@@ -40,6 +40,8 @@ pub struct Toggle<M> {
     on: bool,
     style: ToggleStyle,
     on_change: Option<OnChange<M>>,
+    /// How the knob slides: its own unless an animated view gives one.
+    transition: Transition,
     layers: Option<(LayerId, LayerId)>,
 }
 
@@ -49,6 +51,7 @@ impl<M> Toggle<M> {
             on,
             style,
             on_change: None,
+            transition: SWITCH,
             layers: None,
         }
     }
@@ -76,7 +79,7 @@ impl<M> Toggle<M> {
                 .relative()
                 .snap_points(&[0.0, 1.0])
                 .tap_to_next_snap_point()
-                .transition(SWITCH)
+                .transition(self.transition)
                 .bind(knob, move_x(0.0), move_x(TRAVEL))
                 .bind(
                     root,
@@ -136,18 +139,44 @@ impl<M: Send + 'static> WidgetMut<'_, Toggle<M>, M> {
     /// Turns the toggle on or off, without sending a message. The knob
     /// slides there, unless a finger holds it.
     pub fn set_on(&mut self, on: bool) {
+        self.slide(on, SWITCH);
+    }
+
+    /// Turns the toggle on or off as [`WidgetMut::set_on`] does, sliding
+    /// the knob with `transition` instead of the toggle's own; flips and
+    /// releases then slide with it too.
+    pub fn animate_on(&mut self, on: bool, transition: Transition) {
+        self.slide(on, super::gesture_transition(transition));
+    }
+
+    fn slide(&mut self, on: bool, transition: Transition) {
         let (toggle, ui) = self.widget_and_ui();
-        if toggle.on != on {
+        if toggle.on != on || toggle.transition != transition {
             toggle.on = on;
+            toggle.transition = transition;
             toggle.set_gesture_value(ui);
         }
     }
 
     pub fn set_style(&mut self, style: ToggleStyle) {
+        self.restyle(style, None);
+    }
+
+    /// Changes the colors, the knob's with `transition`. The track takes
+    /// its colors from the gesture value, which changes at once.
+    pub fn animate_style(&mut self, style: ToggleStyle, transition: Transition) {
+        self.restyle(style, Some(transition));
+    }
+
+    fn restyle(&mut self, style: ToggleStyle, transition: Option<Transition>) {
         let (toggle, ui) = self.widget_and_ui();
         toggle.style = style;
         if let Some((_, knob)) = toggle.layers {
-            ui.set(knob, Props::new().background_color(style.knob));
+            let props = Props::new().background_color(style.knob);
+            match transition {
+                Some(transition) => ui.animate(knob, props, transition),
+                None => ui.set(knob, props),
+            }
         }
         toggle.set_gesture_value(ui);
     }
@@ -171,6 +200,21 @@ impl<M: Send + 'static> WidgetView<M> for Toggle<M> {
         widget.set_on(self.on);
         if self.style != previous.style {
             widget.set_style(self.style);
+        }
+        widget.widget().on_change = self.on_change.clone();
+    }
+
+    /// The knob slides with the view's transition, and the knob's color
+    /// changes with it.
+    fn reconcile_widget_animated(
+        &self,
+        previous: &Toggle<M>,
+        widget: &mut WidgetMut<'_, Toggle<M>, M>,
+        transition: Transition,
+    ) {
+        widget.animate_on(self.on, transition);
+        if self.style != previous.style {
+            widget.animate_style(self.style, transition);
         }
         widget.widget().on_change = self.on_change.clone();
     }
