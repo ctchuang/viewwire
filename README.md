@@ -105,15 +105,20 @@ the same for every app. More in [Widgets](docs/widgets.md#views) and
 
 ## Try it
 
-Requires Rust, the `wasm32-unknown-unknown` target, and the `wasm-bindgen`
-CLI at the version pinned in `crates/viewwire-web/Cargo.toml`.
+The quickest way is the demo at <https://demo.wireos.dev/>: a launcher
+with a calculator, 3D cards, controls, and a long list, each running on
+the server and drawn by the viewer in your browser.
+
+To run it yourself, you need Rust, the `wasm32-unknown-unknown` target,
+and the `wasm-bindgen` CLI at the version pinned in
+`crates/viewwire-web/Cargo.toml`.
 
 ```sh
 ./scripts/build-web.sh
 cargo run -p viewwire-demo-server -- --listen 0.0.0.0:8080
 ```
 
-Open `http://localhost:8080/`: a launcher with a calculator and 3D cards.
+Open `http://localhost:8080/` for the same launcher.
 From another machine, a plain `http://` address is not a secure context,
 so the browser offers no WebGPU and the viewer draws with WebGL 2; see
 [Troubleshooting](docs/troubleshooting.md#not-webgpu-insecure-context).
