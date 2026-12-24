@@ -97,7 +97,8 @@ block-beta
   dragged or scrolled, which it has already shown by itself.
 - **message**, **update**: the widget an input is for turns it into one
   of the app's messages, and `update` changes the state. Then `view`
-  runs again.
+  runs again. `update` can also ask for commands, such as a timer,
+  which end in messages too.
 
 Messages stay in the app: the viewer receives layers and sends input,
 the same for every app. More in [Widgets](docs/widgets.md#views) and

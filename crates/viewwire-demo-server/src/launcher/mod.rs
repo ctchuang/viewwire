@@ -165,6 +165,7 @@ enum Part {
     Bar,
 }
 
+/// The home screen, as a view of which app is open.
 #[derive(Default)]
 pub struct Launcher {
     viewport: (f32, f32),

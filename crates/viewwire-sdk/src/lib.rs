@@ -7,6 +7,7 @@
 //! its UI through [`SceneProxy`], the app's stand-in for the viewer's scene
 //! graph, which assigns layer IDs, records the structure of the tree, and
 //! collects changes into transactions. Few apps need to.
+//!
 //! A [`Session`] connects an app to one viewer: it decodes and validates what
 //! the viewer sends and encodes what the app changed. It does no networking,
 //! so any transport that moves whole messages can carry it.
@@ -71,6 +72,7 @@ pub trait SceneGraphApp: Send {
 /// [`widgets::ImperativeAdapter`] running an
 /// [`widgets::ImperativeApp`], or any boxed [`SceneGraphApp`].
 pub trait IntoSceneGraphApp {
+    /// The app, with the adapters that run it as a [`SceneGraphApp`].
     fn into_scene_graph_app(self) -> Box<dyn SceneGraphApp>;
 }
 

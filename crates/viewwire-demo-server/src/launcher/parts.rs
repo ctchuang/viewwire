@@ -296,9 +296,9 @@ impl CopyMotion {
 }
 
 /// Holds the copy of an icon that grows into an opening app and shrinks
-/// back with a closing one. The launcher moves and sizes the copy itself,
-/// in screen coordinates, since the widget fills the screen; the widget's
-/// own layer lets presses through. A press on the copy sends
+/// back with a closing one, as its view's [`CopyMotion`] says. It moves and
+/// sizes the copy in screen coordinates, since the widget fills the screen;
+/// the widget's own layer lets presses through. A press on the copy sends
 /// [`Msg::Reopen`].
 pub(super) struct Zoom {
     copy: Option<LayerId>,

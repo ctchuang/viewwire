@@ -171,9 +171,12 @@ measures and places its children its own way.
   the bar across the top, an `AppView` for apps below it, and over the
   whole screen the icons in rows above `Particles`, with the photo as the
   screen's background. Each `Icon` widget makes the layers of its glass,
-  and lights up and wobbles under the pointer by itself. The `AppView`
-  grows out of the tapped icon with a transform animation, over a copy of
-  the icon that a custom widget holds and the launcher animates.
+  and lights up and wobbles under the pointer by itself. The app is a
+  view of which app is in the slot and whether it is closing. The
+  `AppView` is keyed by each opening, and enters from the tapped icon
+  with `.enter_from`, over a copy of the icon that a custom widget moves
+  as its view says; the particles burst while an app runs, and a timer
+  command removes a closing app once it has shrunk into its icon.
 
 ## Layout
 
@@ -382,6 +385,8 @@ pub trait App {
     fn update(&mut self, msg: Self::Message, commands: &mut Commands<Self::Message>);
     /// Describes the widgets for the app's state.
     fn view(&self) -> impl View<Self::Message> + use<Self>;
+    /// Tells the app its viewport, for what it places by hand.
+    fn viewport_changed(&mut self, _viewport: (f32, f32)) {}
 }
 
 impl App for Counter {
