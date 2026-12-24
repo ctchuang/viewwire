@@ -374,8 +374,7 @@ flowchart TD
   ([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)).
   The layers a widget makes inside its root layer are still placed at
   once, so a widget whose size animates draws at its new size from the
-  start; and a child that leaves is drawn under its siblings, not at its
-  place among them.
+  start.
 - **Positions through transforms.** Widgets receive positions translated
   through frames only. A widget turned in 3D that needs to know where on
   itself a press landed has to map the position itself.

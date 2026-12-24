@@ -154,8 +154,17 @@ struct Node<M> {
     /// [`Widgets::set_item_effects`].
     enter: Option<Style>,
     exit: Option<Style>,
-    /// The item layers of removed children that are still leaving.
-    leaving: Vec<LayerId>,
+    /// The item layers of removed children that are still leaving, in
+    /// drawing order, each with the child it is drawn right after: `None`
+    /// for under every child.
+    leaving: Vec<(LayerId, Option<WidgetId>)>,
+}
+
+/// Where a leaving layer drawn after `anchor` comes among `children`.
+fn slot(children: &[WidgetId], anchor: Option<WidgetId>) -> usize {
+    anchor
+        .and_then(|anchor| children.iter().position(|&child| child == anchor))
+        .map_or(0, |index| index + 1)
 }
 
 /// The item layer of a removed widget, kept while it leaves.
@@ -347,6 +356,7 @@ impl<M: 'static> Widgets<M> {
         let entrance = self.entrance(parent);
 
         let previous = std::mem::replace(&mut self.node_mut(parent).children, children.to_vec());
+        self.reanchor(parent, &previous);
         for id in previous {
             if !children.contains(&id) {
                 self.node_mut(id).parent = None;
@@ -357,7 +367,9 @@ impl<M: 'static> Widgets<M> {
             match self.node(child).parent {
                 Some(old) if old == parent => continue,
                 Some(old) => {
+                    let previous = self.node(old).children.clone();
                     self.node_mut(old).children.retain(|&id| id != child);
+                    self.reanchor(old, &previous);
                     self.mark_dirty(old);
                     self.unwrap(ui, child);
                 }
@@ -387,7 +399,19 @@ impl<M: 'static> Widgets<M> {
         let layer = self.outer_layer(id);
         let exit = self.exit(id);
         if let Some(parent) = self.node(id).parent {
-            self.node_mut(parent).children.retain(|&child| child != id);
+            let node = self.node_mut(parent);
+            let previous = node.children.clone();
+            if exit.is_some() {
+                // The layer stays where the widget was: before the layers
+                // that left from right after it.
+                let after = slot(&previous, Some(id));
+                let at = (node.leaving.iter())
+                    .position(|&(_, anchor)| slot(&previous, anchor) >= after)
+                    .unwrap_or(node.leaving.len());
+                node.leaving.insert(at, (layer, Some(id)));
+            }
+            node.children.retain(|&child| child != id);
+            self.reanchor(parent, &previous);
             self.mark_dirty(parent);
         }
         if self.root == Some(id) {
@@ -413,7 +437,6 @@ impl<M: 'static> Widgets<M> {
             Some((parent, to, transition)) => {
                 ui.animate(layer, to, transition);
                 let lasts = u64::from(transition.delay_ms) + u64::from(transition.duration_ms);
-                self.node_mut(parent).leaving.push(layer);
                 self.exits.push(Exit {
                     due: Instant::now() + Duration::from_millis(lasts),
                     layer,
@@ -469,14 +492,41 @@ impl<M: 'static> Widgets<M> {
         }
     }
 
-    /// Gives the widget's layer its children's layers, over those that are
-    /// still leaving.
+    /// Gives the widget's layer its children's layers, with those that are
+    /// still leaving where their widgets were among them.
     fn attach_children(&mut self, ui: &mut SceneProxy, id: WidgetId) {
         let node = self.node(id);
-        let layers: Vec<LayerId> = (node.leaving.iter().copied())
-            .chain(node.children.iter().map(|&child| self.outer_layer(child)))
-            .collect();
+        let mut leaving = node.leaving.iter().peekable();
+        let mut layers = Vec::with_capacity(node.leaving.len() + node.children.len());
+        let children = std::iter::once(None).chain(node.children.iter().copied().map(Some));
+        for child in children {
+            layers.extend(child.map(|child| self.outer_layer(child)));
+            while let Some(&(layer, _)) = leaving.next_if(|&&(_, anchor)| anchor == child) {
+                layers.push(layer);
+            }
+        }
         ui.set_children(node.layer, &layers);
+    }
+
+    /// Keeps the leaving layers of `id` in their places after its
+    /// children changed from `previous`: a layer drawn after a child that
+    /// is gone is drawn after the nearest child before that one that is
+    /// still there.
+    fn reanchor(&mut self, id: WidgetId, previous: &[WidgetId]) {
+        let node = self.node_mut(id);
+        if node.leaving.is_empty() {
+            return;
+        }
+        let children = &node.children;
+        for (_, anchor) in &mut node.leaving {
+            let before = slot(previous, *anchor);
+            *anchor = (previous[..before].iter().rev())
+                .find(|child| children.contains(child))
+                .copied();
+        }
+        // Stable, so layers after the same child keep their order.
+        node.leaving
+            .sort_by_key(|&(_, anchor)| slot(children, anchor));
     }
 
     /// The layer that the widget's parent holds: its item layer, or its
@@ -667,7 +717,7 @@ impl<M: 'static> Widgets<M> {
         self.exits = pending;
         for exit in due {
             if let Some(parent) = self.nodes.get_mut(&exit.parent) {
-                parent.leaving.retain(|&layer| layer != exit.layer);
+                parent.leaving.retain(|&(layer, _)| layer != exit.layer);
             }
             // The parent's removal took the layer with it.
             if ui.exists(exit.layer) {

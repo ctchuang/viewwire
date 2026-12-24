@@ -53,6 +53,8 @@ a one-line summary.
 
 ### Fixed
 
+- A child that leaves a layout widget is drawn where it was among its
+  siblings while its exit plays, instead of under all of them.
 - A scroll view whose content grows or shrinks while a gesture event is
   on its way keeps its place: it used to read the event's value along
   the new range, and the content jumped at the next change.

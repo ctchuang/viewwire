@@ -580,13 +580,72 @@ fn a_removed_child_leaves_before_its_layers_go() {
     assert_eq!(harness.widgets.tick_interval(), None);
 }
 
+/// The colors drawn, bottom first, as hex digits: 0xf00 is red.
+fn drawn(harness: &Harness) -> Vec<u32> {
+    let mut commands = Vec::new();
+    harness.scene.draw(1.0, &mut commands);
+    let digit = |channel: f32| (channel * 15.0).round() as u32;
+    (commands.iter())
+        .filter_map(|command| match command {
+            DrawCommand::Fill { color, .. } => {
+                Some(digit(color.red) << 8 | digit(color.green) << 4 | digit(color.blue))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_leaving_child_is_drawn_where_it_was_among_its_siblings() {
+    let mut harness = Harness::new();
+    let (pile, leaves) = harness.fading_pile(&[10.0, 10.0, 10.0, 10.0]);
+    for (leaf, color) in leaves.iter().zip([0xff0000, 0x00ff00, 0x0000ff, 0xffff00]) {
+        harness.paint(leaf.id(), color);
+    }
+    harness.sync();
+    assert_eq!(drawn(&harness), [0xf00, 0x0f0, 0x00f, 0xff0]);
+
+    // As a view does: the widget is removed, then the rest are set again.
+    let mut left: Vec<WidgetId> = leaves.iter().map(|leaf| leaf.id()).collect();
+    for gone in [1, 1, 0] {
+        harness.widgets.remove(&mut harness.ui, left.remove(gone));
+        harness.widgets.set_children(&mut harness.ui, pile, &left);
+        harness.sync();
+        assert_eq!(drawn(&harness), [0xf00, 0x0f0, 0x00f, 0xff0]);
+    }
+
+    // New children go around the last one, and the leaving layers stay
+    // before it, in their order.
+    let (first, last) = (
+        harness.add(Leaf::new(5.0, 5.0)),
+        harness.add(Leaf::new(5.0, 5.0)),
+    );
+    harness.paint(first.id(), 0xff00ff);
+    harness.paint(last.id(), 0x00ffff);
+    let children = [first.id(), left[0], last.id()];
+    harness
+        .widgets
+        .set_children(&mut harness.ui, pile, &children);
+    harness.sync();
+    assert_eq!(drawn(&harness), [0xf00, 0x0f0, 0x00f, 0xf0f, 0xff0, 0x0ff]);
+
+    // When the yellow one moves to the front, what left before it does
+    // not follow it.
+    let children = [left[0], first.id(), last.id()];
+    harness
+        .widgets
+        .set_children(&mut harness.ui, pile, &children);
+    harness.sync();
+    assert_eq!(drawn(&harness), [0xf00, 0x0f0, 0x00f, 0xff0, 0xf0f, 0x0ff]);
+}
+
 #[test]
 fn children_change_while_one_is_leaving() {
     let mut harness = Harness::new();
     let (pile, leaves) = harness.fading_pile(&[30.0, 50.0]);
     harness.sync();
     harness.widgets.remove(&mut harness.ui, leaves[0]);
-    // The leaving layers stay under the children that are set meanwhile.
+    // The leaving layers stay while the children are set again.
     let new = harness.add(Leaf::new(20.0, 10.0));
     let children = [new.id(), leaves[1].id()];
     harness
