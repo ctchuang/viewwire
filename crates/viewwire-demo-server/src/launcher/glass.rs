@@ -4,7 +4,7 @@
 use super::*;
 
 /// How much the glass magnifies the middle of an icon: 1 / (1 - strength).
-pub(super) const LENS_STRENGTH: f32 = 0.4;
+pub(super) const LENS_STRENGTH: f32 = 0.2;
 /// How often the band of light sweeps across each icon.
 pub(super) const SHINE_PERIOD_MS: u32 = 30_000;
 /// How long the band takes to cross an icon.

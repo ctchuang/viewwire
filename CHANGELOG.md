@@ -51,6 +51,8 @@ a one-line summary.
 
 ### Changed
 
+- The glass over the launcher's icons bulges less: its lens magnifies
+  the middle of an icon by a quarter instead of two thirds.
 - A `GestureEvent` also carries `span`, the length of the value's track
   in logical pixels when the display computed the value. This breaks the
   protocol.
