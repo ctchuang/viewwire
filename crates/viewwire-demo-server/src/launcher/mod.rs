@@ -30,8 +30,8 @@
 use std::time::{Duration, Instant};
 
 use viewwire_sdk::widgets::{
-    Align, AppAdapter, AppView, Cx, Label, Length, Particles, Sizing, Stack, Style, WidgetApp,
-    WidgetId, WidgetRef,
+    Align, AppAdapter, AppView, Cx, Label, Length, Particles, Sizing, Stack, Style, ViewAdapter,
+    WidgetApp, WidgetId, WidgetRef,
 };
 use viewwire_sdk::{
     App, BlendMode, Color, CubicBezier, Font, Gradient, HorizontalAlignment, Keyframes, LayerId,
@@ -106,7 +106,11 @@ const ENTRIES: [Entry; 4] = [
         name: "Calculator",
         glyph: "=",
         color: 0xff9f0a,
-        create: || Box::new(AppAdapter::new(calculator::Calculator::new())),
+        create: || {
+            Box::new(AppAdapter::new(ViewAdapter::new(
+                calculator::Calculator::new(),
+            )))
+        },
     },
     Entry {
         name: "Cards",

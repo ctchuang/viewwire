@@ -1,12 +1,13 @@
-//! A calculator app built from widgets. All of its logic and layout runs in
-//! the app; the viewer only draws layers and reports presses.
+//! A calculator app, written as a view of its state. All of its logic and
+//! layout runs in the app; the viewer only draws layers and reports
+//! presses.
 
 mod engine;
 
 use engine::{Engine, Key, Operator};
 use viewwire_sdk::widgets::{
-    Button, ButtonStyle, Cell, Column, Cx, Grid, Insets, Label, Sizing, Stack, Style, WidgetApp,
-    WidgetId, WidgetRef,
+    Button, ButtonStyle, Cell, Column, Grid, Insets, Label, Sizing, Stack, Style, View, ViewApp,
+    ViewExt,
 };
 use viewwire_sdk::{Font, HorizontalAlignment, hex};
 
@@ -111,10 +112,13 @@ const SELECTED_OPERATOR_STYLE: ButtonStyle = ButtonStyle {
     text: hex(ACCENT),
 };
 
-fn style_for(key: Key) -> ButtonStyle {
+/// The style of a key; an operator waiting for its right operand stands
+/// out.
+fn style_for(key: Key, selected: Option<Operator>) -> ButtonStyle {
     match key {
         Key::Digit(_) | Key::Point => DIGIT_STYLE,
         Key::Clear | Key::Negate | Key::Percent => FUNCTION_STYLE,
+        Key::Operator(operator) if selected == Some(operator) => SELECTED_OPERATOR_STYLE,
         Key::Operator(_) | Key::Equals => OPERATOR_STYLE,
     }
 }
@@ -122,99 +126,70 @@ fn style_for(key: Key) -> ButtonStyle {
 #[derive(Default)]
 pub struct Calculator {
     engine: Engine,
-    /// The number on the screen.
-    display: Option<WidgetRef<Label>>,
-    keys: Vec<(Key, WidgetRef<Button<Key>>)>,
 }
 
 impl Calculator {
     pub fn new() -> Self {
         Calculator::default()
     }
-
-    /// Brings the display and the operator keys up to date with the engine.
-    fn refresh(&mut self, cx: &mut Cx<'_, Key>) {
-        let text = self.engine.display().to_owned();
-        let mut display = cx.get(self.display.expect("started"));
-        display.set_text(&text);
-        display.set_font(display_font(&text));
-
-        let selected = self.engine.selected_operator();
-        for &(key, button) in &self.keys {
-            if let Key::Operator(operator) = key {
-                let style = if selected == Some(operator) {
-                    SELECTED_OPERATOR_STYLE
-                } else {
-                    OPERATOR_STYLE
-                };
-                cx.get(button).set_style(style);
-            }
-        }
-    }
 }
 
-impl WidgetApp for Calculator {
+impl ViewApp for Calculator {
     type Message = Key;
 
-    fn start(&mut self, cx: &mut Cx<'_, Key>) -> WidgetId {
-        let background = cx.add(Stack::new());
-        cx.set_style(background, Style::new().background_color(hex(0x0e1116)));
-        let body = cx.add(Column::new().gap(SCREEN_GAP).padding(Insets::all(PADDING)));
-        let body_style = Style::new()
-            .background_color(hex(0x1a1f29))
-            .corner_radius(BODY_CORNER_RADIUS);
-        cx.set_style(body, body_style);
-
-        let screen = cx.add(Stack::new().padding(Insets::symmetric(SCREEN_INSET, 0.0)));
-        cx.set_sizing(screen, Sizing::fixed(GRID_WIDTH, SCREEN_HEIGHT));
-        let screen_style = Style::new()
-            .background_color(hex(0x0b0e13))
-            .corner_radius(SCREEN_CORNER_RADIUS);
-        cx.set_style(screen, screen_style);
-        let text = self.engine.display();
-        let display = cx.add(
-            Label::new(text)
-                .font(display_font(text))
-                .align(HorizontalAlignment::Right)
-                .color(hex(DISPLAY_COLOR)),
-        );
-        cx.set_sizing(display, Sizing::FILL);
-        cx.set_children(screen, &[display.id()]);
-
-        let grid = cx.add(Grid::new(5, 4, KEY_GAP));
-        cx.set_sizing(grid, Sizing::fixed(GRID_WIDTH, GRID_HEIGHT));
-        let mut buttons = Vec::with_capacity(KEYS.len());
-        for (key, text, cell) in KEYS {
-            let button = cx.add(
-                Button::new(text, style_for(key))
-                    .font(key_font())
-                    .on_tap(key),
-            );
-            cx.set_sizing(button, Sizing::FILL);
-            // Round keys, and a pill-shaped wide one.
-            cx.set_style(button, Style::new().corner_radius(KEY_SIZE / 2.0));
-            cx.get(grid).set_cell(button, cell);
-            buttons.push(button.id());
-            self.keys.push((key, button));
-        }
-        cx.set_children(grid, &buttons);
-        cx.set_children(body, &[screen.id(), grid.id()]);
-        cx.set_children(background, &[body.id()]);
-
-        self.display = Some(display);
-        self.refresh(cx);
-        background.id()
+    fn update(&mut self, key: Key) {
+        self.engine.press(key);
     }
 
-    fn update(&mut self, cx: &mut Cx<'_, Key>, key: Key) {
-        self.engine.press(key);
-        self.refresh(cx);
+    fn view(&self) -> impl View<Key> + use<> {
+        let text = self.engine.display();
+        let display = Label::new(text)
+            .font(display_font(text))
+            .align(HorizontalAlignment::Right)
+            .color(hex(DISPLAY_COLOR))
+            .sizing(Sizing::FILL);
+        let screen = Stack::new()
+            .padding(Insets::symmetric(SCREEN_INSET, 0.0))
+            .sizing(Sizing::fixed(GRID_WIDTH, SCREEN_HEIGHT))
+            .style(
+                Style::new()
+                    .background_color(hex(0x0b0e13))
+                    .corner_radius(SCREEN_CORNER_RADIUS),
+            )
+            .children(display);
+
+        let selected = self.engine.selected_operator();
+        let keys = KEYS.map(|(key, text, cell)| {
+            let button = Button::new(text, style_for(key, selected))
+                .font(key_font())
+                .on_tap(key)
+                .sizing(Sizing::FILL)
+                // Round keys, and a pill-shaped wide one.
+                .style(Style::new().corner_radius(KEY_SIZE / 2.0));
+            cell.with(button)
+        });
+        let grid = Grid::new(5, 4, KEY_GAP)
+            .sizing(Sizing::fixed(GRID_WIDTH, GRID_HEIGHT))
+            .children(Vec::from(keys));
+
+        let body = Column::new()
+            .gap(SCREEN_GAP)
+            .padding(Insets::all(PADDING))
+            .style(
+                Style::new()
+                    .background_color(hex(0x1a1f29))
+                    .corner_radius(BODY_CORNER_RADIUS),
+            )
+            .children((screen, grid));
+        Stack::new()
+            .style(Style::new().background_color(hex(0x0e1116)))
+            .children(body)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use viewwire_sdk::widgets::AppAdapter;
+    use viewwire_sdk::widgets::{AppAdapter, ViewAdapter, WidgetId};
     use viewwire_sdk::{App, LayerId, PointerEvent, PointerPhase, SceneProxy, Session};
     use viewwire_viewer::Scene;
 
@@ -223,7 +198,7 @@ mod tests {
     /// Runs the calculator against a real viewer scene, pressing keys where
     /// they are drawn and letting the viewer hit-test them.
     struct Harness {
-        calculator: AppAdapter<Calculator>,
+        calculator: AppAdapter<ViewAdapter<Calculator>>,
         ui: SceneProxy,
         scene: Scene,
         now: f64,
@@ -232,7 +207,7 @@ mod tests {
     impl Harness {
         fn new() -> Self {
             let mut harness = Harness {
-                calculator: AppAdapter::new(Calculator::new()),
+                calculator: AppAdapter::new(ViewAdapter::new(Calculator::new())),
                 ui: SceneProxy::new(),
                 scene: Scene::new(),
                 now: 0.0,
@@ -250,11 +225,19 @@ mod tests {
             }
         }
 
+        /// The screen and the grid of keys.
+        fn body(&self) -> &[WidgetId] {
+            let widgets = self.calculator.widgets();
+            let body = widgets.children(widgets.root().unwrap())[0];
+            widgets.children(body)
+        }
+
         /// The center of a key in viewport coordinates.
         fn center(&self, key: Key) -> (f32, f32) {
-            let calculator = self.calculator.app();
-            let (_, button) = calculator.keys.iter().find(|(k, _)| *k == key).unwrap();
-            let frame = self.calculator.widgets().frame_in_viewport(*button);
+            let widgets = self.calculator.widgets();
+            let index = KEYS.iter().position(|(k, _, _)| *k == key).unwrap();
+            let button = widgets.children(self.body()[1])[index];
+            let frame = widgets.frame_in_viewport(button);
             (frame.x + frame.width / 2.0, frame.y + frame.height / 2.0)
         }
 
@@ -280,8 +263,10 @@ mod tests {
 
         /// The text the display shows.
         fn display(&self) -> String {
-            let display = self.calculator.app().display.unwrap();
-            self.calculator.widgets().widget(display).text().to_owned()
+            let widgets = self.calculator.widgets();
+            let display = widgets.children(self.body()[0])[0];
+            let display = widgets.cast::<Label>(display);
+            widgets.widget(display).text().to_owned()
         }
     }
 
@@ -329,7 +314,9 @@ mod tests {
 
     #[test]
     fn runs_in_a_session() {
-        let mut session = Session::new(Box::new(AppAdapter::new(Calculator::new())));
+        let mut session = Session::new(Box::new(AppAdapter::new(ViewAdapter::new(
+            Calculator::new(),
+        ))));
         session.start();
         let bytes = session.take_message().expect("initial UI");
         assert!(!bytes.is_empty());
