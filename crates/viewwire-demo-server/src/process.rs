@@ -5,11 +5,22 @@
 //! speaks the ViewWire protocol with it over the other end. The child runs
 //! `viewwire_sdk::serve`; here a [`ProcessLink`] gives a
 //! [`RemoteApp`](viewwire_sdk::RemoteApp) the child's messages.
+//!
+//! A child is not trusted. The display rejects a whole transaction for one
+//! invalid value, and the child's operations travel in the launcher's own
+//! transactions, so each message is first applied to a scene kept here for
+//! the purpose, with the display's own code. A child that sends something
+//! the display would reject is stopped.
 
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, Stdio};
+use std::time::Instant;
+
+use prost::Message;
+use viewwire_display::Scene;
+use viewwire_protocol::v1::{AppToDisplay, app_to_display};
 
 use viewwire_sdk::stream::{Frames, frame};
 use viewwire_sdk::{Link, RemoteError};
@@ -26,6 +37,34 @@ pub struct ProcessLink {
     /// Bytes the socket has not taken yet.
     pending: Vec<u8>,
     closed: bool,
+    checker: Checker,
+}
+
+/// Decides whether a display would accept what an app sends, by applying
+/// it to a scene nobody sees.
+struct Checker {
+    scene: Scene,
+    started: Instant,
+}
+
+impl Checker {
+    fn new() -> Checker {
+        Checker {
+            scene: Scene::new(),
+            started: Instant::now(),
+        }
+    }
+
+    fn check(&mut self, message: &[u8]) -> Result<(), String> {
+        let message = AppToDisplay::decode(message).map_err(|error| error.to_string())?;
+        let Some(app_to_display::Body::Transaction(transaction)) = message.body else {
+            return Ok(());
+        };
+        let now = self.started.elapsed().as_secs_f64() * 1000.0;
+        self.scene
+            .apply(&transaction, now)
+            .map_err(|error| format!("invalid transaction: {error}"))
+    }
 }
 
 impl ProcessLink {
@@ -42,6 +81,7 @@ impl ProcessLink {
             frames: Frames::new(),
             pending: Vec::new(),
             closed: false,
+            checker: Checker::new(),
         })
     }
 
@@ -116,7 +156,13 @@ impl Link for ProcessLink {
                 return None;
             }
             match self.frames.next_message() {
-                Ok(Some(message)) => return Some(message),
+                Ok(Some(message)) => {
+                    if let Err(why) = self.checker.check(&message) {
+                        self.close(&why);
+                        return None;
+                    }
+                    return Some(message);
+                }
                 Ok(None) => {}
                 Err(error) => {
                     self.close(&error.to_string());
@@ -168,17 +214,60 @@ mod tests {
         ProcessLink::spawn(Command::new("sh").args(["-c", "cat <&0 >&0"])).unwrap()
     }
 
+    /// A message that sets layer 1's text and opacity `times` times.
+    fn message(opacity: f32, times: usize) -> Vec<u8> {
+        use viewwire_protocol::v1::{
+            LayerProperties, Operation, SetLayer, Text, Transaction, operation::Kind,
+        };
+        let set = Operation {
+            kind: Some(Kind::SetLayer(SetLayer {
+                id: 1,
+                properties: Some(LayerProperties {
+                    opacity: Some(opacity),
+                    text: Some(Text {
+                        content: "x".repeat(4000),
+                        ..Text::default()
+                    }),
+                    ..LayerProperties::default()
+                }),
+                children: None,
+            })),
+        };
+        let body = app_to_display::Body::Transaction(Transaction {
+            operations: vec![set; times],
+        });
+        AppToDisplay { body: Some(body) }.encode_to_vec()
+    }
+
     #[test]
     fn messages_travel_to_a_child_and_back() {
         let mut link = echo();
-        link.send(b"first".to_vec());
+        link.send(message(1.0, 1));
         // Larger than the socket's buffer, so it is sent in pieces.
-        let large = vec![7; 1024 * 1024];
+        let large = message(0.5, 300);
+        assert!(large.len() > 1024 * 1024);
         link.send(large.clone());
-        assert_eq!(wait(&mut link).unwrap(), b"first");
+        assert_eq!(wait(&mut link).unwrap(), message(1.0, 1));
         assert_eq!(wait(&mut link).unwrap(), large);
         assert_eq!(link.receive(), None);
         assert!(!link.is_closed());
+    }
+
+    #[test]
+    fn a_child_that_sends_what_the_display_would_reject_is_stopped() {
+        let mut link = echo();
+        link.send(message(1.0, 1));
+        link.send(message(f32::NAN, 1));
+        link.send(message(1.0, 1));
+        assert!(wait(&mut link).is_some());
+        // Neither the invalid message nor anything after it is passed on.
+        assert_eq!(wait(&mut link), None);
+        assert!(link.is_closed());
+
+        let mut link = echo();
+        link.send(b"not a message".to_vec());
+        assert_eq!(wait(&mut link), None);
+        assert!(link.is_closed());
     }
 
     #[test]

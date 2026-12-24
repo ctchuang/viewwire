@@ -2062,10 +2062,12 @@ version = "0.2.3"
 dependencies = [
  "axum",
  "image",
+ "prost",
  "reqwest",
  "tokio",
  "tower-http 0.7.1",
  "viewwire-display",
+ "viewwire-protocol",
  "viewwire-sdk",
 ]
 
