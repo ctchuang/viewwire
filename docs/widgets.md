@@ -162,8 +162,11 @@ measures and places its children its own way.
   the label's text and the operator buttons' styles follow. No layer is
   named, and no button sees another button's events.
 - **Controls.** Also a view: rows of a name, a `Slider`, and a percentage,
-  and a `Toggle`, in a `Column` under a swatch. The swatch's color and
-  the percentages are computed from the color the sliders mix.
+  a `Toggle`, and a Reset `Button`, in a `Column` under a swatch. The
+  swatch's color and the percentages are computed from the color the
+  sliders mix. The sliders' views are animated, so on Reset, when the app
+  sets the color itself, the knobs glide back, and so does the swatch's
+  color.
 - **3D cards.** A `Stack` with perspective and a light for its children
   holds a custom `Card` widget per card, which lays two `Label` faces with
   hidden backs over each other. The cover flow is each card's transform,

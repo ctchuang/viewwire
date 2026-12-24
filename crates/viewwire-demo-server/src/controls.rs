@@ -5,12 +5,14 @@
 //!
 //! It is written as a view of its state: the swatch and the percentages
 //! are computed from the color, so they cannot fall out of step with it.
+//! Reset sets the color itself, and the knobs glide back, since their
+//! views are animated.
 
 use viewwire_sdk::widgets::{
-    Align, App, Column, Commands, Element, Insets, Label, Length, Row, Sizing, Slider, SliderStyle,
-    Spacer, Stack, Style, Toggle, ToggleStyle, View, ViewExt,
+    Align, App, Button, ButtonStyle, Column, Commands, Element, Insets, Label, Length, Row, Sizing,
+    Slider, SliderStyle, Spacer, Stack, Style, Toggle, ToggleStyle, View, ViewExt,
 };
-use viewwire_sdk::{Color, Font, HorizontalAlignment, hex, rgba};
+use viewwire_sdk::{Color, Font, HorizontalAlignment, Transition, easing, hex, rgba};
 
 const PANEL_WIDTH: f32 = 360.0;
 const PADDING: f32 = 24.0;
@@ -20,6 +22,11 @@ const SWATCH_HEIGHT: f32 = 120.0;
 const NAME_WIDTH: f32 = 56.0;
 const VALUE_WIDTH: f32 = 44.0;
 const TEXT_COLOR: u32 = 0xe8ecf3;
+const BUTTON_HEIGHT: f32 = 44.0;
+/// The color the controls start with, and go back to on Reset.
+const START_COLOR: [f32; 3] = [0.2, 0.6, 0.8];
+/// How the knobs and the swatch move to a color the app sets.
+const GLIDE: Transition = Transition::new(400, easing::EASE_OUT);
 
 /// Which channel a slider sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,19 +49,25 @@ pub enum Msg {
     Mix(Channel, f32),
     /// The toggle flipped.
     Invert(bool),
+    /// Reset was tapped.
+    Reset,
 }
 
 pub struct Controls {
     /// Red, green, and blue, from 0 to 1.
     color: [f32; 3],
     inverted: bool,
+    /// Whether the last change came from the app, not from a drag, so
+    /// that the swatch glides to it rather than following the finger.
+    glide: bool,
 }
 
 impl Controls {
     pub fn new() -> Controls {
         Controls {
-            color: [0.2, 0.6, 0.8],
+            color: START_COLOR,
             inverted: false,
+            glide: false,
         }
     }
 
@@ -106,20 +119,28 @@ impl App for Controls {
     type Message = Msg;
 
     fn update(&mut self, msg: Msg, _: &mut Commands<Msg>) {
+        self.glide = !matches!(msg, Msg::Mix(..));
         match msg {
             Msg::Mix(channel, value) => self.color[Controls::index(channel)] = value,
             Msg::Invert(inverted) => self.inverted = inverted,
+            Msg::Reset => {
+                self.color = START_COLOR;
+                self.inverted = false;
+            }
         }
     }
 
     fn view(&self) -> impl View<Msg> + use<> {
-        let swatch = Stack::new()
+        let mut swatch = Stack::new()
             .sizing(Sizing::new(Length::Fill, Length::Fixed(SWATCH_HEIGHT)))
             .style(
                 Style::new()
                     .background_color(self.swatch_color())
                     .corner_radius(CORNER_RADIUS / 2.0),
             );
+        if self.glide {
+            swatch = swatch.animate(GLIDE);
+        }
         let channels = CHANNELS.map(|(channel, name, fill)| {
             let value = self.color[Controls::index(channel)];
             let style = SliderStyle {
@@ -129,9 +150,12 @@ impl App for Controls {
             };
             row((
                 label(name, NAME_WIDTH, HorizontalAlignment::Left),
+                // A drag moves the knob on the viewer, and the value the app
+                // hears is the knob's, so only a value the app sets glides.
                 Slider::new(value, style)
                     .on_change(move |value| Msg::Mix(channel, value))
-                    .sizing(Sizing::new(Length::Fill, Length::Fit)),
+                    .sizing(Sizing::new(Length::Fill, Length::Fit))
+                    .animate(GLIDE),
                 label(&percent(value), VALUE_WIDTH, HorizontalAlignment::Right),
             ))
         });
@@ -145,6 +169,18 @@ impl App for Controls {
             Spacer::new(),
             Toggle::new(self.inverted, style).on_change(Msg::Invert),
         ));
+        let reset = Button::new(
+            "Reset",
+            ButtonStyle {
+                background: hex(0x2c3343),
+                pressed_background: hex(0x3a4254),
+                text: hex(TEXT_COLOR),
+            },
+        )
+        .font(font())
+        .on_tap(Msg::Reset)
+        .sizing(Sizing::new(Length::Fill, Length::Fixed(BUTTON_HEIGHT)))
+        .style(Style::new().corner_radius(BUTTON_HEIGHT / 4.0));
         let panel = Column::new()
             .gap(GAP)
             .padding(Insets::all(PADDING))
@@ -154,7 +190,7 @@ impl App for Controls {
                     .background_color(hex(0x1a1f29))
                     .corner_radius(CORNER_RADIUS),
             )
-            .children((swatch, Vec::from(channels), invert));
+            .children((swatch, Vec::from(channels), invert, reset));
         Stack::new()
             .style(Style::new().background_color(hex(0x0e1116)))
             .children(panel)
@@ -228,6 +264,26 @@ mod tests {
             }
             self.sync()
         }
+
+        /// Taps (`x`, `y`), passing the press to the app, as a button
+        /// needs.
+        fn tap(&mut self, x: f32, y: f32) {
+            let layer = self.scene.hit_test(x, y, 0.0).and_then(LayerId::from_wire);
+            for phase in [
+                viewwire_sdk::PointerPhase::Down,
+                viewwire_sdk::PointerPhase::Up,
+            ] {
+                let event = viewwire_sdk::PointerEvent {
+                    phase,
+                    pointer_id: 1,
+                    x,
+                    y,
+                    layer,
+                };
+                self.app.pointer(&mut self.ui, &event);
+            }
+            self.sync();
+        }
     }
 
     #[test]
@@ -276,5 +332,58 @@ mod tests {
         harness.pointer(&[(PointerPhase::Down, x, y), (PointerPhase::Up, x, y)]);
         assert!(harness.app.app().app().inverted);
         assert!(harness.app.widgets().widget(toggle).is_on());
+    }
+
+    #[test]
+    fn reset_glides_the_knobs_and_the_swatch_back() {
+        let mut harness = Harness::new();
+        let slider = harness.row(2)[1];
+        let frame = harness.app.widgets().frame_in_viewport(slider);
+        let y = frame.y + frame.height / 2.0;
+        let end = frame.x + frame.width - KNOB_SIZE / 2.0;
+        harness.pointer(&[
+            (PointerPhase::Down, frame.x + 1.0, y),
+            (PointerPhase::Up, end, y),
+        ]);
+        assert_eq!(harness.app.app().app().color[1], 1.0);
+
+        // Reset is the panel's last child.
+        let widgets = harness.app.widgets();
+        let panel = widgets.children(widgets.root().unwrap())[0];
+        let reset = *widgets.children(panel).last().unwrap();
+        let button = widgets.frame_in_viewport(reset);
+        let (x, y) = (button.x + 10.0, button.y + button.height / 2.0);
+        harness.tap(x, y);
+        assert_eq!(harness.app.app().app().color, START_COLOR);
+        let widgets = harness.app.widgets();
+        let slider = widgets.cast::<Slider<Msg>>(slider);
+        assert_eq!(widgets.widget(slider).value(), START_COLOR[1]);
+
+        // The green knob, the only white fill in its row, is still on its
+        // way back halfway through the glide.
+        let knob_x = |now: f64| {
+            let mut commands = Vec::new();
+            harness.scene.draw(now, &mut commands);
+            commands
+                .iter()
+                .filter_map(|command| match command {
+                    viewwire_viewer::DrawCommand::Fill { quad, color, .. }
+                        if color.red == 1.0 && color.green == 1.0 && color.blue == 1.0 =>
+                    {
+                        let [x, y, _, _] = quad.transform.apply(0.0, 0.0, 0.0);
+                        Some((x, y))
+                    }
+                    _ => None,
+                })
+                .filter(|&(_, knob_y)| (knob_y - frame.y).abs() < 1.0)
+                .map(|(x, _)| x)
+                .next()
+                .expect("the green knob")
+        };
+        let (start, middle, finish) = (knob_x(0.0), knob_x(200.0), knob_x(400.0));
+        assert!(
+            finish < middle && middle < start,
+            "{start} {middle} {finish}"
+        );
     }
 }

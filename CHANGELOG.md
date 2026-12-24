@@ -49,6 +49,8 @@ a one-line summary.
 - `AppView::running(start)` is a view that runs an app while it is
   shown, and `Particles` is a view whose particles burst and gather back
   as `scattered` changes.
+- The Controls app has a Reset button: the knobs glide back to where they
+  started, and the swatch's color with them.
 - `.animate` on a slider's view glides its knob to a value the app sets,
   through `WidgetView::reconcile_widget_animated`, which a widget with
   values of its own can implement.

@@ -113,9 +113,9 @@ CALCULATOR_KEYS = {"7": (224, 278), "8": (308, 278), "×": (476, 278), "=": (476
 CARD = (350, 300)
 CONTROLS_ICON = (396, 106)
 # The red slider's knob, and the end of its track.
-RED_KNOB = (308, 284)
-RED_END = (420, 284)
-INVERT_TOGGLE = (480, 424)
+RED_KNOB = (308, 253)
+RED_END = (420, 253)
+INVERT_TOGGLE = (480, 393)
 LIST_ICON = (541, 106)
 # Over the list's rows.
 LIST_ROWS = (350, 500)
