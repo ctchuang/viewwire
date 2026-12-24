@@ -112,8 +112,10 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   roadmap, item 4). (P2)
 - [ ] Semantics on widgets, for accessibility, tests, and focus (widget
   roadmap, item 6). (P2)
-- [ ] Animated layout (`animate_layout`), designed in
-  [widgets.md](docs/widgets.md#layout). (P2)
+- [ ] Layout widgets that own their children's frames: they slide them
+  with their view's transition, and let them enter and leave on item
+  layers of their own; `Style` no longer sets a frame
+  ([design decision 20](docs/design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)). (P2)
 
 ## Apps
 
@@ -126,7 +128,8 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [ ] Version negotiation: both ends exchange the protocol version and the
   features they support when a connection opens. (P1)
 - [ ] Queries: the app asks the viewer about itself, first which fonts it
-  has and how large text is, for widget layout; later limits such as its
+  has and how large text is, for widget layout, asking for all the text
+  of a screen in one message ([design decision 21](docs/design-decisions.md#21-the-app-lays-out-widgets)); later limits such as its
   largest texture. Decide open question 5 first; version negotiation may
   be the same exchange. (P1)
 - [ ] Define what happens on reconnection: whether the app starts over or

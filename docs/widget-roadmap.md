@@ -37,9 +37,9 @@ the survey found them before views; the first is now mostly solved:
 5. **A scroll view holds all its rows.** The List demo mounts 60 buttons;
    a list of thousands would cost thousands of layers in each session.
 6. **Not designed yet**: focus and the keyboard, text input,
-   accessibility, themes, animated layout (`animate_layout` is designed
-   in [widgets.md](widgets.md#layout) but not built), and transitions for
-   widgets that appear and disappear.
+   accessibility, themes, animated layout, and transitions for widgets
+   that appear and disappear (the last two since decided in
+   [design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them), but not built).
 7. **Every container costs a layer**, even a row that only places its
    children.
 
@@ -187,7 +187,9 @@ Longer term:
    read them for update when they change. Perhaps colors named in the
    protocol, with light and dark values that the viewer chooses between.
    (SwiftUI, Compose, Flutter.)
-10. **Transitions of layout**: `animate_layout`, transitions for widgets
+10. **Transitions of layout**: decided in
+    [design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them): layout
+    widgets that animate their children's frames, transitions for widgets
     that appear and disappear, a way to remove a layer after its
     animation without waiting for it, and moving a widget from one place
     in the tree to another with an animation. (SwiftUI, Compose,
@@ -202,7 +204,6 @@ Longer term:
     6. (Xilem, iced, Dioxus LiveView.)
 12. **Taffy for rows, columns, and grids**, for wrapping, flexible grid
     tracks, and baselines; and leaving out the layers of containers that
-    only lay out. Running layout on the viewer as well is possible later,
-    but would change what the viewer knows
-    ([open question 9](open-questions.md#9-should-the-viewer-lay-out-widgets)).
+    only lay out. Layout stays in the app
+    ([design decision 21](design-decisions.md#21-the-app-lays-out-widgets)).
     (Taffy, React Native.)

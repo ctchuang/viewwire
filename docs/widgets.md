@@ -204,10 +204,14 @@ the app handles, so many changes cost one pass. A frame that did not
 change sends nothing. The root is constrained to exactly the viewport, so
 a viewport change lays out everything again.
 
-Frames change at once by default. The app can ask for one pass to animate
-its changes instead, `cx.animate_layout(transition)`, so widgets slide to
-their new places on the viewer; as with `UIView.animate` around a layout
-change.
+The layout widget that places a child owns the child's frame
+([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them), not built yet).
+Frames change at once unless it has a transition, given by `.animate` on
+its view: then its children slide to their new places on the viewer.
+It also decides how its children enter and leave, on an item layer of
+its own around each child. The app lays out every widget; the viewer
+only draws the frames
+([design decision 21](design-decisions.md#21-the-app-lays-out-widgets)).
 
 ### Text has no measured size yet
 

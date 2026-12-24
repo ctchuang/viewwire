@@ -1069,7 +1069,7 @@ time.
 |---|---|
 | Returning commands from `update`, as Elm's `Cmd` and iced's `Task` | Every branch would have to return one, even where nothing is asked for |
 | Handles to widgets in views, to call `burst` or `start` on them | Brings back the bookkeeping of changing widgets by hand that views remove |
-| Removal transitions in the framework, keeping a removed widget until its animation ends | More general, but the framework would need the same estimate of when an animation ends that the launcher makes; it may come later |
+| Removal transitions in the framework, keeping a removed widget until its animation ends | Not needed by the launcher; [design decision 20](#20-a-layout-widget-owns-its-childrens-frames-and-animates-them) later gave them to layout widgets |
 | A transition per property of an element | The launcher fades its app on a stack around the app view instead, which needs nothing new |
 
 
@@ -1134,7 +1134,7 @@ platform's name, such as "home screen widget", and not this one.
   `WidgetRef`, `WidgetMut`, `WidgetView`, and most of the documents,
   for a confusion that the context of an SDK already clears up.
 
-## 20. Layout changes animate with the nearest animated view
+## 20. A layout widget owns its children's frames and animates them
 
 **Status:** Accepted\
 **Date:** 2026-12-24
@@ -1144,57 +1144,141 @@ platform's name, such as "home screen widget", and not this one.
 Layout sets frames: after each message the app handles, one layout pass
 places the widgets that changed, and each frame that moved is set at
 once. So when a row is inserted in a column, the rows below it jump to
-make room, and when a stack's padding changes, its children jump.
-[Widgets](widgets.md#layout) planned a call, `cx.animate_layout`, that
-would animate every frame of one pass, as `UIView.animate` does around a
-layout change in UIKit. It is a command given by hand, and an app made
-of views changes no widget by hand; `.animate` on a view already says
-that the widget's changes animate.
+make room, and a new row appears, and an old one goes, without
+transition. [Widgets](widgets.md#layout) planned a call,
+`cx.animate_layout`, that would animate every frame of one pass, as
+`UIView.animate` does around a layout change in UIKit. It is a command
+given by hand, which views avoid, and it says nothing about who decides
+how a widget moves.
+
+The viewer's part is not in question: it plays the animations it is
+given, faithfully, and decides none. The question is which part of the
+app decides them, so that two parts never animate the same thing in
+different ways.
 
 ### Decision
 
-- A widget's frame, when a layout pass moves or resizes it, animates
-  with the transition of the nearest widget, itself or an ancestor,
-  whose view is given `.animate(transition)`. A column whose view is
-  animated slides its rows to their new places, and the rows inside
-  them follow with the same transition. A widget with no animated view
-  around it moves at once, as now.
-- `Widgets::set_layout_transition` sets the transition of a widget for
-  an app that changes its widgets by hand; a view's `.animate` sets it,
-  and a view without one clears it. It replaces `cx.animate_layout`,
-  which was never built.
-- A widget that is placed for the first time takes its frame at once,
-  so a new row appears where it belongs, and `.enter_from` can fade or
-  grow it in. A removed widget goes at once; its neighbors slide into
-  its place.
+- **The layout widget that places a child owns the child's frame**, as
+  [the scene graph](scene-graph.md) already assigns `frame` to layout.
+  It alone decides how the frame changes: when a layout pass moves or
+  resizes the child, the frame animates with the layout widget's
+  transition, or changes at once if it has none. The child has no say:
+  `Style` no longer sets a frame, so nothing else can animate one.
+- In a view, `.animate(transition)` on a layout widget, such as a column,
+  a row, a grid, or a stack, gives it its transition. A layout widget
+  without one takes the transition of the nearest layout widget above it
+  that has one, so that what is inside a sliding row moves with it; the
+  owner is still the widget that places the frame. `Widgets::set_layout_transition`
+  sets it for an app that changes its widgets by hand. It replaces
+  `cx.animate_layout`, which was never built.
+- **A layout widget decides how its children enter and leave.** It puts
+  each child in an **item layer** of its own, which it owns, between
+  itself and the child's root layer. A child that is added enters from
+  the layout widget's enter style, such as faded and shrunk, on its item
+  layer; a child that is removed leaves to its exit style there, and is
+  removed when the exit has played. The child's own style is untouched,
+  so the child's and the container's animations never meet on one
+  property.
+- A child placed for the first time takes its frame at once, so it
+  enters where it belongs.
 - A pass that the viewport caused moves every frame at once, so that
   resizing a window is not followed by animations chasing it.
-- To make rows slide when they are reordered, give their views keys:
-  in a `Vec`, a view takes over the widget in its place, so the rows'
+- To make rows slide when they are reordered, give their views keys: in
+  a `Vec`, a view takes over the widget in its place, so the rows'
   contents change instead and nothing moves.
 
 ### Rationale
 
-- It reads as `.animate` already does: changes to this widget, and to
-  what is inside it, animate. Where a widget is is one of its changes.
-- Taking the transition from the nearest animated ancestor keeps a
-  subtree in step: when a card grows, what is inside it moves with it,
-  instead of jumping while the card slides.
+- One owner per property is what keeps animations from conflicting.
+  The layout widget computes the frames, so it is the one that can say
+  how they change; letting a child's own `.animate` decide where it
+  moves, as a first draft of this decision did, would have given the
+  frame two owners.
+- Entering and leaving are effects of the container, so the container
+  owns the layer they play on. An item layer costs one layer per child;
+  the design starts simple and correct, and is optimized only if it
+  proves slow.
+- **When to change the scene is always the app's decision.** The app
+  times what it removes so that the animations it set have played, as
+  well as it can: it chose their durations, and the viewer starts them
+  when it applies the transaction, which a later removal reaches with
+  the same latency. That is best effort, not a guarantee, and it need
+  not be: a layer may be removed before its animation ends, and the
+  viewer simply draws the next frame without it. So the app needs no
+  report that an animation ended, and the viewer needs no notion of
+  one.
 - The viewer animates frames already, and a new animation starts from
   where the old one is shown, so a list changed twice in quick
   succession moves smoothly; the app sends one operation per moved
   frame, as before, an animation instead of a set.
-- New widgets appearing in place, and removed ones going at once, need
-  nothing from the viewer and no estimate of when an animation ends.
-  Removal transitions stay a later step
-  ([design decision 18](#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)).
 
 ### Alternatives considered
 
 | Alternative | Why not |
 |---|---|
+| The transition of the nearest animated view, the widget itself included | Gives a child a say over a frame its layout widget owns |
 | `cx.animate_layout(transition)` for one pass, as `UIView.animate` | A command given by hand, which views avoid; and it animates every frame on the screen, not the part that changed |
-| A command that animates everything one `update` changes, as SwiftUI's `withAnimation` | Would compete with each view's own transition; it may come later, for changes that span the screen |
-| Animating layout with transforms instead of frames, as the web's FLIP technique does | The style owns the transform, and an app animates it, as the cards do; a frame animation needs no inverse transform |
+| Entering and leaving on the child's own layer, with `.enter_from` | Opacity and transform belong to the child's style, so the container's effect and the child's own animations would share properties |
+| Entering and leaving with only what the container owns, such as a frame growing from nothing | Saves the item layers, but cannot fade or zoom; an optimization to consider if item layers prove costly |
+| A command that animates everything one `update` changes, as SwiftUI's `withAnimation` | Would compete with each layout widget's own transition |
+| Animating layout with transforms instead of frames, as the web's FLIP technique does | The style owns the transform, and an app animates it, as the cards do |
 | Animating viewport changes too | A window being resized would be followed by animations that lag behind it |
-| Letting the viewer lay out and animate widgets | [Open question 9](open-questions.md#9-should-the-viewer-lay-out-widgets); not needed for this |
+| Letting the viewer lay out and animate widgets | See [design decision 21](#21-the-app-lays-out-widgets) |
+
+## 21. The app lays out widgets
+
+**Status:** Accepted\
+**Date:** 2026-12-24
+
+### Context
+
+The app lays out widgets and sends frames. It cannot measure text
+exactly, since the fonts are on the viewer, and a resize or a rotation
+waits a round trip before the layout follows. Open question 9 asked
+whether the viewer should run layout instead, for some subtrees or for
+all, given styles such as flexbox and grid, as React Native's new
+architecture runs layout next to the platform.
+
+### Decision
+
+- **The app lays out every widget**, and the viewer draws the frames it
+  is given. No subtree is laid out by the viewer, and the two are not
+  mixed: a frame has one owner, the layout widget that places it
+  ([design decision 20](#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)).
+- **Text is measured with the viewer's help.** The app asks the viewer
+  for the sizes of the text it lays out, a whole batch in one message,
+  such as every label of a screen, rather than one question per round
+  trip; how the protocol asks is
+  [open question 5](open-questions.md#5-how-does-the-app-ask-the-viewer-what-it-has).
+  Until then, text sizes are estimated, as now.
+- A resize waits a round trip for the new layout, as now.
+
+### Rationale
+
+- That the viewer plays what it is told does not settle this by itself:
+  the viewer already carries out rules the app declares, such as gesture
+  values with snap points and momentum, and could lay out by declared
+  rules too. What settles it is that the app needs frames: to hit-test
+  in its widgets, to know which rows of a long list are in view, and to
+  move a widget from one place to another. With layout on the viewer, it
+  would have to wait for the viewer to report them.
+- One layout engine, in the SDK, lays out the same way for every viewer.
+  Layout on the viewer would need an identical engine in each, on every
+  platform, or the same app would be laid out differently.
+- Mixing layout on both sides would give frames two owners, the
+  conflict that design decision 20 removes.
+- Flutter lays out entirely on its own side, and measures text exactly
+  because it knows the fonts; with sizes from the viewer, ViewWire's
+  app can do the same.
+- The round trip for text is paid once per batch, and a resize is rare
+  next to the messages an app handles; both can be revisited if they
+  prove slow, for example with a viewer that stretches the old layout
+  until the new one arrives.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| The viewer lays out subtrees the app sends as styles, with an engine such as Taffy | The app would not know frames when it needs them, and every viewer would need the same engine |
+| The app lays out, but some flexbox rules run on the viewer | Two owners for frames; kept out to keep the design simple |
+| The viewer stretches or lays out a provisional frame on resize until the app answers | Not needed yet; may come if resizing proves slow |
