@@ -11,7 +11,7 @@
 //! others where they are.
 
 use viewwire_sdk::widgets::{
-    Align, App, Button, ButtonStyle, Column, Commands, Insets, Keyed, Label, Length, Row,
+    Align, App, Button, ButtonStyle, Column, Commands, Insets, Keyed, Label, Length, Row, ScrollId,
     ScrollView, Sizing, Stack, Style, View, ViewExt,
 };
 use viewwire_sdk::{Color, Font, Transform, Transition, easing, hex, rgba};
@@ -49,6 +49,8 @@ pub struct List {
     next: usize,
     /// The row removed last.
     removed: Option<usize>,
+    /// Names the scroll view, to scroll it back to the top.
+    scroll: ScrollId,
 }
 
 impl List {
@@ -57,6 +59,7 @@ impl List {
             rows: (0..ROWS).collect(),
             next: ROWS,
             removed: None,
+            scroll: ScrollId::new(),
         }
     }
 }
@@ -94,7 +97,7 @@ fn title_text(removed: Option<usize>) -> String {
 impl App for List {
     type Message = Msg;
 
-    fn update(&mut self, message: Msg, _: &mut Commands<Msg>) {
+    fn update(&mut self, message: Msg, commands: &mut Commands<Msg>) {
         match message {
             Msg::Remove(row) => {
                 self.rows.retain(|&other| other != row);
@@ -103,6 +106,8 @@ impl App for List {
             Msg::Add => {
                 self.rows.insert(0, self.next);
                 self.next += 1;
+                // The new row is at the top: show it.
+                commands.glide_to(self.scroll, 0.0, SLIDE);
             }
         }
     }
@@ -156,6 +161,7 @@ impl App for List {
             .items_exit_to(small)
             .children(Keyed::new(buttons));
         let view = ScrollView::vertical()
+            .id(self.scroll)
             .sizing(Sizing::FILL)
             .style(
                 Style::new()
@@ -366,5 +372,44 @@ mod tests {
         assert_eq!(harness.rows().len(), ROWS);
         let new = row(&harness, 0);
         assert_eq!(top(&harness, 1000.0 + f64::from(SLIDE.duration_ms)), new);
+    }
+
+    #[test]
+    fn adding_a_row_glides_back_to_the_top() {
+        let mut harness = Harness::new();
+        let view = harness.view();
+        let frame = harness.app.widgets().frame_in_viewport(view);
+        let x = frame.x + frame.width / 2.0;
+        let y = frame.y + PADDING + ROW_HEIGHT / 2.0;
+        let rows = 2.0 * (ROW_HEIGHT + GAP);
+        harness.pointer(&[
+            (PointerPhase::Down, x, y + rows, 0.0),
+            (PointerPhase::Move, x, y + rows / 2.0, 10.0),
+            (PointerPhase::Move, x, y, 20.0),
+            (PointerPhase::Up, x, y, 500.0),
+        ]);
+        assert!(harness.app.widgets().widget(view).offset() > 0.0);
+        let third = harness.scene.hit_test(x, y, 500.0);
+
+        let add = {
+            let widgets = harness.app.widgets();
+            widgets.frame_in_viewport(widgets.children(harness.page()[0])[1])
+        };
+        let (add_x, add_y) = (add.x + add.width / 2.0, add.y + add.height / 2.0);
+        harness.pointer(&[
+            (PointerPhase::Down, add_x, add_y, 1000.0),
+            (PointerPhase::Up, add_x, add_y, 1000.0),
+        ]);
+        assert_eq!(harness.app.widgets().widget(view).offset(), 0.0);
+        // The display moves there: the new row is at the top only when the
+        // transition has played.
+        let widgets = harness.app.widgets();
+        let column = widgets.children(view)[0];
+        let new = Some(widgets.layer(widgets.children(column)[0]).get());
+        assert_ne!(third, new);
+        // The harness applies every transaction at time 0.
+        assert_ne!(harness.scene.hit_test(x, y, 0.0), new);
+        let after = f64::from(SLIDE.duration_ms);
+        assert_eq!(harness.scene.hit_test(x, y, after), new);
     }
 }

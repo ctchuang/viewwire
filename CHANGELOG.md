@@ -35,7 +35,8 @@ a one-line summary.
   `glide_to` too, and `Widgets::find` finds a widget by what it holds.
 - The List demo shows animated layout: a tap removes a row, which
   shrinks away while the rows below slide up, and Add puts a new row at
-  the top, which grows in.
+  the top, which grows in, and glides the list back to the top to show
+  it.
 - The launcher keeps the cards, the controls, and the list in a folder,
   Demo, as on a tablet: tapping its icon opens a panel with their icons
   over the dimmed home screen, and a tap outside closes it. The
