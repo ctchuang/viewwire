@@ -89,8 +89,8 @@ sessions per server, and is written in Rust.
   view tree, which is compared with the previous one to change a retained
   widget tree ([Xilem](https://github.com/linebender/xilem),
   [architecture](https://raphlinus.github.io/rust/gui/2022/05/07/ui-architecture.html)).
-  This is the split ViewWire would have with a declarative layer over
-  `Widgets`. Events reach handlers by a path of IDs, and handlers get the
+  This is the split ViewWire has since taken, with views over `Widgets`
+  (design decision 16). Events reach handlers by a path of IDs, and handlers get the
   app's state mutably, which avoids shared ownership in closures. Its
   authors found a tree that owns all widgets in one arena a large win,
   as `Widgets` does, and styling the largest gap left
@@ -100,8 +100,8 @@ sessions per server, and is written in Rust.
   a middle way between comparing whole trees and signals. Styling is a
   chain of short methods over Taffy, and `uniform_list` makes a list of
   equal rows cheap.
-- **Iced.** The Elm architecture: `update` and a pure `view`. ViewWire has
-  `update` and lacks only `view`. Because messages are plain values, iced
+- **Iced.** The Elm architecture: `update` and a pure `view`. ViewWire had
+  `update` and lacked only `view`, which design decision 16 added. Because messages are plain values, iced
   0.14 can record and replay them, for debugging
   ([releases](https://github.com/iced-rs/iced/releases)).
 - **Slint.** Properties bound declaratively, with dependencies tracked
@@ -162,9 +162,10 @@ Near term:
    fling, and anchoring on the first visible row so that the content
    does not jump when estimated heights are corrected. (Compose, Flutter,
    SwiftUI, GPUI, LiveView.)
-5. **Measuring text with the viewer's metrics.** The viewer tells the app
-   the advances of the fonts it names, and measures complex strings when
-   asked ([open question 5](open-questions.md#5-how-does-the-app-ask-the-viewer-what-it-has)).
+5. **Measuring text with the viewer's help.** The app asks the viewer
+   for the sizes of the text it lays out, a whole batch in one message
+   ([design decision 21](design-decisions.md#21-the-app-lays-out-widgets);
+   how the protocol asks is [open question 5](open-questions.md#5-how-does-the-app-ask-the-viewer-what-it-has))).
    Wrapping, sizes that fit their text, and choosing what fits depend on
    it.
 6. **Semantics on widgets.** Each widget gives a role, a label, a value,
@@ -187,15 +188,15 @@ Longer term:
    read them for update when they change. Perhaps colors named in the
    protocol, with light and dark values that the viewer chooses between.
    (SwiftUI, Compose, Flutter.)
-10. **Transitions of layout**: decided in
-    [design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them): layout
-    widgets that animate their children's frames, transitions for widgets
-    that appear and disappear, a way to remove a layer after its
-    animation without waiting for it, and moving a widget from one place
-    in the tree to another with an animation. (SwiftUI, Compose,
+10. **Transitions of layout**: layout widgets that animate their
+    children's frames, and transitions for widgets that appear and
+    disappear, are decided in
+    [design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them),
+    which also has the app time a removal itself. Still open: moving a
+    widget from one place in the tree to another with an animation. (SwiftUI, Compose,
     Flutter.)
-11. **Declarative views over `Widgets`.** Started (design decision 16);
-    keys and skipping unchanged subtrees remain. `App::view` returns a
+11. **Declarative views over `Widgets`.** Built (design decision 16),
+    with keys (`Keyed`); skipping unchanged subtrees remains. `App::view` returns a
     view tree, compared with the last one to change the widgets, with keys for
     children and a way to skip unchanged subtrees. It removes the bugs of
     updating by hand while keeping `Widgets` as the retained layer. Its
