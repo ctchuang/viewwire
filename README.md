@@ -138,6 +138,13 @@ as `update` and `view` with plain messages follows
 [design decisions](docs/design-decisions.md) say what each one learns
 from.
 
+The layer model, with its styled layers, transactions, and animations
+that a separate process plays by its own clock, learns from Apple's
+Core Animation, whose render server already draws an app's layers
+outside the app; ViewWire stretches that split across a network. Some
+of the ideas, such as keyframes on a timeline, go back further, to
+earlier designs such as Flash. ViewWire uses none of their code.
+
 Long before any of them, MIT's Project Athena let students sit down at
 any workstation on campus and find the same environment waiting for
 them. Its X Window System ran an app on one machine and showed its UI on
