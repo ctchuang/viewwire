@@ -163,3 +163,27 @@ fn new_style_and_text_reach_the_viewer() {
     assert_eq!(harness.background(), selected.background.red);
     assert!(harness.widgets.frame(harness.button).width > 41.0);
 }
+
+#[test]
+fn font_padding_and_message_can_change() {
+    let mut harness = Harness::new();
+    let before = harness.widgets.frame(harness.button);
+    let mut button = harness.widgets.get(&mut harness.ui, harness.button);
+    button.set_padding(Insets::symmetric(40.0, 20.0));
+    button.set_on_tap(Some(8));
+    harness.sync();
+    let padded = harness.widgets.frame(harness.button);
+    assert_eq!(padded.width, before.width + 48.0);
+    assert_eq!(padded.height, before.height + 24.0);
+
+    let mut button = harness.widgets.get(&mut harness.ui, harness.button);
+    button.set_font(Font {
+        size: Font::default().size * 2.0,
+        ..Font::default()
+    });
+    harness.sync();
+    assert!(harness.widgets.frame(harness.button).height > padded.height);
+
+    harness.pointer(PointerPhase::Down, 1, CENTER);
+    assert_eq!(harness.pointer(PointerPhase::Up, 1, CENTER), [8]);
+}

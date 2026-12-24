@@ -239,6 +239,20 @@ impl<M: 'static> Widgets<M> {
             .expect("a widget reference has its widget's type")
     }
 
+    /// A typed reference to the widget `id`.
+    ///
+    /// # Panics
+    ///
+    /// If the widget is not a `T`.
+    pub fn cast<T: Widget<M>>(&self, id: impl Into<WidgetId>) -> WidgetRef<T> {
+        let widget = WidgetRef {
+            id: id.into(),
+            kind: PhantomData,
+        };
+        self.widget(widget);
+        widget
+    }
+
     /// Makes `id` the widget that fills the viewport.
     pub fn set_root(&mut self, ui: &mut SceneProxy, id: impl Into<WidgetId>) {
         let id = id.into();

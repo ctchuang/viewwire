@@ -144,11 +144,36 @@ impl<M: Clone + Send + 'static> WidgetMut<'_, Button<M>, M> {
     pub fn set_text(&mut self, text: &str) {
         if self.widget().text != text {
             self.widget().text = text.to_owned();
-            let content = self.widget().content();
-            let layer = self.layer();
-            self.ui().set(layer, Props::new().text(content));
+            self.show_text();
+        }
+    }
+
+    pub fn set_font(&mut self, font: Font) {
+        if self.widget().font != font {
+            self.widget().font = font;
+            self.show_text();
+        }
+    }
+
+    pub fn set_padding(&mut self, padding: Insets) {
+        if self.widget().padding != padding {
+            self.widget().padding = padding;
             self.request_layout();
         }
+    }
+
+    /// The message the button sends when tapped, if any.
+    pub fn set_on_tap(&mut self, message: Option<M>) {
+        self.widget().on_tap = message;
+    }
+
+    /// Sends the text and lays the button out again, since its size may
+    /// have changed.
+    fn show_text(&mut self) {
+        let content = self.widget().content();
+        let layer = self.layer();
+        self.ui().set(layer, Props::new().text(content));
+        self.request_layout();
     }
 }
 

@@ -331,3 +331,18 @@ fn a_widget_and_the_layers_can_be_borrowed_together() {
     assert_eq!(leaf.widget().size, Size::new(20.0, 20.0));
     assert!(leaf.ui().is_within(dot, layer));
 }
+
+#[test]
+fn an_id_casts_to_a_reference_of_its_widgets_type() {
+    let mut harness = Harness::new();
+    let leaf = harness.widgets.add(&mut harness.ui, Leaf::new(10.0, 10.0));
+    assert_eq!(harness.widgets.cast::<Leaf>(leaf.id()), leaf);
+}
+
+#[test]
+#[should_panic(expected = "a widget reference has its widget's type")]
+fn casting_to_another_type_panics() {
+    let mut harness = Harness::new();
+    let leaf = harness.widgets.add(&mut harness.ui, Leaf::new(10.0, 10.0));
+    harness.widgets.cast::<crate::widgets::Stack>(leaf.id());
+}

@@ -57,6 +57,12 @@ impl<'a, M: 'static> Cx<'a, M> {
         self.widgets.set_children(self.ui, parent, children);
     }
 
+    /// Makes `id` the widget that fills the viewport, in place of the one
+    /// [`WidgetApp::start`] returned.
+    pub fn set_root(&mut self, id: impl Into<WidgetId>) {
+        self.widgets.set_root(self.ui, id);
+    }
+
     /// Removes a widget and its descendants.
     pub fn remove(&mut self, id: impl Into<WidgetId>) {
         self.widgets.remove(self.ui, id);
