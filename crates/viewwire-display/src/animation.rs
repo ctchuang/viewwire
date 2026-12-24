@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::CubicBezier;
 use crate::value::Lerp;
@@ -10,7 +10,7 @@ pub(crate) struct Animation<T> {
     pub from: T,
     pub to: T,
     /// Values between `from` and `to`, if the animation is a timeline.
-    pub timeline: Option<Rc<Timeline<T>>>,
+    pub timeline: Option<Arc<Timeline<T>>>,
     /// When interpolation begins: the time the transaction was applied plus
     /// the delay.
     pub start: f64,
@@ -148,7 +148,7 @@ mod tests {
     #[test]
     fn a_timeline_passes_through_its_keyframes() {
         let animation = Animation {
-            timeline: Some(Rc::new(Timeline {
+            timeline: Some(Arc::new(Timeline {
                 keyframes: vec![(0.25, 2.0), (0.5, -1.0)],
                 easings: Vec::new(),
             })),
@@ -171,7 +171,7 @@ mod tests {
         let ease_in = crate::CubicBezier::new(0.42, 0.0, 1.0, 1.0).unwrap();
         let linear = crate::CubicBezier::new(0.0, 0.0, 1.0, 1.0).unwrap();
         let animation = Animation {
-            timeline: Some(Rc::new(Timeline {
+            timeline: Some(Arc::new(Timeline {
                 keyframes: vec![(0.5, 1.0)],
                 easings: vec![ease_in, linear],
             })),

@@ -4,7 +4,7 @@
 //! turns what is displayed into draw commands and hit tests presses.
 
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::animation::{Animation, displayed};
 use crate::value::{
@@ -39,7 +39,7 @@ struct Layer {
     frame: Rect,
     opacity: f32,
     background_color: Color,
-    text: Option<Rc<Text>>,
+    text: Option<Arc<Text>>,
     text_color: Color,
     transform: Transform,
     child_perspective: Perspective,
@@ -53,7 +53,7 @@ struct Layer {
     blend_mode: BlendMode,
     subtree_effect: Option<SubtreeEffect>,
     /// The image's path on the session's origin.
-    background_image: Option<Rc<str>>,
+    background_image: Option<Arc<str>>,
     /// Whether presses pass through the layer itself.
     pointer_transparent: bool,
     clips_children: bool,
@@ -292,5 +292,17 @@ impl Scene {
     /// The number of layers that exist, whether or not they are displayed.
     pub fn layer_count(&self) -> usize {
         self.layers.len()
+    }
+}
+
+#[cfg(test)]
+mod send {
+    /// A host that checks an app's transactions keeps a scene wherever its
+    /// session runs, which may be another thread from one message to the
+    /// next.
+    #[test]
+    fn a_scene_can_move_between_threads() {
+        fn is_send<T: Send>() {}
+        is_send::<super::Scene>();
     }
 }

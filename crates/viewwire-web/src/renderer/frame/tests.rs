@@ -13,7 +13,7 @@ struct FixedText {
 }
 
 impl PictureSource for FixedText {
-    fn picture(&mut self, url: &Rc<str>) -> Option<(u32, u32)> {
+    fn picture(&mut self, url: &Arc<str>) -> Option<(u32, u32)> {
         self.pictures_asked.push(url.to_string());
         url.contains("loaded").then_some((400, 100))
     }

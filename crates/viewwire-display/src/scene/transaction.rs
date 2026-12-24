@@ -2,7 +2,7 @@
 //! fails partway.
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use viewwire_protocol::v1::{self, operation::Kind};
 
@@ -465,9 +465,9 @@ fn make_timeline<T>(
     offsets: &[f32],
     values: Vec<T>,
     easings: &[CubicBezier],
-) -> Option<Rc<Timeline<T>>> {
+) -> Option<Arc<Timeline<T>>> {
     (!values.is_empty()).then(|| {
-        Rc::new(Timeline {
+        Arc::new(Timeline {
             keyframes: offsets.iter().copied().zip(values).collect(),
             easings: easings.to_vec(),
         })

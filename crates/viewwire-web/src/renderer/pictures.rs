@@ -13,6 +13,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use wasm_bindgen::prelude::*;
 use web_sys::{HtmlCanvasElement, HtmlImageElement};
@@ -56,15 +57,15 @@ enum Picture<T> {
 
 /// Pictures that finished loading, as canvases, or `None` for those that
 /// could not be loaded, waiting to be uploaded.
-type Arrivals = Rc<RefCell<Vec<(Rc<str>, Option<HtmlCanvasElement>)>>>;
+type Arrivals = Rc<RefCell<Vec<(Arc<str>, Option<HtmlCanvasElement>)>>>;
 
 /// Pictures with textures of type `T`, by path.
 pub struct PictureCache<T> {
-    pictures: HashMap<Rc<str>, Picture<T>>,
+    pictures: HashMap<Arc<str>, Picture<T>>,
     arrivals: Arrivals,
     /// The wait before the last retry of each picture that has failed since
     /// it last loaded.
-    waits: HashMap<Rc<str>, f64>,
+    waits: HashMap<Arc<str>, f64>,
     /// The time of the frame being built, in milliseconds.
     now: f64,
 }
@@ -91,7 +92,7 @@ impl<T> PictureCache<T> {
     }
 
     /// Records that the picture at `url` failed, and when to try it again.
-    fn failed(&mut self, url: &Rc<str>) -> Picture<T> {
+    fn failed(&mut self, url: &Arc<str>) -> Picture<T> {
         let wait = retry_wait(self.waits.get(url).copied());
         self.waits.insert(url.clone(), wait);
         Picture::Failed {
@@ -149,7 +150,7 @@ impl<T> PictureCache<T> {
     /// Frees, with `free`, the pictures not drawn for a while.
     pub fn free_unused(&mut self, mut free: impl FnMut(T)) {
         let now = self.now;
-        let unused: Vec<Rc<str>> = self
+        let unused: Vec<Arc<str>> = self
             .pictures
             .iter()
             .filter(|(_, picture)| {
@@ -166,7 +167,7 @@ impl<T> PictureCache<T> {
 }
 
 impl<T> PictureSource for PictureCache<T> {
-    fn picture(&mut self, url: &Rc<str>) -> Option<(u32, u32)> {
+    fn picture(&mut self, url: &Arc<str>) -> Option<(u32, u32)> {
         match self.pictures.get_mut(url) {
             Some(Picture::Ready {
                 size, last_used, ..
@@ -193,7 +194,7 @@ impl<T> PictureSource for PictureCache<T> {
 
 /// Starts downloading the picture at `url`; once it has loaded, or failed
 /// to, it is added to `arrivals`.
-fn download(url: Rc<str>, arrivals: Arrivals) -> Result<(), JsValue> {
+fn download(url: Arc<str>, arrivals: Arrivals) -> Result<(), JsValue> {
     let image = HtmlImageElement::new()?;
     let element = image.clone();
     let path = url.clone();

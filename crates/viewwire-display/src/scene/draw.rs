@@ -1,7 +1,7 @@
 //! Drawing the scene graph: what is displayed at a time, as draw commands,
 //! and which layer a press hits.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::animation::displayed;
 use crate::matrix::Mat4;
@@ -253,7 +253,7 @@ pub enum DrawCommand {
     /// until the image has loaded.
     Image {
         quad: Quad,
-        url: Rc<str>,
+        url: Arc<str>,
         tint: Color,
         highlight: Option<Highlight>,
         blend: BlendMode,
@@ -261,7 +261,7 @@ pub enum DrawCommand {
     /// Draw a line of text laid out in the quad and clipped to it.
     Text {
         quad: Quad,
-        text: Rc<Text>,
+        text: Arc<Text>,
         color: Color,
         highlight: Option<Highlight>,
         blend: BlendMode,

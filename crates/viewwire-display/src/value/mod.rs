@@ -1,6 +1,6 @@
 //! Validated value types, converted from their protocol messages.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use viewwire_protocol::v1;
 
@@ -197,7 +197,7 @@ pub const MAX_IMAGE_URL_BYTES: usize = 2048;
 /// Validates an `Image` message: its path on the session's origin, or `None`
 /// for an empty one, which removes the image. The path is shared because the
 /// draw list refers to it.
-pub(crate) fn image_from_message(image: &v1::Image) -> Result<Option<Rc<str>>, Error> {
+pub(crate) fn image_from_message(image: &v1::Image) -> Result<Option<Arc<str>>, Error> {
     let url = image.url.as_str();
     if url.is_empty() {
         return Ok(None);
@@ -209,7 +209,7 @@ pub(crate) fn image_from_message(image: &v1::Image) -> Result<Option<Rc<str>>, E
     if !on_origin || url.len() > MAX_IMAGE_URL_BYTES || !url.chars().all(allowed) {
         return Err(Error::InvalidImageUrl);
     }
-    Ok(Some(Rc::from(url)))
+    Ok(Some(Arc::from(url)))
 }
 
 /// A validated `LayerProperties` message: each field is present only if the
@@ -220,7 +220,7 @@ pub(crate) struct Properties {
     pub opacity: Option<f32>,
     pub background_color: Option<Color>,
     /// `Some(None)` removes the text.
-    pub text: Option<Option<Rc<Text>>>,
+    pub text: Option<Option<Arc<Text>>>,
     pub text_color: Option<Color>,
     pub transform: Option<Transform>,
     pub child_perspective: Option<Perspective>,
@@ -235,7 +235,7 @@ pub(crate) struct Properties {
     /// `Some(None)` removes the effect.
     pub subtree_effect: Option<Option<SubtreeEffect>>,
     /// The image's path; `Some(None)` removes the image.
-    pub background_image: Option<Option<Rc<str>>>,
+    pub background_image: Option<Option<Arc<str>>>,
     pub pointer_transparent: Option<bool>,
     pub clips_children: Option<bool>,
 }

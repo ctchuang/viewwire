@@ -95,7 +95,7 @@ pub struct Text {
 
 /// Converts a `Text` message: `None` if it has no content, which removes
 /// the text. The result is shared because the draw list refers to it.
-pub(crate) fn text_from_message(text: &v1::Text) -> Result<Option<Rc<Text>>, Error> {
+pub(crate) fn text_from_message(text: &v1::Text) -> Result<Option<Arc<Text>>, Error> {
     if text.content.len() > MAX_TEXT_BYTES {
         return Err(Error::OutOfRange("text length"));
     }
@@ -115,7 +115,7 @@ pub(crate) fn text_from_message(text: &v1::Text) -> Result<Option<Rc<Text>>, Err
         Ok(v1::VerticalAlignment::Bottom) => VerticalAlignment::Bottom,
         _ => VerticalAlignment::Middle,
     };
-    Ok(Some(Rc::new(Text {
+    Ok(Some(Arc::new(Text {
         content: text.content.clone(),
         font: font.unwrap_or_default(),
         horizontal_alignment,

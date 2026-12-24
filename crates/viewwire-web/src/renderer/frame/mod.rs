@@ -18,7 +18,7 @@
 //! with an effect, then one onto the screen. A pass comes before every pass
 //! that draws its image, so each is drawn in one go.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use viewwire_display::{
     BlendMode, Color, DrawCommand, Font, Gradient, GradientShape, Highlight, HorizontalAlignment,
@@ -123,7 +123,7 @@ pub trait TextSource {
 pub trait PictureSource {
     /// The size in pixels of the picture at `url`, if it has loaded; if it
     /// has not, starts downloading it unless that has begun or failed.
-    fn picture(&mut self, url: &Rc<str>) -> Option<(u32, u32)>;
+    fn picture(&mut self, url: &Arc<str>) -> Option<(u32, u32)>;
 }
 
 /// A range of the vertices drawn with one draw call.
@@ -149,7 +149,7 @@ pub enum Batch {
     /// One quad showing the downloaded picture at `url`.
     Picture {
         first: usize,
-        url: Rc<str>,
+        url: Arc<str>,
         blend: BlendMode,
     },
 }
