@@ -170,8 +170,9 @@ be dragged across.
 ### ScrollView
 
 Shows a part of its one child, which a finger, a mouse, or a wheel
-scrolls along one axis, with momentum after a fling. It clips the child
-to its frame.
+scrolls along one axis, with momentum after a fling. Dragged or flung
+beyond an end, the child follows on a rubber band and springs back, all
+on the display. It clips the child to its frame.
 
 | | |
 |---|---|

@@ -77,7 +77,7 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   ([open points](docs/scene-graph.md#open-points)). (P1)
 - [x] Scroll view, after clipping, with momentum and the wheel on the
   display ([direct manipulation](docs/direct-manipulation.md)). (P1)
-- [ ] Rubber banding at a scroll view's ends, with springs
+- [x] Rubber banding at a scroll view's ends, with springs
   ([direct manipulation](docs/direct-manipulation.md), step 5). (P1)
 - [ ] A test harness in the SDK that runs widgets against a display
   `Scene`, with taps, drags, and finders

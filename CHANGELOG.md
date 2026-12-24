@@ -42,6 +42,9 @@ a one-line summary.
   less the further the pointer goes, and springs back when released; a
   fling that reaches an end bounces. The app still hears only values
   from 0 to 1 (design decision 23).
+- A scroll view stretches at its ends: content dragged beyond one
+  follows ever less and springs back, and a fling that reaches an end
+  bounces, as long as there is something to scroll.
 - The List demo shows animated layout: a tap removes a row, which
   shrinks away while the rows below slide up, and Add puts a new row at
   the top, which grows in, and glides the list back to the top to show

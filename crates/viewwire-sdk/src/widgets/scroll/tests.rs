@@ -351,3 +351,25 @@ fn a_command_scrolls_the_view_with_its_id() {
     widgets.layout(&mut ui);
     assert_eq!(widgets.widget(view).offset(), 200.0);
 }
+
+#[test]
+fn content_dragged_beyond_its_start_stretches_and_springs_back() {
+    let mut harness = Harness::new();
+    // Dragged 100 down at the top, the content follows by about 43: the
+    // first button no longer reaches the top of the view.
+    harness.pointer(PointerPhase::Down, (50.0, 50.0), 0.0);
+    harness.pointer(PointerPhase::Move, (50.0, 100.0), 10.0);
+    harness.pointer(PointerPhase::Move, (50.0, 150.0), 20.0);
+    assert_eq!(harness.button_at(40.0, 20.0), None);
+    assert_eq!(harness.button_at(45.0, 20.0), Some(0));
+    // For the app, it is still at the start.
+    assert_eq!(harness.offset(), 0.0);
+
+    // Released after holding still, it returns, and nothing was tapped.
+    harness.pointer(PointerPhase::Move, (50.0, 150.0), 300.0);
+    let messages = harness.pointer(PointerPhase::Up, (50.0, 150.0), 400.0);
+    assert!(messages.is_empty());
+    assert_eq!(harness.button_at(40.0, 400.0), None);
+    assert_eq!(harness.button_at(1.0, 3000.0), Some(0));
+    assert_eq!(harness.offset(), 0.0);
+}

@@ -34,7 +34,8 @@ impl ScrollId {
 ///
 /// The offset is a gesture value: the display scrolls the content by itself,
 /// with momentum after a fling, without waiting for the app, and tells the
-/// app where it will stop. The content's transform is the offset, so its
+/// app where it will stop. Content dragged or flung beyond an end follows
+/// on a rubber band and springs back, unless it all fits in the view. The content's transform is the offset, so its
 /// own transform is not shown. A press on the content goes to it as usual,
 /// unless the pointer moves beyond [`DRAG_SLOP`] along the axis, which
 /// makes it a scroll: the content's widgets then get a cancellation.
@@ -57,8 +58,12 @@ pub struct ScrollView {
     /// How far it can be scrolled: the content's length less the view's.
     range: f32,
     layer: Option<LayerId>,
-    /// The content's layer and the range and offset last sent with it.
-    sent: Option<(LayerId, f32, f32)>,
+    /// The view's length along its axis: how far its rubber band
+    /// stretches.
+    length: f32,
+    /// The content's layer and the range, offset, and length last sent
+    /// with it.
+    sent: Option<(LayerId, f32, f32, f32)>,
     /// Where each pointer that may start a scroll went down.
     presses: HashMap<u32, (f32, f32)>,
 }
@@ -82,6 +87,7 @@ impl ScrollView {
             glide: None,
             offset: 0.0,
             range: 0.0,
+            length: 0.0,
             layer: None,
             sent: None,
             presses: HashMap::new(),
@@ -124,10 +130,11 @@ impl ScrollView {
         let Some(layer) = self.layer else {
             return;
         };
-        if self.sent == Some((content, self.range, self.offset)) {
+        let sent = (content, self.range, self.offset, self.length);
+        if self.sent == Some(sent) {
             return;
         }
-        self.sent = Some((content, self.range, self.offset));
+        self.sent = Some(sent);
         let glide = self.glide.take();
         let shift = |by: f32| {
             let (x, y) = if self.vertical { (0.0, by) } else { (by, 0.0) };
@@ -150,6 +157,7 @@ impl ScrollView {
             .relative()
             .momentum(Deceleration::NORMAL)
             .wheel()
+            .rubber_band(self.length)
             .bind(content, shift(0.0), shift(-self.range));
         if let Some(transition) = glide {
             gesture = gesture.transition(transition);
@@ -185,7 +193,8 @@ impl<M: 'static> Widget<M> for ScrollView {
             return;
         };
         cx.place(content, 0.0, 0.0);
-        self.range = (self.along(cx.size(content)) - self.along(size)).max(0.0);
+        self.length = self.along(size);
+        self.range = (self.along(cx.size(content)) - self.length).max(0.0);
         if let Some((offset, transition)) = self.target.take() {
             self.offset = offset;
             self.glide = transition;
@@ -239,9 +248,9 @@ impl<M: 'static> Widget<M> for ScrollView {
         // In pixels, as the display measured it: the range may have
         // changed since, when the content did.
         self.offset = (event.value * event.span).clamp(0.0, self.range);
-        if let Some((content, range, _)) = self.sent {
+        if let Some((content, range, _, length)) = self.sent {
             // What the display has already: no need to send it back.
-            self.sent = Some((content, range, self.offset));
+            self.sent = Some((content, range, self.offset, length));
         }
     }
 }
