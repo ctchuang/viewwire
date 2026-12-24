@@ -2,12 +2,12 @@
 //! server downloads each from where it is published, scales it down to the
 //! width it needs, and serves it at a path of its own.
 //!
-//! A viewer downloads images only from the origin its session came from
+//! A display downloads images only from the origin its session came from
 //! (design decision 9), so an image published elsewhere has to come
 //! through this server. Each image is downloaded once, when the server
 //! starts, and kept in memory; a request that comes before it is ready
 //! waits for it. If the download fails, requests get 502 Bad Gateway, the
-//! viewer draws the background color instead, and the first request after
+//! display draws the background color instead, and the first request after
 //! [`RETRY_AFTER`] tries again; requests until then get the failure at once
 //! instead of each waiting for a download of its own.
 
@@ -108,7 +108,7 @@ impl RemoteImages {
     }
 
     /// Starts downloading every image in the background, so that the first
-    /// viewer does not wait.
+    /// display does not wait.
     pub fn prefetch(&self, images: &[&'static RemoteImage]) {
         for &image in images {
             let this = self.clone();

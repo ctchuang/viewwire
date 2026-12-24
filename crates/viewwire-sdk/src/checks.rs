@@ -1,10 +1,10 @@
-//! Debug-build checks that the app sends only values the viewer accepts.
+//! Debug-build checks that the app sends only values the display accepts.
 //!
-//! The viewer rejects a whole transaction for one invalid value, and
+//! The display rejects a whole transaction for one invalid value, and
 //! `SceneProxy` has already recorded the transaction by then, so the app and
-//! the viewer fall out of step until the viewer reconnects. Catching the value where
+//! the display fall out of step until the display reconnects. Catching the value where
 //! the app makes it, with a message that names it, is far easier to debug.
-//! The limits follow the Validation section of docs/protocol.md; the viewer
+//! The limits follow the Validation section of docs/protocol.md; the display
 //! stays the authority, and release builds check nothing here.
 
 use viewwire_protocol::v1;
@@ -22,7 +22,7 @@ const MAX_FONT_SIZE: f32 = 1024.0;
 const MAX_FONT_WEIGHT: u32 = 1000;
 const MAX_IMAGE_URL_BYTES: usize = 2048;
 
-/// Panics, in debug builds, if `props` holds a value the viewer would
+/// Panics, in debug builds, if `props` holds a value the display would
 /// reject.
 pub(crate) fn props(props: &v1::LayerProperties) {
     if !cfg!(debug_assertions) {
@@ -216,7 +216,7 @@ fn gradient(gradient: &v1::Gradient) {
 mod tests {
     use crate::{Gradient, Props, SceneProxy, SubtreeEffect, rect, rgba};
 
-    // Each case the viewer would reject panics in a debug build before the
+    // Each case the display would reject panics in a debug build before the
     // transaction is sent.
 
     #[test]

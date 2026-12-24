@@ -118,7 +118,7 @@ impl Harness {
         }
     }
 
-    /// Sends a pointer event at (`x`, `y`), hit-tested by the viewer.
+    /// Sends a pointer event at (`x`, `y`), hit-tested by the display.
     fn pointer(&mut self, phase: PointerPhase, x: f32, y: f32) -> Vec<&'static str> {
         let layer = match phase {
             PointerPhase::Leave => None,

@@ -13,7 +13,7 @@ use crate::{
 /// Makes the app that an [`AppView`] runs when it is mounted.
 type Start = Arc<dyn Fn() -> Box<dyn SceneGraphApp> + Send + Sync>;
 
-/// Runs another app inside it, as if that app had a viewer the widget's
+/// Runs another app inside it, as if that app had a display the widget's
 /// size: the widget form of [`Embedded`].
 ///
 /// The app gets the pointer events on the widget, its ticks, and a new

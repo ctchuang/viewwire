@@ -42,7 +42,7 @@ impl Harness {
         if let Some(transaction) = self.ui.take_transaction() {
             self.scene
                 .apply(&transaction, self.now)
-                .expect("viewer rejected transaction");
+                .expect("display rejected transaction");
         }
     }
 
@@ -389,7 +389,7 @@ fn particles_move_on_the_home_screen_and_rest_while_an_app_runs() {
     assert!(first_glow < first_icon);
 
     harness.tap_text("=");
-    // Once the app is open, nothing animates, so the viewer can rest.
+    // Once the app is open, nothing animates, so the display can rest.
     assert!(!harness.scene.draw(harness.now, &mut Vec::new()));
 }
 

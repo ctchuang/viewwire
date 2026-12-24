@@ -36,10 +36,10 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
-      - name: Build the web viewer
+      - name: Build the web display
         run: ./scripts/build-web.sh
 
-  # Feeds the viewer arbitrary messages for a while; see fuzz/.
+  # Feeds the display arbitrary messages for a while; see fuzz/.
   fuzz:
     runs-on: ubuntu-latest
     steps:

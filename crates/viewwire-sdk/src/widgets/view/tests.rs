@@ -72,7 +72,7 @@ impl App for Model {
     }
 }
 
-/// Runs a [`App`] against a viewer's scene, which checks every
+/// Runs a [`App`] against a display's scene, which checks every
 /// transaction.
 struct Harness {
     adapter: ViewAdapter<Model>,
@@ -491,7 +491,7 @@ fn keyed_views_keep_their_widgets_and_style_changes_animate() {
     assert_eq!(widgets.len(), 4);
 
     // The opacity of 1 and 3 animates, while their backface visibility,
-    // which cannot be animated, was set at once, or the viewer would have
+    // which cannot be animated, was set at once, or the display would have
     // refused the transaction. The new 4 starts faded.
     let opacity = |now: f64| {
         let mut commands = Vec::new();

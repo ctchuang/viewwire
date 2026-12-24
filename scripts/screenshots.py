@@ -11,7 +11,7 @@ Comparisons, none of which needs images kept in the repository:
 
 - WebGPU against WebGL 2, which must draw the same pixels, up to rounding.
 - A scene that crashes the browser's GPU process against one that does
-  not, which must draw the same pixels once the viewer has set its
+  not, which must draw the same pixels once the display has set its
   renderer up again.
 - With --baseline REV, the same scenes drawn by revision REV, built in a
   worktree under the output directory, against the working tree.
@@ -43,7 +43,7 @@ from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# The page in CSS pixels, at two device pixels per CSS pixel. The viewer
+# The page in CSS pixels, at two device pixels per CSS pixel. The display
 # draws two device pixels per logical pixel, so positions in the scenes are
 # both CSS and logical pixels.
 VIEWPORT = {"width": 700, "height": 525}
@@ -141,7 +141,7 @@ class Move:
 @dataclass
 class CrashGpu:
     """Crashes the browser's GPU process, and waits, without the page's
-    time passing, until the viewer has set its renderer up again and
+    time passing, until the display has set its renderer up again and
     downloaded its pictures again."""
 
 
@@ -218,9 +218,9 @@ SCENES = {
 
 # Scenes that must draw the same pixels as another scene.
 SAME_AS = {"gpu-crash": "home"}
-# How long, in real time, the viewer may take to set its renderer up again.
+# How long, in real time, the display may take to set its renderer up again.
 RECOVERY_TIMEOUT_S = 60
-# How long, in real time, the viewer has to download its pictures again.
+# How long, in real time, the display has to download its pictures again.
 PICTURES_S = 2.0
 
 
@@ -420,12 +420,12 @@ async def crash_gpu(browser, page, log):
         await session.send("Browser.crashGpuProcess")
     finally:
         await session.detach()
-    # The viewer notices the loss and sets its renderer up again in its
+    # The display notices the loss and sets its renderer up again in its
     # animation frames, which run here without the page's time passing.
     deadline = time.monotonic() + RECOVERY_TIMEOUT_S
     while not any("the renderer was set up again" in line for line in log):
         if time.monotonic() > deadline:
-            raise SystemExit("the viewer did not set its renderer up again")
+            raise SystemExit("the display did not set its renderer up again")
         await page.evaluate("__frame()")
         await asyncio.sleep(0.1)
     await run_frames(page, PICTURES_S)
@@ -433,7 +433,7 @@ async def crash_gpu(browser, page, log):
 
 async def run_frames(page, seconds):
     """Runs the page's animation frames for `seconds` of real time, without
-    the page's time passing, so that the viewer can connect and download
+    the page's time passing, so that the display can connect and download
     pictures, which it starts from its frames."""
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:

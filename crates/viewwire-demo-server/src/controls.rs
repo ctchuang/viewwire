@@ -1,6 +1,6 @@
 //! An app of sliders that mix a color, and a toggle that inverts it, for
-//! trying the viewer's direct manipulation: each knob follows the finger
-//! on the viewer, while the swatch, which the app colors as it hears the
+//! trying the display's direct manipulation: each knob follows the finger
+//! on the display, while the swatch, which the app colors as it hears the
 //! values, follows a round trip later.
 //!
 //! It is written as a view of its state: the swatch and the percentages
@@ -150,7 +150,7 @@ impl App for Controls {
             };
             row((
                 label(name, NAME_WIDTH, HorizontalAlignment::Left),
-                // A drag moves the knob on the viewer, and the value the app
+                // A drag moves the knob on the display, and the value the app
                 // hears is the knob's, so only a value the app sets glides.
                 Slider::new(value, style)
                     .on_change(move |value| Msg::Mix(channel, value))
@@ -199,13 +199,13 @@ impl App for Controls {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_display::{GesturePhase as ViewerGesturePhase, PointerPhase, Scene};
+    use viewwire_display::{GesturePhase as DisplayGesturePhase, PointerPhase, Scene};
     use viewwire_sdk::widgets::{ImperativeAdapter, KNOB_SIZE, ViewAdapter, WidgetId};
     use viewwire_sdk::{GestureEvent, GesturePhase, LayerId, SceneGraphApp, SceneProxy};
 
     use super::*;
 
-    /// The controls, running against a viewer scene.
+    /// The controls, running against a display scene.
     struct Harness {
         app: ImperativeAdapter<ViewAdapter<Controls>>,
         ui: SceneProxy,
@@ -232,7 +232,7 @@ mod tests {
             };
             self.scene
                 .apply(&transaction, 0.0)
-                .expect("viewer rejected");
+                .expect("display rejected");
             transaction.operations.len()
         }
 
@@ -243,7 +243,7 @@ mod tests {
             widgets.children(widgets.children(panel)[index])
         }
 
-        /// Reports pointer events to the viewer's scene, and the gesture
+        /// Reports pointer events to the display's scene, and the gesture
         /// values they change to the app.
         fn pointer(&mut self, events: &[(PointerPhase, f32, f32)]) -> usize {
             for &(phase, x, y) in events {
@@ -253,9 +253,9 @@ mod tests {
             for event in self.scene.take_gesture_events() {
                 let event = GestureEvent {
                     phase: match event.phase {
-                        ViewerGesturePhase::Began => GesturePhase::Began,
-                        ViewerGesturePhase::Changed => GesturePhase::Changed,
-                        ViewerGesturePhase::Ended => GesturePhase::Ended,
+                        DisplayGesturePhase::Began => GesturePhase::Began,
+                        DisplayGesturePhase::Changed => GesturePhase::Changed,
+                        DisplayGesturePhase::Ended => GesturePhase::Ended,
                     },
                     layer: LayerId::from_wire(event.layer).expect("a layer"),
                     value: event.value,
@@ -314,7 +314,7 @@ mod tests {
             (PointerPhase::Down, frame.x + 20.0, y),
             (PointerPhase::Move, frame.x + 40.0, y),
         ]);
-        // The knob is the viewer's; the app answers a move with the
+        // The knob is the display's; the app answers a move with the
         // swatch's color and the label's text.
         assert_eq!(
             harness.pointer(&[(PointerPhase::Move, frame.x + 60.0, y)]),

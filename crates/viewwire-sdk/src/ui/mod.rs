@@ -38,7 +38,7 @@ pub struct Props {
     pub transform: Option<Transform>,
     /// Distance of the eye for the children; 0 means no perspective.
     pub child_perspective: Option<f32>,
-    /// Whether the layer's own content shows when its back faces the viewer.
+    /// Whether the layer's own content shows when its back faces the display.
     /// Cannot be animated.
     pub backface_visible: Option<bool>,
     pub shadow: Option<Shadow>,
@@ -60,7 +60,7 @@ pub struct Props {
     /// the same kind.
     pub subtree_effect: Option<SubtreeEffect>,
     /// The path, on the server the session came from, of an image that the
-    /// viewer downloads and draws over the background color, covering the
+    /// display downloads and draws over the background color, covering the
     /// frame; an empty path removes it. Cannot be animated.
     pub background_image: Option<String>,
     /// Whether presses pass through the layer itself to the layers beneath
@@ -260,7 +260,7 @@ impl Transition {
     }
 }
 
-/// What the viewer shows a layer as, by itself, while a pointer hovers over
+/// What the display shows a layer as, by itself, while a pointer hovers over
 /// it or presses it: values shown on top of the layer's own, and the
 /// transitions to and from them. See [`SceneProxy::set_looks`].
 #[derive(Clone, Debug, PartialEq)]
@@ -304,12 +304,12 @@ impl Look {
     }
 }
 
-/// The most layers one gesture value binds, as the viewer allows.
+/// The most layers one gesture value binds, as the display allows.
 const MAX_BINDINGS: usize = 16;
-/// The most snap points one gesture value has, as the viewer allows.
+/// The most snap points one gesture value has, as the display allows.
 const MAX_SNAP_POINTS: usize = 16;
 
-/// A number from 0 to 1 that the viewer changes by itself while a pointer
+/// A number from 0 to 1 that the display changes by itself while a pointer
 /// drags on a layer, its handle, and that bound layers follow. See
 /// [`SceneProxy::set_gesture_value`].
 #[derive(Clone, Debug, PartialEq)]
@@ -583,15 +583,15 @@ struct Node {
     children: Vec<LayerId>,
 }
 
-/// The app's stand-in for the viewer's scene graph.
+/// The app's stand-in for the display's scene graph.
 ///
-/// Every change is recorded as an operation and sent to the viewer as part of
+/// Every change is recorded as an operation and sent to the display as part of
 /// the next transaction. `SceneProxy` also records the structure of the tree,
 /// its parents and children but not property values, so that the app can
 /// tell which widget a hit layer belongs to.
 ///
 /// Referring to a layer that does not exist is a bug in the app and panics,
-/// because the viewer would reject the whole transaction anyway.
+/// because the display would reject the whole transaction anyway.
 #[derive(Debug)]
 pub struct SceneProxy {
     next_id: u32,
@@ -602,7 +602,7 @@ pub struct SceneProxy {
     embedding: Option<Embedding>,
 }
 
-/// What an embedded app sees in place of the whole viewer.
+/// What an embedded app sees in place of the whole display.
 #[derive(Debug)]
 pub(crate) struct Embedding {
     /// The host's layer that the app's root goes into.
@@ -620,7 +620,7 @@ impl Default for SceneProxy {
 }
 
 impl SceneProxy {
-    /// The viewport assumed until the viewer reports its own.
+    /// The viewport assumed until the display reports its own.
     pub const DEFAULT_VIEWPORT: (f32, f32) = (800.0, 600.0);
 
     pub fn new() -> Self {
@@ -633,7 +633,7 @@ impl SceneProxy {
         }
     }
 
-    /// Size of the viewer's drawing area in logical pixels; for an embedded
+    /// Size of the display's drawing area in logical pixels; for an embedded
     /// app, the size of the layer it runs in.
     pub fn viewport(&self) -> (f32, f32) {
         match &self.embedding {
@@ -666,7 +666,7 @@ impl SceneProxy {
     }
 
     /// Sets the size of the viewport. A [`Session`](crate::Session) sets it
-    /// from what the viewer reports; a test sets it to try another size,
+    /// from what the display reports; a test sets it to try another size,
     /// and then tells the app with its `viewport_changed`.
     pub fn set_viewport(&mut self, width: f32, height: f32) {
         self.viewport = (width, height);
@@ -711,7 +711,7 @@ impl SceneProxy {
 
     /// Animates properties from the values in `from` to those in `to`. A
     /// property animated without a value in `from` starts from what the
-    /// viewer is showing.
+    /// display is showing.
     ///
     /// # Panics
     ///
@@ -724,7 +724,7 @@ impl SceneProxy {
 
     /// Animates properties from the values in `from`, through `keyframes`,
     /// to those in `to`. A property animated without a value in `from`
-    /// starts from what the viewer is showing.
+    /// starts from what the display is showing.
     ///
     /// # Panics
     ///
@@ -789,7 +789,7 @@ impl SceneProxy {
         }));
     }
 
-    /// Gives a layer the looks the viewer shows by itself, without a round
+    /// Gives a layer the looks the display shows by itself, without a round
     /// trip: `hover` while a pointer that is not down is over the layer or
     /// one of its descendants, and `pressed` while a pointer that went down
     /// on them is down and still over them. `None` removes a look. The app
@@ -805,7 +805,7 @@ impl SceneProxy {
     }
 
     /// Puts a gesture value on layer `handle`: a pointer that goes down on
-    /// it or a descendant drags the value along an axis, on the viewer and
+    /// it or a descendant drags the value along an axis, on the display and
     /// without a round trip, and the bound layers follow. The app hears it
     /// through [`SceneGraphApp::gesture`](crate::SceneGraphApp::gesture).
     /// Replaces the handle's earlier gesture value; the value given is shown
@@ -925,7 +925,7 @@ impl SceneProxy {
 
     /// Whether `layer` is `ancestor` or one of its descendants. Returns false
     /// for a layer that does not exist, so it is safe to call with IDs the
-    /// viewer reported.
+    /// display reported.
     pub fn is_within(&self, layer: LayerId, ancestor: LayerId) -> bool {
         let mut current = Some(layer);
         while let Some(id) = current {

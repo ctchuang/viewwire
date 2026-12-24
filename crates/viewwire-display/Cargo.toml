@@ -1,6 +1,6 @@
 [package]
 name = "viewwire-display"
-description = "Platform-independent core of a ViewWire viewer: layer tree, validation, and animation."
+description = "Platform-independent core of a ViewWire display: layer tree, validation, and animation."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

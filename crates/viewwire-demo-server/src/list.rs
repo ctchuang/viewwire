@@ -1,5 +1,5 @@
 //! A long list of rows in a scroll view, for trying scrolling on the
-//! viewer: a drag, a fling, and the wheel scroll the rows at once, without
+//! display: a drag, a fling, and the wheel scroll the rows at once, without
 //! waiting for the app, and a tap on a row still reaches its button.
 //!
 //! It is written as a view of its state, the row tapped last. Where the
@@ -123,13 +123,13 @@ impl App for List {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_display::{GesturePhase as ViewerGesturePhase, PointerPhase, Scene};
+    use viewwire_display::{GesturePhase as DisplayGesturePhase, PointerPhase, Scene};
     use viewwire_sdk::widgets::{ImperativeAdapter, ViewAdapter, WidgetId, WidgetRef};
     use viewwire_sdk::{GestureEvent, GesturePhase, LayerId, SceneGraphApp, SceneProxy};
 
     use super::*;
 
-    /// The list, running against a viewer scene.
+    /// The list, running against a display scene.
     struct Harness {
         app: ImperativeAdapter<ViewAdapter<List>>,
         ui: SceneProxy,
@@ -152,11 +152,11 @@ mod tests {
             if let Some(transaction) = self.ui.take_transaction() {
                 self.scene
                     .apply(&transaction, 0.0)
-                    .expect("viewer rejected");
+                    .expect("display rejected");
             }
         }
 
-        /// Reports pointer events at their times to the viewer's scene and
+        /// Reports pointer events at their times to the display's scene and
         /// to the app, and the gesture values they change to the app.
         fn pointer(&mut self, events: &[(PointerPhase, f32, f32, f64)]) {
             for &(phase, x, y, now) in events {
@@ -179,9 +179,9 @@ mod tests {
                 for event in self.scene.take_gesture_events() {
                     let event = GestureEvent {
                         phase: match event.phase {
-                            ViewerGesturePhase::Began => GesturePhase::Began,
-                            ViewerGesturePhase::Changed => GesturePhase::Changed,
-                            ViewerGesturePhase::Ended => GesturePhase::Ended,
+                            DisplayGesturePhase::Began => GesturePhase::Began,
+                            DisplayGesturePhase::Changed => GesturePhase::Changed,
+                            DisplayGesturePhase::Ended => GesturePhase::Ended,
                         },
                         layer: LayerId::from_wire(event.layer).expect("a layer"),
                         value: event.value,

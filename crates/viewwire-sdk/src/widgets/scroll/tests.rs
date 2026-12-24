@@ -1,4 +1,4 @@
-use viewwire_display::{GesturePhase as ViewerGesturePhase, PointerPhase as ViewerPhase, Scene};
+use viewwire_display::{GesturePhase as DisplayGesturePhase, PointerPhase as DisplayPhase, Scene};
 
 use super::*;
 use crate::widgets::{
@@ -62,22 +62,22 @@ impl Harness {
         if let Some(transaction) = self.ui.take_transaction() {
             self.scene
                 .apply(&transaction, now)
-                .expect("viewer rejected");
+                .expect("display rejected");
         }
     }
 
-    /// Reports a pointer event at `now` as the viewer does: to its scene,
+    /// Reports a pointer event at `now` as the display does: to its scene,
     /// then to the widgets, then the gesture values that changed.
     fn pointer(&mut self, phase: PointerPhase, (x, y): (f32, f32), now: f64) -> Vec<usize> {
         let layer = self.scene.hit_test(x, y, now);
-        let viewer_phase = match phase {
-            PointerPhase::Down => ViewerPhase::Down,
-            PointerPhase::Up => ViewerPhase::Up,
-            PointerPhase::Cancel => ViewerPhase::Cancel,
-            PointerPhase::Move => ViewerPhase::Move,
-            PointerPhase::Leave => ViewerPhase::Leave,
+        let display_phase = match phase {
+            PointerPhase::Down => DisplayPhase::Down,
+            PointerPhase::Up => DisplayPhase::Up,
+            PointerPhase::Cancel => DisplayPhase::Cancel,
+            PointerPhase::Move => DisplayPhase::Move,
+            PointerPhase::Leave => DisplayPhase::Leave,
         };
-        self.scene.pointer(viewer_phase, 1, layer, (x, y), now);
+        self.scene.pointer(display_phase, 1, layer, (x, y), now);
         let event = PointerEvent {
             phase,
             pointer_id: 1,
@@ -96,9 +96,9 @@ impl Harness {
         for event in self.scene.take_gesture_events() {
             let event = GestureEvent {
                 phase: match event.phase {
-                    ViewerGesturePhase::Began => GesturePhase::Began,
-                    ViewerGesturePhase::Changed => GesturePhase::Changed,
-                    ViewerGesturePhase::Ended => GesturePhase::Ended,
+                    DisplayGesturePhase::Began => GesturePhase::Began,
+                    DisplayGesturePhase::Changed => GesturePhase::Changed,
+                    DisplayGesturePhase::Ended => GesturePhase::Ended,
                 },
                 layer: LayerId::from_wire(event.layer).expect("a layer"),
                 value: event.value,
@@ -112,7 +112,7 @@ impl Harness {
         self.widgets.widget(self.view).offset()
     }
 
-    /// The number of the button the viewer finds at (50, `y`) at `now`.
+    /// The number of the button the display finds at (50, `y`) at `now`.
     fn button_at(&self, y: f32, now: f64) -> Option<usize> {
         let layer = LayerId::from_wire(self.scene.hit_test(50.0, y, now)?)?;
         self.buttons
@@ -131,11 +131,11 @@ fn its_range_is_the_content_beyond_the_view() {
 }
 
 #[test]
-fn a_drag_scrolls_the_content_on_the_viewer() {
+fn a_drag_scrolls_the_content_on_the_display() {
     let mut harness = Harness::new();
     harness.pointer(PointerPhase::Down, (50.0, 150.0), 0.0);
     harness.pointer(PointerPhase::Move, (50.0, 50.0), 10.0);
-    // The viewer has moved the content: button 2 is under y = 25 now.
+    // The display has moved the content: button 2 is under y = 25 now.
     assert_eq!(harness.button_at(25.0, 10.0), Some(2));
     // Held still, then released: no momentum.
     let messages = harness.pointer(PointerPhase::Up, (50.0, 50.0), 500.0);

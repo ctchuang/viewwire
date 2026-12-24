@@ -3,11 +3,11 @@ use viewwire_display::Scene;
 use super::*;
 use crate::{hex, rect};
 
-/// Applies the pending changes to a viewer-side scene, which validates
-/// them exactly as a real viewer would.
+/// Applies the pending changes to a display-side scene, which validates
+/// them exactly as a real display would.
 fn apply(ui: &mut SceneProxy, scene: &mut Scene) {
     if let Some(transaction) = ui.take_transaction() {
-        scene.apply(&transaction, 0.0).expect("viewer rejected");
+        scene.apply(&transaction, 0.0).expect("display rejected");
     }
 }
 
@@ -21,7 +21,7 @@ fn assigns_distinct_nonzero_ids() {
 }
 
 #[test]
-fn mirrors_tree_and_viewer_accepts_it() {
+fn mirrors_tree_and_display_accepts_it() {
     let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 100.0, 100.0)));
@@ -71,7 +71,7 @@ fn rejects_cycles() {
 }
 
 #[test]
-fn viewer_accepts_text() {
+fn display_accepts_text() {
     let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let text = Text::new("Hello").font(crate::Font::new("serif", 20.0).weight(700));
@@ -86,7 +86,7 @@ fn viewer_accepts_text() {
 }
 
 #[test]
-fn viewer_accepts_transforms() {
+fn display_accepts_transforms() {
     let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let stage = ui.create_layer(
@@ -115,7 +115,7 @@ fn viewer_accepts_transforms() {
 }
 
 #[test]
-fn viewer_accepts_shadows_and_lights() {
+fn display_accepts_shadows_and_lights() {
     let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let stage = ui.create_layer(
@@ -150,7 +150,7 @@ fn viewer_accepts_shadows_and_lights() {
 }
 
 #[test]
-fn viewer_accepts_gradients_blending_and_repeats() {
+fn display_accepts_gradients_blending_and_repeats() {
     let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let glow = |alpha| {
@@ -197,7 +197,7 @@ fn viewer_accepts_gradients_blending_and_repeats() {
 }
 
 #[test]
-fn viewer_accepts_keyframes() {
+fn display_accepts_keyframes() {
     let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let layer = ui.create_layer(
@@ -250,7 +250,7 @@ fn keyframes_set_the_properties_of_the_target() {
 }
 
 #[test]
-fn viewer_accepts_subtree_effects() {
+fn display_accepts_subtree_effects() {
     let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 400.0, 300.0)));
@@ -291,7 +291,7 @@ fn viewer_accepts_subtree_effects() {
 }
 
 #[test]
-fn viewer_draws_background_images() {
+fn display_draws_background_images() {
     let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let root = ui.create_layer(
@@ -564,7 +564,7 @@ fn a_child_moved_away_survives_its_old_parent() {
 }
 
 #[test]
-fn looks_reach_the_viewer() {
+fn looks_reach_the_display() {
     let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let layer = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 10.0, 10.0)));
@@ -581,11 +581,11 @@ fn looks_reach_the_viewer() {
         }
         other => panic!("not looks: {other:?}"),
     }
-    scene.apply(&transaction, 0.0).expect("viewer rejected");
+    scene.apply(&transaction, 0.0).expect("display rejected");
 }
 
 #[test]
-fn gesture_values_reach_the_viewer() {
+fn gesture_values_reach_the_display() {
     let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let handle = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 100.0, 10.0)));
@@ -608,11 +608,11 @@ fn gesture_values_reach_the_viewer() {
         }
         other => panic!("not a gesture value: {other:?}"),
     }
-    scene.apply(&transaction, 0.0).expect("viewer rejected");
+    scene.apply(&transaction, 0.0).expect("display rejected");
 }
 
 #[test]
-fn snap_points_and_taps_reach_the_viewer() {
+fn snap_points_and_taps_reach_the_display() {
     let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let handle = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 100.0, 10.0)));
@@ -634,11 +634,11 @@ fn snap_points_and_taps_reach_the_viewer() {
         }
         other => panic!("not a gesture value: {other:?}"),
     }
-    scene.apply(&transaction, 0.0).expect("viewer rejected");
+    scene.apply(&transaction, 0.0).expect("display rejected");
 }
 
 #[test]
-fn momentum_and_the_wheel_reach_the_viewer() {
+fn momentum_and_the_wheel_reach_the_display() {
     let mut ui = SceneProxy::new();
     let mut scene = Scene::new();
     let handle = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 100.0, 100.0)));
@@ -656,7 +656,7 @@ fn momentum_and_the_wheel_reach_the_viewer() {
         }
         other => panic!("not a gesture value: {other:?}"),
     }
-    scene.apply(&transaction, 0.0).expect("viewer rejected");
+    scene.apply(&transaction, 0.0).expect("display rejected");
     // Wheeling down 100 scrolls a quarter of the way.
     assert!(scene.wheel(Some(handle.get()), (0.0, 100.0), 0.0));
     let events = scene.take_gesture_events();

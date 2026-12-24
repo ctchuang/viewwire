@@ -11,7 +11,7 @@ use crate::{
     SceneGraphApp, SceneProxy,
 };
 
-/// Why a message from the viewer was dropped. The session stays usable.
+/// Why a message from the display was dropped. The session stays usable.
 #[derive(Debug)]
 pub enum InputError {
     Decode(prost::DecodeError),
@@ -30,9 +30,9 @@ impl fmt::Display for InputError {
 
 impl std::error::Error for InputError {}
 
-/// One app connected to one viewer, independent of the transport.
+/// One app connected to one display, independent of the transport.
 ///
-/// The transport passes each message from the viewer to
+/// The transport passes each message from the display to
 /// [`Session::handle_message`] and sends whatever
 /// [`Session::take_message`] returns.
 pub struct Session {
@@ -50,7 +50,7 @@ impl Session {
         }
     }
 
-    /// Lets the app build its initial UI, ideally after the viewer's first
+    /// Lets the app build its initial UI, ideally after the display's first
     /// message, which reports its viewport. Later calls do nothing.
     pub fn start(&mut self) {
         if !self.started {
@@ -59,9 +59,9 @@ impl Session {
         }
     }
 
-    /// Decodes, validates, and dispatches one message from the viewer.
+    /// Decodes, validates, and dispatches one message from the display.
     ///
-    /// Everything from the viewer is untrusted, so an invalid message is
+    /// Everything from the display is untrusted, so an invalid message is
     /// dropped and reported, and the session continues.
     pub fn handle_message(&mut self, bytes: &[u8]) -> Result<(), InputError> {
         let message = DisplayToApp::decode(bytes).map_err(InputError::Decode)?;
@@ -74,7 +74,7 @@ impl Session {
                 let size = (viewport.width, viewport.height);
                 let changed = self.ui.viewport() != size;
                 self.ui.set_viewport(size.0, size.1);
-                // A viewer may report the same size again, for example
+                // A display may report the same size again, for example
                 // after it reconnects.
                 if self.started && changed {
                     self.app.viewport_changed(&mut self.ui);
@@ -90,7 +90,7 @@ impl Session {
                     Phase::Cancel => PointerPhase::Cancel,
                     Phase::Move => PointerPhase::Move,
                     Phase::Leave => PointerPhase::Leave,
-                    // Unknown phases come from a newer viewer.
+                    // Unknown phases come from a newer display.
                     Phase::Unspecified => return Ok(()),
                 };
                 if self.started {
@@ -112,7 +112,7 @@ impl Session {
                     gesture_event::Phase::Began => GesturePhase::Began,
                     gesture_event::Phase::Changed => GesturePhase::Changed,
                     gesture_event::Phase::Ended => GesturePhase::Ended,
-                    // Unknown phases come from a newer viewer.
+                    // Unknown phases come from a newer display.
                     gesture_event::Phase::Unspecified => return Ok(()),
                 };
                 let Some(layer) = LayerId::from_wire(gesture.layer_id) else {
@@ -127,7 +127,7 @@ impl Session {
                     self.app.gesture(&mut self.ui, &event);
                 }
             }
-            // A message from a newer viewer.
+            // A message from a newer display.
             None => {}
         }
         Ok(())
@@ -144,7 +144,7 @@ impl Session {
         self.app.tick_interval()
     }
 
-    /// The encoded message to send to the viewer, if the app changed
+    /// The encoded message to send to the display, if the app changed
     /// anything.
     pub fn take_message(&mut self) -> Option<Vec<u8>> {
         let transaction = self.ui.take_transaction()?;

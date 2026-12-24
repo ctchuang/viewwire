@@ -1,4 +1,4 @@
-//! Tests of the basic widgets together, against a real viewer scene.
+//! Tests of the basic widgets together, against a real display scene.
 
 use viewwire_display::{DrawCommand, Scene};
 
@@ -37,7 +37,7 @@ impl Harness {
         if let Some(transaction) = self.ui.take_transaction() {
             self.scene
                 .apply(&transaction, 0.0)
-                .expect("viewer rejected");
+                .expect("display rejected");
         }
     }
 

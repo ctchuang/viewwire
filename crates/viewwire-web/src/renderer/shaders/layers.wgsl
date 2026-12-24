@@ -295,7 +295,7 @@ fn fragment_main(v: Varyings) -> @location(0) vec4<f32> {
         coverage = blurred_rect(v, dx, dy) * (1.0 - frame_coverage(v, dx, dy));
     }
     if (v.specular.x > 0.0) {
-        // Blinn-Phong, as Highlight::at in the viewer core.
+        // Blinn-Phong, as Highlight::at in the display core.
         let half_vector = normalize(v.light + normalize(v.toward_eye));
         let highlight = v.specular.x * pow(max(dot(v.normal, half_vector), 0.0), v.specular.y);
         // Up to the brightness, or to the color itself if it is brighter.

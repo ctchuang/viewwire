@@ -3,7 +3,7 @@
 //! Each particle is two layers: the outer one drifts back and forth, and the
 //! inner one, a radial gradient blended additively, breathes: it fades as it
 //! grows and brightens as it shrinks, like a glow spreading its light. Both
-//! animations repeat forever on the viewer, with periods and delays that
+//! animations repeat forever on the display, with periods and delays that
 //! differ from particle to particle, so the app sends nothing after setting
 //! them up, and the motion never visibly repeats.
 //!
@@ -400,7 +400,7 @@ mod tests {
         scene: Scene,
     }
 
-    /// `count` particles filling the default viewport, on a viewer.
+    /// `count` particles filling the default viewport, on a display.
     fn harness(count: usize, seed: u32) -> Harness {
         let mut ui = SceneProxy::new();
         let mut widgets = Widgets::new();

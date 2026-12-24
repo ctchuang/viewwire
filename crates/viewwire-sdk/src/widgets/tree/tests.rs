@@ -97,7 +97,7 @@ impl Harness {
         (pile, leaves)
     }
 
-    /// Lays out and applies the changes to the viewer; returns whether
+    /// Lays out and applies the changes to the display; returns whether
     /// there were any.
     fn sync(&mut self) -> bool {
         self.widgets.layout(&mut self.ui);
@@ -105,7 +105,7 @@ impl Harness {
             Some(transaction) => {
                 self.scene
                     .apply(&transaction, 0.0)
-                    .expect("viewer rejected");
+                    .expect("display rejected");
                 true
             }
             None => false,

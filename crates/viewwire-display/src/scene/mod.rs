@@ -1,4 +1,4 @@
-//! The scene graph, a tree of layers, as the viewer knows it: [`Scene`]
+//! The scene graph, a tree of layers, as the display knows it: [`Scene`]
 //! holds the layers, `transaction` applies what the app sends, `looks`
 //! follows the pointers to show hover and pressed looks, and `draw`
 //! turns what is displayed into draw commands and hit tests presses.
@@ -259,7 +259,7 @@ impl Layer {
     }
 }
 
-/// The layer tree as the viewer currently knows it.
+/// The layer tree as the display currently knows it.
 #[derive(Debug, Default)]
 pub struct Scene {
     layers: HashMap<u32, Layer>,
@@ -275,7 +275,7 @@ pub struct Scene {
 }
 
 /// The most layers a scene holds, which bounds the memory an app can make
-/// the viewer use.
+/// the display use.
 pub const MAX_LAYERS: usize = 50_000;
 
 /// The most ancestors a layer can have when its children are set. It bounds

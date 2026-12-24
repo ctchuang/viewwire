@@ -41,7 +41,7 @@ impl Shadow {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Light {
     /// Toward the light, in the coordinates of the layer holding it, with z
-    /// toward the viewer. All zeros is [`Light::NONE`].
+    /// toward the display. All zeros is [`Light::NONE`].
     pub direction: [f32; 3],
     /// 0 to 10.
     pub diffuse: f32,
@@ -201,8 +201,8 @@ impl Gradient {
     }
 }
 
-/// An effect on the image of a layer and its descendants, which the viewer
-/// renders offscreen and draws through the effect. It costs the viewer an
+/// An effect on the image of a layer and its descendants, which the display
+/// renders offscreen and draws through the effect. It costs the display an
 /// image as large as the layer on screen, so it is more expensive than a
 /// plain layer. The layer's descendants are flattened into the image and
 /// clipped to the layer's frame and corners.

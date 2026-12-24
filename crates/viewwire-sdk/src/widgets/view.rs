@@ -107,7 +107,7 @@ pub trait WidgetView<M>: OneWidget {
 
     /// Like [`WidgetView::reconcile_widget`], for a view given
     /// [`.animate(transition)`](Element::animate): a widget with values of
-    /// its own that the viewer can move, such as a slider's, moves them to
+    /// its own that the display can move, such as a slider's, moves them to
     /// the new description's with `transition`. By default, the same as
     /// `reconcile_widget`.
     fn reconcile_widget_animated(
@@ -192,7 +192,7 @@ impl<W, C> Element<W, C> {
 
     /// Animates the style's changes with `transition` when the view is
     /// reconciled, instead of making them at once, and the values of its
-    /// own that the widget moves on the viewer, such as a slider's value. Properties that cannot
+    /// own that the widget moves on the display, such as a slider's value. Properties that cannot
     /// be animated, or animate only between values of the same kind, such
     /// as gradients, are still set at once. The first view's style is set
     /// at once too.

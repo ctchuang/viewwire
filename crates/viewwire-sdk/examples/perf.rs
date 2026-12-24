@@ -1,5 +1,5 @@
 //! Measures what scenes with many layers cost: the size of the messages,
-//! and the time the app and the viewer core take for each step. See
+//! and the time the app and the display core take for each step. See
 //! `docs/performance.md` for what is measured and why.
 //!
 //! ```sh
@@ -7,7 +7,7 @@
 //! ```
 //!
 //! Times are medians of several runs, on the machine it runs on, in native
-//! code: the web viewer runs the same viewer core as WebAssembly, which is
+//! code: the web display runs the same display core as WebAssembly, which is
 //! slower by a factor to measure in the browser.
 
 use std::hint::black_box;
@@ -76,7 +76,7 @@ impl App {
         App { ui, tiles }
     }
 
-    /// Takes the changes as the encoded message the viewer would receive.
+    /// Takes the changes as the encoded message the display would receive.
     fn message(&mut self) -> Vec<u8> {
         let transaction = self.ui.take_transaction().expect("something changed");
         encode(transaction)
@@ -116,18 +116,18 @@ fn measure(layers: usize) {
         total,
     );
 
-    // The viewer decodes it and applies it.
+    // The display decodes it and applies it.
     let decode_time = median(|| {
         black_box(decode(&created));
     });
-    report("viewer: decode it", decode_time, None, total);
+    report("display: decode it", decode_time, None, total);
     let transaction = decode(&created);
     let apply = median(|| {
         let mut scene = Scene::new();
         scene.apply(&transaction, 0.0).expect("valid");
         black_box(scene);
     });
-    report("viewer: apply it to an empty scene", apply, None, total);
+    report("display: apply it to an empty scene", apply, None, total);
 
     let mut scene = Scene::new();
     scene.apply(&transaction, 0.0).expect("valid");
@@ -139,7 +139,7 @@ fn measure(layers: usize) {
         black_box(scene.draw(0.0, &mut commands));
     });
     report(
-        &format!("viewer: draw walk ({} draw commands)", commands.len()),
+        &format!("display: draw walk ({} draw commands)", commands.len()),
         draw,
         None,
         total,
@@ -147,7 +147,7 @@ fn measure(layers: usize) {
     let hit = median(|| {
         black_box(scene.hit_test(640.0, 400.0, 0.0));
     });
-    report("viewer: hit test", hit, None, total);
+    report("display: hit test", hit, None, total);
 
     // The app changes one tile, then moves every tile.
     app.ui
@@ -181,9 +181,9 @@ fn measure(layers: usize) {
     let apply_all = median(|| {
         scene.apply(&transaction, 0.0).expect("valid");
     });
-    report("every tile moves: viewer applies", apply_all, None, total);
+    report("every tile moves: display applies", apply_all, None, total);
 
-    // The app animates every tile; the viewer then draws each frame of the
+    // The app animates every tile; the display then draws each frame of the
     // animation without any message.
     let transition = Transition::new(1000, easing::EASE_IN_OUT);
     for &tile in &app.tiles {
@@ -204,7 +204,7 @@ fn measure(layers: usize) {
         black_box(scene.draw(500.0, &mut commands));
     });
     report(
-        "viewer: draw walk mid-animation",
+        "display: draw walk mid-animation",
         draw_animating,
         None,
         total,

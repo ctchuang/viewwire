@@ -102,7 +102,7 @@ impl<'a, M: 'static> Cx<'a, M> {
         self.widgets.frame(id)
     }
 
-    /// The size of the viewer's drawing area.
+    /// The size of the display's drawing area.
     pub fn viewport(&self) -> (f32, f32) {
         self.ui.viewport()
     }

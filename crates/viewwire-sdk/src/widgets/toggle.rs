@@ -33,7 +33,7 @@ type OnChange<M> = Arc<dyn Fn(bool) -> M + Send + Sync>;
 /// dragged across. Sends a message with the new state each time it flips.
 ///
 /// Its state is a gesture value with snap points at off and on: the
-/// viewer flips it when tapped and moves the knob with a drag by itself,
+/// display flips it when tapped and moves the knob with a drag by itself,
 /// without waiting for the app, and tells the app where it settled. The
 /// app can set it back with [`WidgetMut::set_on`].
 pub struct Toggle<M> {
@@ -112,7 +112,7 @@ impl<M: Send + 'static> Widget<M> for Toggle<M> {
     fn place(&mut self, _cx: &mut LayoutCx<'_, M>, _size: Size) {}
 
     fn pointer(&mut self, _cx: &mut EventCx<'_, M>, event: &WidgetPointer) -> Response {
-        // The viewer flips and drags the value; the toggle only keeps the
+        // The display flips and drags the value; the toggle only keeps the
         // pointer from reaching the widgets around it.
         match event.phase {
             PointerPhase::Down => Response::Capture,
@@ -193,7 +193,7 @@ impl<M: Send + 'static> WidgetView<M> for Toggle<M> {
         widget
     }
 
-    /// The widget takes the value of the app's state. The viewer moves the
+    /// The widget takes the value of the app's state. The display moves the
     /// widget's value first and the state follows with each message, so
     /// the two agree unless the app chose another value.
     fn reconcile_widget(&self, previous: &Toggle<M>, widget: &mut WidgetMut<'_, Toggle<M>, M>) {
@@ -223,7 +223,7 @@ impl<M: Send + 'static> WidgetView<M> for Toggle<M> {
 #[cfg(test)]
 mod tests {
     use viewwire_display::{
-        DrawCommand, GesturePhase as ViewerGesturePhase, PointerPhase as ViewerPhase, Scene,
+        DrawCommand, GesturePhase as DisplayGesturePhase, PointerPhase as DisplayPhase, Scene,
     };
 
     use super::*;
@@ -270,7 +270,7 @@ mod tests {
             if let Some(transaction) = self.ui.take_transaction() {
                 self.scene
                     .apply(&transaction, self.now)
-                    .expect("viewer rejected");
+                    .expect("display rejected");
             }
             self.now += 1000.0;
         }
@@ -281,7 +281,7 @@ mod tests {
             messages
         }
 
-        /// Reports a pointer event as the viewer does: to its scene, which
+        /// Reports a pointer event as the display does: to its scene, which
         /// drags gesture values, then to the widgets, then the gesture
         /// values that changed.
         fn pointer(&mut self, phase: PointerPhase, (x, y): (f32, f32)) -> Vec<bool> {
@@ -293,14 +293,14 @@ mod tests {
                 y,
                 layer: layer.and_then(LayerId::from_wire),
             };
-            self.viewer_pointer(phase, (x, y));
+            self.display_pointer(phase, (x, y));
             let mut messages = self.widgets.pointer(&mut self.ui, &event);
             for event in self.scene.take_gesture_events() {
                 let event = GestureEvent {
                     phase: match event.phase {
-                        ViewerGesturePhase::Began => GesturePhase::Began,
-                        ViewerGesturePhase::Changed => GesturePhase::Changed,
-                        ViewerGesturePhase::Ended => GesturePhase::Ended,
+                        DisplayGesturePhase::Began => GesturePhase::Began,
+                        DisplayGesturePhase::Changed => GesturePhase::Changed,
+                        DisplayGesturePhase::Ended => GesturePhase::Ended,
                     },
                     layer: LayerId::from_wire(event.layer).expect("a layer"),
                     value: event.value,
@@ -311,20 +311,20 @@ mod tests {
             messages
         }
 
-        /// What the viewer does with a pointer event by itself.
-        fn viewer_pointer(&mut self, phase: PointerPhase, (x, y): (f32, f32)) {
+        /// What the display does with a pointer event by itself.
+        fn display_pointer(&mut self, phase: PointerPhase, (x, y): (f32, f32)) {
             let layer = self.scene.hit_test(x, y, self.now);
             let phase = match phase {
-                PointerPhase::Down => ViewerPhase::Down,
-                PointerPhase::Up => ViewerPhase::Up,
-                PointerPhase::Cancel => ViewerPhase::Cancel,
-                PointerPhase::Move => ViewerPhase::Move,
-                PointerPhase::Leave => ViewerPhase::Leave,
+                PointerPhase::Down => DisplayPhase::Down,
+                PointerPhase::Up => DisplayPhase::Up,
+                PointerPhase::Cancel => DisplayPhase::Cancel,
+                PointerPhase::Move => DisplayPhase::Move,
+                PointerPhase::Leave => DisplayPhase::Leave,
             };
             self.scene.pointer(phase, 1, layer, (x, y), self.now);
         }
 
-        /// Where the viewer draws the knob's left edge, and the green of
+        /// Where the display draws the knob's left edge, and the green of
         /// the track, which tells the colors apart.
         fn drawn(&self) -> (f32, f32) {
             let mut commands = Vec::new();
@@ -357,10 +357,10 @@ mod tests {
     }
 
     #[test]
-    fn the_viewer_flips_it_before_the_app_hears_the_tap() {
+    fn the_display_flips_it_before_the_app_hears_the_tap() {
         let mut harness = Harness::new(false);
         for phase in [PointerPhase::Down, PointerPhase::Up] {
-            harness.viewer_pointer(phase, (10.0, 10.0));
+            harness.display_pointer(phase, (10.0, 10.0));
         }
         harness.now += 1000.0;
         assert_eq!(harness.drawn(), (INSET + TRAVEL, STYLE.on.green));

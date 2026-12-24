@@ -4,12 +4,12 @@
 //! describes its widgets for that state in `view`; see [`widgets`].
 //!
 //! Beneath the widgets, an app can implement [`SceneGraphApp`] and change
-//! its UI through [`SceneProxy`], the app's stand-in for the viewer's scene
+//! its UI through [`SceneProxy`], the app's stand-in for the display's scene
 //! graph, which assigns layer IDs, records the structure of the tree, and
 //! collects changes into transactions. Few apps need to.
 //!
-//! A [`Session`] connects an app to one viewer: it decodes and validates what
-//! the viewer sends and encodes what the app changed. It does no networking,
+//! A [`Session`] connects an app to one display: it decodes and validates what
+//! the display sends and encodes what the app changed. It does no networking,
 //! so any transport that moves whole messages can carry it.
 //!
 //! The [`widgets`] module builds common controls out of layers. An app can
@@ -42,13 +42,13 @@ pub use widgets::App;
 /// [`widgets::ImperativeAdapter`] run as a `SceneGraphApp`.
 ///
 /// All methods receive the [`SceneProxy`] to change; the changes made during
-/// one call reach the viewer as one transaction.
+/// one call reach the display as one transaction.
 pub trait SceneGraphApp: Send {
-    /// Builds the initial UI. [`SceneProxy::viewport`] is already the viewer's
-    /// size if the viewer reported it in time.
+    /// Builds the initial UI. [`SceneProxy::viewport`] is already the display's
+    /// size if the display reported it in time.
     fn start(&mut self, ui: &mut SceneProxy);
 
-    /// Called when the viewer's drawing area changed size.
+    /// Called when the display's drawing area changed size.
     fn viewport_changed(&mut self, _ui: &mut SceneProxy) {}
 
     /// Called for each validated pointer event.
@@ -104,7 +104,7 @@ pub enum PointerPhase {
     /// The pointer was taken away without being released; undo whatever the
     /// press started.
     Cancel,
-    /// The pointer moved, whether or not it is down. The viewer reports at
+    /// The pointer moved, whether or not it is down. The display reports at
     /// most one movement per frame, so positions in between are not seen.
     Move,
     /// A pointer that is not down left the drawing area; end whatever
@@ -112,7 +112,7 @@ pub enum PointerPhase {
     Leave,
 }
 
-/// A validated pointer event from the viewer.
+/// A validated pointer event from the display.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointerEvent {
     pub phase: PointerPhase,
@@ -120,12 +120,12 @@ pub struct PointerEvent {
     /// Position in logical pixels relative to the drawing area.
     pub x: f32,
     pub y: f32,
-    /// The deepest layer the viewer found under the pointer. It may name a
+    /// The deepest layer the display found under the pointer. It may name a
     /// layer that no longer exists; use [`SceneProxy::is_within`] to test it.
     pub layer: Option<LayerId>,
 }
 
-/// A gesture value that a pointer changed on the viewer.
+/// A gesture value that a pointer changed on the display.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GestureEvent {
     pub phase: GesturePhase,
@@ -222,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn the_viewer_accepts_colors_brighter_than_sdr_white() {
+    fn the_display_accepts_colors_brighter_than_sdr_white() {
         let mut ui = SceneProxy::new();
         let layer = ui.create_layer(
             Props::new()

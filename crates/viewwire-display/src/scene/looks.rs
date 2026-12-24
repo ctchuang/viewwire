@@ -1,4 +1,4 @@
-//! A layer's hover and pressed looks: values the viewer shows on top of the
+//! A layer's hover and pressed looks: values the display shows on top of the
 //! layer's own while a pointer is over it or pressing it, and the pointers
 //! that decide when.
 
@@ -11,7 +11,7 @@ use crate::{Color, CubicBezier, Error};
 
 use super::{Layer, Scene};
 
-/// What a pointer did, as the viewer reports it to the app.
+/// What a pointer did, as the display reports it to the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointerPhase {
     Down,
@@ -22,7 +22,7 @@ pub enum PointerPhase {
     Leave,
 }
 
-/// A pointer the viewer knows of.
+/// A pointer the display knows of.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Pointer {
     /// The layer it went down on, while it is down.

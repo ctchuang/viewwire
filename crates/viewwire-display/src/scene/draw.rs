@@ -172,7 +172,7 @@ pub enum Eye {
 pub struct Highlight {
     /// From the layer's coordinates to the scene's 3D space.
     pub to_space: Mat4,
-    /// Unit normal of the side of the layer that faces the viewer.
+    /// Unit normal of the side of the layer that faces the display.
     pub normal: [f32; 3],
     /// Unit vector toward the light. Its dot product with `normal` is
     /// positive: a layer the light does not reach gets no highlight.
@@ -402,7 +402,7 @@ fn screen_scale(to_screen: &Mat4, width: f32, height: f32) -> f32 {
 }
 
 /// A light in the common 3D space of the scene: before perspective, with z
-/// toward the viewer.
+/// toward the display.
 #[derive(Clone, Copy)]
 struct SceneLight {
     /// Unit vector toward the light.

@@ -192,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn the_viewer_accepts_every_property_of_a_style() {
+    fn the_display_accepts_every_property_of_a_style() {
         let mut ui = SceneProxy::new();
         let layer = ui.create_layer(Props::new().frame(rect(0.0, 0.0, 10.0, 10.0)));
         ui.set_root(layer);

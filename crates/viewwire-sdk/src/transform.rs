@@ -4,7 +4,7 @@ use viewwire_protocol::v1;
 
 /// A 3D transform in components, applied about an anchor point: scale, then
 /// rotation about z, y, and x, then translation. Coordinates are logical
-/// pixels with x to the right, y down, and z toward the viewer. Angles are in
+/// pixels with x to the right, y down, and z toward the display. Angles are in
 /// degrees and are animated as numbers, so animating `rotate_y` from 0 to 360
 /// turns a layer once.
 #[derive(Clone, Copy, Debug, PartialEq)]

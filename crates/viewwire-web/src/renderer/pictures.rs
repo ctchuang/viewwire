@@ -1,5 +1,5 @@
 //! Pictures: the images of layers' `background_image`, downloaded with HTTP
-//! GET from the page's own origin, as the viewer core guarantees that each
+//! GET from the page's own origin, as the display core guarantees that each
 //! is named by a path.
 //!
 //! The browser downloads and decodes a picture as an `<img>`. Once it has

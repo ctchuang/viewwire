@@ -15,7 +15,7 @@ use crate::{
 /// is measured within the view's constraints; along it, it takes the length
 /// it needs, and the view takes as much of that as its constraints allow.
 ///
-/// The offset is a gesture value: the viewer scrolls the content by itself,
+/// The offset is a gesture value: the display scrolls the content by itself,
 /// with momentum after a fling, without waiting for the app, and tells the
 /// app where it will stop. The content's transform is the offset, so its
 /// own transform is not shown. A press on the content goes to it as usual,
@@ -23,7 +23,7 @@ use crate::{
 /// makes it a scroll: the content's widgets then get a cancellation.
 ///
 /// As a view, it describes only the axis: where the content is scrolled
-/// is the widget's, moved by the viewer, and stays when the view is
+/// is the widget's, moved by the display, and stays when the view is
 /// reconciled.
 pub struct ScrollView {
     vertical: bool,
@@ -61,7 +61,7 @@ impl ScrollView {
     }
 
     /// How far the content is scrolled, in logical pixels, as the app last
-    /// heard: where the viewer said it will stop.
+    /// heard: where the display said it will stop.
     pub fn offset(&self) -> f32 {
         self.offset
     }
@@ -172,7 +172,7 @@ impl<M: 'static> Widget<M> for ScrollView {
                 } else {
                     event.x - x
                 };
-                // The viewer is scrolling: the content's press is over.
+                // The display is scrolling: the content's press is over.
                 let scrolls = moved.abs() > DRAG_SLOP;
                 if scrolls {
                     self.presses.remove(&event.pointer_id);
@@ -187,7 +187,7 @@ impl<M: 'static> Widget<M> for ScrollView {
     }
 
     fn pointer(&mut self, _cx: &mut EventCx<'_, M>, event: &WidgetPointer) -> Response {
-        // The viewer scrolls; the view only keeps the pointer from reaching
+        // The display scrolls; the view only keeps the pointer from reaching
         // the widgets around it.
         match event.phase {
             PointerPhase::Down => Response::Capture,
@@ -198,7 +198,7 @@ impl<M: 'static> Widget<M> for ScrollView {
     fn gesture(&mut self, _cx: &mut EventCx<'_, M>, event: &GestureEvent) {
         self.offset = event.value * self.range;
         if let Some((content, range, _)) = self.sent {
-            // What the viewer has already: no need to send it back.
+            // What the display has already: no need to send it back.
             self.sent = Some((content, range, self.offset));
         }
     }

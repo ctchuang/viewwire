@@ -19,8 +19,8 @@
 //! implements [`ImperativeApp`], which [`ImperativeAdapter`] runs as a
 //! [`SceneGraphApp`](crate::SceneGraphApp).
 //!
-//! Widgets run entirely in the app. The viewer only ever sees the layers they
-//! create, so adding a widget never requires a viewer change.
+//! Widgets run entirely in the app. The display only ever sees the layers they
+//! create, so adding a widget never requires a display change.
 //!
 //! [`Press`] and [`Drag`] follow a tap and a drag, for widgets that can
 //! be tapped or dragged.

@@ -25,7 +25,7 @@ html, body {
 #viewwire-status:empty {
   display: none;
 }
-/* Filled in by the viewer: renderer, HDR, frame rate, and traffic. */
+/* Filled in by the display: renderer, HDR, frame rate, and traffic. */
 #viewwire-debug {
   position: fixed;
   right: 8px;

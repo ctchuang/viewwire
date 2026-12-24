@@ -1,7 +1,7 @@
-# The web viewer must never turn data from an app into markup or code, so
+# The web display must never turn data from an app into markup or code, so
 # that an app cannot inject scripts into the page; see docs/security.md.
 #
-# Entries for web-sys features that the viewer does not enable carry
+# Entries for web-sys features that the display does not enable carry
 # `allow-invalid`, so that the ban already holds if one is enabled later.
 # The others do not, so that a misspelled path fails the check.
 disallowed-methods = [

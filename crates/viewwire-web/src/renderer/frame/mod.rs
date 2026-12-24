@@ -666,7 +666,7 @@ fn push_quad(
 }
 
 /// The CSS font shorthand for `font` at `scale` device pixels per logical
-/// pixel. The viewer core guarantees that the family name contains only
+/// pixel. The display core guarantees that the family name contains only
 /// letters, digits, spaces, and hyphens, so quoting it is safe.
 pub fn css_font(font: &Font, scale: f32) -> String {
     let style = if font.italic { "italic" } else { "normal" };

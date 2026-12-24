@@ -1,5 +1,5 @@
 //! A calculator app, written as a view of its state. All of its logic and
-//! layout runs in the app; the viewer only draws layers and reports
+//! layout runs in the app; the display only draws layers and reports
 //! presses.
 
 mod engine;
@@ -23,7 +23,7 @@ const GRID_WIDTH: f32 = KEY_SIZE * 4.0 + KEY_GAP * 3.0;
 const GRID_HEIGHT: f32 = KEY_SIZE * 5.0 + KEY_GAP * 4.0;
 const KEY_FONT_SIZE: f32 = 28.0;
 const DISPLAY_FONT_SIZE: f32 = 56.0;
-/// Width of a digit as a fraction of the font size. The viewer's font is
+/// Width of a digit as a fraction of the font size. The display's font is
 /// unknown, so this is a generous estimate used to shrink long numbers.
 const DIGIT_WIDTH: f32 = 0.62;
 const DISPLAY_COLOR: u32 = 0xf5f7fa;
@@ -195,8 +195,8 @@ mod tests {
 
     use super::*;
 
-    /// Runs the calculator against a real viewer scene, pressing keys where
-    /// they are drawn and letting the viewer hit-test them.
+    /// Runs the calculator against a real display scene, pressing keys where
+    /// they are drawn and letting the display hit-test them.
     struct Harness {
         calculator: ImperativeAdapter<ViewAdapter<Calculator>>,
         ui: SceneProxy,
@@ -221,7 +221,7 @@ mod tests {
             if let Some(transaction) = self.ui.take_transaction() {
                 self.scene
                     .apply(&transaction, self.now)
-                    .expect("viewer rejected transaction");
+                    .expect("display rejected transaction");
             }
         }
 
@@ -293,7 +293,7 @@ mod tests {
     }
 
     #[test]
-    fn app_and_viewer_agree_on_layers_after_many_presses() {
+    fn app_and_display_agree_on_layers_after_many_presses() {
         let mut harness = Harness::new();
         for _ in 0..3 {
             for digit in 1..=9 {

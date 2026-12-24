@@ -1,6 +1,6 @@
 //! How the canvas's pixels map to logical pixels.
 //!
-//! The viewer draws at the screen's full resolution, but always at
+//! The display draws at the screen's full resolution, but always at
 //! [`SCALE`] device pixels per logical pixel, whatever the browser's zoom
 //! or the system's display scaling. So zooming the page changes neither
 //! the size of the drawing area that the app lays out for nor the size of

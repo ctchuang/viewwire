@@ -1,15 +1,15 @@
-//! Reloads the page when the server offers a newer build of the viewer, so
+//! Reloads the page when the server offers a newer build of the display, so
 //! that a page left open across a server's update does not keep running a
-//! viewer that cannot show what the app now sends.
+//! display that cannot show what the app now sends.
 
 use wasm_bindgen::JsCast;
 use web_sys::{RequestCache, RequestInit, Response, Window};
 
-/// The build this viewer is, which `scripts/build-web.sh` sets, and writes
-/// next to the viewer as `pkg/build-id`. Builds without it never reload.
+/// The build this display is, which `scripts/build-web.sh` sets, and writes
+/// next to the display as `pkg/build-id`. Builds without it never reload.
 pub const BUILD_ID: Option<&str> = option_env!("VIEWWIRE_BUILD_ID");
 
-/// How the overlay and the console name this viewer's build.
+/// How the overlay and the console name this display's build.
 pub fn name() -> &'static str {
     BUILD_ID.unwrap_or("development")
 }
@@ -18,12 +18,12 @@ pub fn name() -> &'static str {
 const BUILD_ID_URL: &str = "pkg/build-id";
 
 /// The session storage key that records the build the page last reloaded
-/// for, so that a server that keeps offering an older viewer than its
+/// for, so that a server that keeps offering an older display than its
 /// build ID says, such as through a stale cache, cannot reload the page
 /// over and over.
 const RELOADED_FOR: &str = "viewwire-reloaded-for";
 
-/// Whether a viewer of build `ours` should reload to get build `served`.
+/// Whether a display of build `ours` should reload to get build `served`.
 fn should_reload(ours: &str, served: &str, reloaded_for: Option<&str>) -> bool {
     let served = served.trim();
     !served.is_empty() && served != ours && reloaded_for != Some(served)
@@ -31,7 +31,7 @@ fn should_reload(ours: &str, served: &str, reloaded_for: Option<&str>) -> bool {
 
 /// Asks the server which build it offers, and reloads the page if it is
 /// another one. Called on each connection, since a server that restarted
-/// may have a new viewer.
+/// may have a new display.
 pub async fn reload_if_outdated(window: Window) {
     let Some(ours) = BUILD_ID else {
         return;
@@ -47,14 +47,14 @@ pub async fn reload_if_outdated(window: Window) {
         .and_then(|storage| storage.get_item(RELOADED_FOR).ok().flatten());
     if !should_reload(ours, &served, reloaded_for.as_deref()) {
         if served.trim() != ours {
-            super::warn("the server offers another viewer, but reloading did not get it");
+            super::warn("the server offers another display, but reloading did not get it");
         }
         return;
     }
     if let Some(storage) = storage {
         let _ = storage.set_item(RELOADED_FOR, served.trim());
     }
-    web_sys::console::info_1(&"ViewWire: reloading for a new viewer".into());
+    web_sys::console::info_1(&"ViewWire: reloading for a new display".into());
     let _ = window.location().reload();
 }
 

@@ -103,13 +103,13 @@ impl Icon {
 }
 
 /// Where a glass dome over the icon reflects the pointer's light toward the
-/// viewer, in fractions of the icon's size, with the pointer at (`u`, `v`).
+/// display, in fractions of the icon's size, with the pointer at (`u`, `v`).
 ///
 /// The light shines from `HOVER_LIGHT_HEIGHT` above the pointer, so its
 /// direction from the icon's center leans toward the pointer, the more the
-/// further the pointer is from the center. The viewer looks straight down,
+/// further the pointer is from the center. The display looks straight down,
 /// so the highlight is where the dome's normal is halfway between the light
-/// and the viewer; on a dome as wide as the icon, that point lies the
+/// and the display; on a dome as wide as the icon, that point lies the
 /// half vector's sideways part times the radius from the center.
 pub(super) fn reflection(u: f32, v: f32) -> [f32; 2] {
     let light = normalize([u - 0.5, v - 0.5, HOVER_LIGHT_HEIGHT]);

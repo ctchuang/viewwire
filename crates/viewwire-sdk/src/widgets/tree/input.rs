@@ -17,7 +17,7 @@ pub struct WidgetPointer {
     pub y: f32,
     /// Whether the pointer is over the widget or one of its descendants.
     pub inside: bool,
-    /// The layer the viewer found under the pointer, which may be one the
+    /// The layer the display found under the pointer, which may be one the
     /// widget made itself, or a descendant's; `None` over nothing.
     pub layer: Option<LayerId>,
 }
@@ -79,7 +79,7 @@ impl<M: 'static> EventCx<'_, M> {
 }
 
 impl<M: 'static> Widgets<M> {
-    /// Passes a pointer event from the viewer to the widgets, and returns
+    /// Passes a pointer event from the display to the widgets, and returns
     /// the messages they sent.
     ///
     /// A press goes to the widget under the pointer, then to each ancestor,
@@ -105,7 +105,7 @@ impl<M: 'static> Widgets<M> {
         std::mem::take(&mut self.messages)
     }
 
-    /// Passes a gesture event from the viewer to the widget that owns its
+    /// Passes a gesture event from the display to the widget that owns its
     /// handle, and returns the messages it sent.
     pub fn gesture(&mut self, ui: &mut SceneProxy, event: &GestureEvent) -> Vec<M> {
         if let Some(id) = self.widget_at(ui, event.layer) {

@@ -209,7 +209,7 @@ fn light_reaches_descendants_until_replaced() {
             &tx(vec![
                 set_layer(4, rect(0.0, 0.0, 2.0, 2.0), None),
                 set_layer(2, rect(1.0, 1.0, 5.0, 5.0), Some(vec![4])),
-                // From the side: layers facing the viewer get only the
+                // From the side: layers facing the display get only the
                 // ambient half.
                 set_props(
                     1,

@@ -1,6 +1,6 @@
-//! Test server for the ViewWire web viewer.
+//! Test server for the ViewWire web display.
 //!
-//! Serves the static viewer files and, on the same port, a WebSocket at
+//! Serves the static display files and, on the same port, a WebSocket at
 //! `/ws`. Each WebSocket connection runs its own instance of the launcher,
 //! a home screen that opens the example apps. Images the apps show that are
 //! published elsewhere are downloaded and served by [`remote_images`].
@@ -28,10 +28,10 @@ use viewwire_sdk::Session;
 
 use remote_images::{IMAGES, RemoteImages};
 
-/// How long to wait for the viewer to report its viewport before building
+/// How long to wait for the display to report its viewport before building
 /// the app's first UI anyway.
 const VIEWPORT_TIMEOUT: Duration = Duration::from_secs(2);
-/// How long a message may wait for the viewer to take it before the
+/// How long a message may wait for the display to take it before the
 /// session ends.
 const SEND_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -92,7 +92,7 @@ async fn main() {
         );
     }
 
-    // During development the viewer is rebuilt often, so the browser must
+    // During development the display is rebuilt often, so the browser must
     // not serve stale files from its cache. Remote images may be cached.
     let static_files = SetResponseHeader::overriding(
         ServeDir::new(&config.web_dir),
@@ -131,9 +131,9 @@ async fn upgrade(headers: HeaderMap, socket: WebSocketUpgrade) -> Response {
     socket.on_upgrade(|socket| run_session(socket, Session::new(launcher::Launcher::new())))
 }
 
-/// Runs one session until the viewer disconnects.
+/// Runs one session until the display disconnects.
 async fn run_session(mut socket: WebSocket, mut session: Session) {
-    // The viewer's first message is its viewport. Wait for it so that the
+    // The display's first message is its viewport. Wait for it so that the
     // first UI is laid out for the right size.
     match tokio::time::timeout(VIEWPORT_TIMEOUT, socket.recv()).await {
         Ok(Some(Ok(message))) => {
@@ -193,7 +193,7 @@ fn handle(session: &mut Session, message: Message) -> bool {
     match message {
         Message::Binary(bytes) => {
             if let Err(error) = session.handle_message(&bytes) {
-                eprintln!("dropped a message from the viewer: {error}");
+                eprintln!("dropped a message from the display: {error}");
             }
             true
         }
@@ -202,8 +202,8 @@ fn handle(session: &mut Session, message: Message) -> bool {
     }
 }
 
-/// Sends whatever the app changed. Fails if the viewer has not taken the
-/// message within [`SEND_TIMEOUT`], so that a viewer that stops reading
+/// Sends whatever the app changed. Fails if the display has not taken the
+/// message within [`SEND_TIMEOUT`], so that a display that stops reading
 /// does not hold its session forever.
 async fn flush(socket: &mut WebSocket, session: &mut Session) -> Result<(), axum::Error> {
     match session.take_message() {
@@ -211,7 +211,7 @@ async fn flush(socket: &mut WebSocket, session: &mut Session) -> Result<(), axum
             let send = socket.send(Message::Binary(bytes.into()));
             tokio::time::timeout(SEND_TIMEOUT, send)
                 .await
-                .unwrap_or_else(|_| Err(axum::Error::new("the viewer stopped reading")))
+                .unwrap_or_else(|_| Err(axum::Error::new("the display stopped reading")))
         }
         None => Ok(()),
     }

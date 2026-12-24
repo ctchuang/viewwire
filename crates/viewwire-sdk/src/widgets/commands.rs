@@ -21,7 +21,7 @@ impl<M> Commands<M> {
     }
 
     /// Sends `message` to the app after `delay`, for example when an
-    /// animation that the viewer plays is over.
+    /// animation that the display plays is over.
     pub fn after(&mut self, delay: Duration, message: M) {
         self.timers.push((delay, message));
     }

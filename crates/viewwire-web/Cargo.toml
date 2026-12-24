@@ -1,6 +1,6 @@
 [package]
 name = "viewwire-web"
-description = "ViewWire web viewer: WebGPU and WebGL rendering and WebSocket transport, compiled to WebAssembly."
+description = "ViewWire web display: WebGPU and WebGL rendering and WebSocket transport, compiled to WebAssembly."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

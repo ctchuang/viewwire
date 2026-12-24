@@ -5,7 +5,7 @@
 //! glass: its faces are translucent, so the cards behind show through.
 //!
 //! It is written as a view of its state: which card is in front, and which
-//! are flipped. Each card's transform animates to its place on the viewer,
+//! are flipped. Each card's transform animates to its place on the display,
 //! and the cards are keyed, since they are reordered back to front.
 
 use viewwire_sdk::widgets::{
@@ -345,7 +345,7 @@ mod tests {
             if let Some(transaction) = self.ui.take_transaction() {
                 self.scene
                     .apply(&transaction, self.now)
-                    .expect("viewer rejected transaction");
+                    .expect("display rejected transaction");
             }
             self.now += 1000.0;
         }
@@ -364,7 +364,7 @@ mod tests {
         }
 
         /// A point on the middle line of the screen where card `index` is
-        /// hit, found by asking the viewer, as a user would by looking.
+        /// hit, found by asking the display, as a user would by looking.
         fn find(&self, index: usize) -> (f32, f32) {
             let (width, height) = self.ui.viewport();
             let y = height / 2.0;
@@ -410,7 +410,7 @@ mod tests {
         let center = (width / 2.0, height / 2.0);
         harness.tap_at(center);
         assert!(harness.cards().flipped[3]);
-        // The back face is now the one facing the viewer and being hit.
+        // The back face is now the one facing the display and being hit.
         let widgets = harness.app.widgets();
         let back = widgets.layer(widgets.children(harness.card(3))[1]);
         assert_eq!(harness.hit(center.0, center.1), Some(back));
@@ -492,7 +492,7 @@ mod tests {
     }
 
     #[test]
-    fn app_and_viewer_agree_on_layers() {
+    fn app_and_display_agree_on_layers() {
         let harness = Harness::new();
         assert_eq!(harness.scene.layer_count(), harness.ui.layer_count());
     }
@@ -505,7 +505,7 @@ mod tests {
         let resting = highlight_at_center(&out, 3);
         assert!(resting < 0.1, "{resting}");
 
-        // The card on the right turns from facing left toward the viewer,
+        // The card on the right turns from facing left toward the display,
         // through the angle that reflects the light into the eye.
         let start = harness.now;
         let point = harness.find(4);

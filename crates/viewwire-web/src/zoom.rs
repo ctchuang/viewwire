@@ -1,8 +1,8 @@
 //! Keeps the browser from zooming the page.
 //!
-//! The viewer draws at a fixed scale (see [`crate::scale`]), so zooming the
+//! The display draws at a fixed scale (see [`crate::scale`]), so zooming the
 //! page would only enlarge the debug overlay and the status line. The
-//! viewer stops the ways a user zooms by accident: Ctrl with the mouse
+//! display stops the ways a user zooms by accident: Ctrl with the mouse
 //! wheel, a pinch on a trackpad, which browsers report as a wheel event
 //! with Ctrl held or, in Safari, as gesture events, and Ctrl or Cmd with
 //! plus, minus, or zero. Zooming from the browser's menu still works, and

@@ -1,7 +1,7 @@
 //! 4 by 4 matrices for layer transforms and perspective.
 //!
 //! Coordinates follow the protocol: x to the right, y down, z toward the
-//! viewer. Matrices act on column vectors, so `a.mul(&b)` applies `b` first.
+//! display. Matrices act on column vectors, so `a.mul(&b)` applies `b` first.
 
 use crate::value::Transform;
 
@@ -153,7 +153,7 @@ impl Mat4 {
     }
 
     /// The point of the plane z = 0 that maps to screen position (`x`, `y`),
-    /// or `None` if there is none in front of the viewer, for example because
+    /// or `None` if there is none in front of the display, for example because
     /// the plane is seen edge-on.
     pub fn unproject(&self, x: f32, y: f32) -> Option<(f32, f32)> {
         // Restricted to z = 0, the matrix is a 3 by 3 homography from (x, y,
@@ -178,7 +178,7 @@ impl Mat4 {
             return None;
         }
         let (lx, ly) = (u / w, v / w);
-        // The point must be in front of the viewer.
+        // The point must be in front of the display.
         if g * lx + i * ly + j <= 0.0 {
             return None;
         }
@@ -186,7 +186,7 @@ impl Mat4 {
     }
 
     /// Whether the plane z = 0 shows its front: its x and y axes appear in
-    /// their usual orientation on screen. A plane partly behind the viewer
+    /// their usual orientation on screen. A plane partly behind the display
     /// counts as showing its front.
     pub fn shows_front(&self, width: f32, height: f32) -> bool {
         let corners = [

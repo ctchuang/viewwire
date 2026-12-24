@@ -1,4 +1,4 @@
-//! Coalesces pointer movement, so that the viewer reports at most one
+//! Coalesces pointer movement, so that the display reports at most one
 //! movement per pointer for each frame, with the latest position.
 
 /// Movements seen since they were last sent, at most one per pointer.

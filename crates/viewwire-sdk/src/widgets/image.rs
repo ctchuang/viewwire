@@ -1,7 +1,7 @@
 use super::{Constraints, LayoutCx, Size, Widget, WidgetMut};
 use crate::{LayerId, Props, SceneProxy};
 
-/// An image that the viewer downloads over HTTP from the server the session
+/// An image that the display downloads over HTTP from the server the session
 /// came from, and stretches over the widget.
 ///
 /// The app does not know how large the image is, so an image fills the

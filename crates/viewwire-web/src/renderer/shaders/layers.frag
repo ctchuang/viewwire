@@ -229,7 +229,7 @@ void main() {
         coverage = blurred_rect() * (1.0 - frame_coverage());
     }
     if (v_specular.x > 0.0) {
-        // Blinn-Phong, as Highlight::at in the viewer core.
+        // Blinn-Phong, as Highlight::at in the display core.
         vec3 half_vector = normalize(v_light + normalize(v_toward_eye));
         float highlight =
             v_specular.x * pow(max(dot(v_normal, half_vector), 0.0), v_specular.y);

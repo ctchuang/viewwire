@@ -1,4 +1,4 @@
-//! Platform-independent core of a ViewWire viewer.
+//! Platform-independent core of a ViewWire display.
 //!
 //! [`Scene`] holds the layer tree received from an app. It applies
 //! transactions atomically, validating everything it receives, and evaluates
@@ -9,7 +9,7 @@
 //! anything about layers.
 //!
 //! Nothing in this crate touches a GPU, a window, or the network, so it can
-//! be tested natively and shared by every viewer.
+//! be tested natively and shared by every display.
 
 mod animation;
 mod easing;

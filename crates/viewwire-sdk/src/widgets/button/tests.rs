@@ -1,4 +1,4 @@
-use viewwire_display::{DrawCommand, PointerPhase as ViewerPhase, Scene};
+use viewwire_display::{DrawCommand, PointerPhase as DisplayPhase, Scene};
 
 use super::*;
 use crate::widgets::{Stack, WidgetRef, Widgets};
@@ -44,7 +44,7 @@ impl Harness {
         if let Some(transaction) = self.ui.take_transaction() {
             self.scene
                 .apply(&transaction, self.now)
-                .expect("viewer rejected");
+                .expect("display rejected");
         }
         self.now += 1000.0;
     }
@@ -60,14 +60,14 @@ impl Harness {
                 .hit_test(x, y, self.now)
                 .and_then(LayerId::from_wire),
         };
-        // The viewer reports each event to its scene too, which shows
+        // The display reports each event to its scene too, which shows
         // looks.
         let looks_phase = match phase {
-            PointerPhase::Down => ViewerPhase::Down,
-            PointerPhase::Up => ViewerPhase::Up,
-            PointerPhase::Cancel => ViewerPhase::Cancel,
-            PointerPhase::Move => ViewerPhase::Move,
-            PointerPhase::Leave => ViewerPhase::Leave,
+            PointerPhase::Down => DisplayPhase::Down,
+            PointerPhase::Up => DisplayPhase::Up,
+            PointerPhase::Cancel => DisplayPhase::Cancel,
+            PointerPhase::Move => DisplayPhase::Move,
+            PointerPhase::Leave => DisplayPhase::Leave,
         };
         self.scene.pointer(
             looks_phase,
@@ -149,7 +149,7 @@ fn a_second_pointer_does_not_tap_a_pressed_button() {
 }
 
 #[test]
-fn new_style_and_text_reach_the_viewer() {
+fn new_style_and_text_reach_the_display() {
     let mut harness = Harness::new();
     let selected = ButtonStyle {
         background: hex(0xff9500),

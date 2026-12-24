@@ -1,4 +1,4 @@
-//! The ViewWire web viewer.
+//! The ViewWire web display.
 //!
 //! Connects to the app over a WebSocket at `/ws` on the page's own host,
 //! applies the transactions it receives to a [`Scene`], and draws the scene
@@ -55,12 +55,12 @@ const MOVE_BACKLOG_BYTES: u32 = 4096;
 #[wasm_bindgen(start)]
 pub fn start() {
     console_error_panic_hook::set_once();
-    // Setting up WebGPU waits for the browser, so the viewer starts
+    // Setting up WebGPU waits for the browser, so the display starts
     // asynchronously.
     js_sys::futures::spawn_local(async {
         if let Err(error) = run().await {
             set_status(&format!(
-                "Cannot start the viewer: {}",
+                "Cannot start the display: {}",
                 renderer::describe(&error)
             ));
             web_sys::console::error_1(&error);
@@ -79,10 +79,10 @@ async fn run() -> Result<(), JsValue> {
 
     let choice = renderer_choice(&window);
     let renderer = Renderer::new(canvas.clone(), choice.as_deref()).await?;
-    web_sys::console::info_1(&format!("ViewWire: viewer build {}", build::name()).into());
+    web_sys::console::info_1(&format!("ViewWire: display build {}", build::name()).into());
     web_sys::console::info_1(&format!("ViewWire: drawing with {}", renderer.api()).into());
 
-    let viewer = Rc::new(RefCell::new(Viewer {
+    let display = Rc::new(RefCell::new(WebDisplay {
         renderer,
         scene: Scene::new(),
         draw_list: Vec::new(),
@@ -95,14 +95,14 @@ async fn run() -> Result<(), JsValue> {
         presses: Presses::default(),
     }));
 
-    listen_for_pointers(&canvas, &viewer)?;
+    listen_for_pointers(&canvas, &display)?;
     zoom::block(&window)?;
     let url = websocket_url(&window)?;
-    connect(&viewer, url)?;
-    run_frame_loop(viewer)
+    connect(&display, url)?;
+    run_frame_loop(display)
 }
 
-struct Viewer {
+struct WebDisplay {
     renderer: Renderer,
     scene: Scene,
     draw_list: Vec<DrawCommand>,
@@ -120,7 +120,7 @@ struct Viewer {
     presses: Presses,
 }
 
-impl Viewer {
+impl WebDisplay {
     fn handle_message(&mut self, bytes: &[u8]) {
         self.traffic.received(bytes.len());
         let message = match AppToDisplay::decode(bytes) {
@@ -387,49 +387,49 @@ impl Drop for Connection {
     }
 }
 
-fn connect(viewer: &Rc<RefCell<Viewer>>, url: String) -> Result<(), JsValue> {
+fn connect(display: &Rc<RefCell<WebDisplay>>, url: String) -> Result<(), JsValue> {
     set_status(&format!("Connecting to {url}"));
     let socket = WebSocket::new(&url)?;
     socket.set_binary_type(BinaryType::Arraybuffer);
 
     let on_open = {
-        let viewer = viewer.clone();
+        let display = display.clone();
         Closure::<dyn FnMut()>::new(move || {
             // Each connection is a new session that builds its scene from
             // scratch.
-            let mut viewer = viewer.borrow_mut();
-            viewer.scene = Scene::new();
-            viewer.dirty = true;
+            let mut display = display.borrow_mut();
+            display.scene = Scene::new();
+            display.dirty = true;
             // The viewport must be the first message on the connection.
             let window = web_sys::window().expect("no window");
-            viewer.renderer.resize(window.device_pixel_ratio());
-            viewer.send_viewport();
+            display.renderer.resize(window.device_pixel_ratio());
+            display.send_viewport();
             set_status("");
-            // A server that restarted may offer a newer viewer.
+            // A server that restarted may offer a newer display.
             js_sys::futures::spawn_local(build::reload_if_outdated(window));
         })
     };
 
     let on_message = {
-        let viewer = viewer.clone();
+        let display = display.clone();
         Closure::<dyn FnMut(MessageEvent)>::new(move |event: MessageEvent| match event
             .data()
             .dyn_into::<js_sys::ArrayBuffer>(
         ) {
             Ok(buffer) => {
                 let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
-                viewer.borrow_mut().handle_message(&bytes);
+                display.borrow_mut().handle_message(&bytes);
             }
             Err(_) => warn("ignoring a non-binary message"),
         })
     };
 
     let on_close = {
-        let viewer = viewer.clone();
+        let display = display.clone();
         let url = url.clone();
         Closure::<dyn FnMut(CloseEvent)>::new(move |_: CloseEvent| {
             set_status("Disconnected; reconnecting");
-            schedule_reconnect(viewer.clone(), url.clone());
+            schedule_reconnect(display.clone(), url.clone());
         })
     };
 
@@ -439,7 +439,7 @@ fn connect(viewer: &Rc<RefCell<Viewer>>, url: String) -> Result<(), JsValue> {
 
     // Replacing the previous connection drops its handlers. This runs from
     // a timer or from start(), never from one of those handlers.
-    viewer.borrow_mut().connection = Some(Connection {
+    display.borrow_mut().connection = Some(Connection {
         socket,
         _on_open: on_open,
         _on_message: on_message,
@@ -448,9 +448,9 @@ fn connect(viewer: &Rc<RefCell<Viewer>>, url: String) -> Result<(), JsValue> {
     Ok(())
 }
 
-fn schedule_reconnect(viewer: Rc<RefCell<Viewer>>, url: String) {
+fn schedule_reconnect(display: Rc<RefCell<WebDisplay>>, url: String) {
     let callback = Closure::once_into_js(move || {
-        if let Err(error) = connect(&viewer, url) {
+        if let Err(error) = connect(&display, url) {
             warn(&format!("cannot reconnect: {error:?}"));
         }
     });
@@ -466,7 +466,7 @@ fn schedule_reconnect(viewer: Rc<RefCell<Viewer>>, url: String) {
 /// Reports pointer presses, movement, and leaving on the canvas to the app.
 fn listen_for_pointers(
     canvas: &HtmlCanvasElement,
-    viewer: &Rc<RefCell<Viewer>>,
+    display: &Rc<RefCell<WebDisplay>>,
 ) -> Result<(), JsValue> {
     // Only the primary button presses: the left mouse button, or a touch or
     // pen contact. Any of these events can press or release it, since a
@@ -474,10 +474,10 @@ fn listen_for_pointers(
     // is held until the next frame. A captured pointer, one that is down,
     // keeps reporting movement outside the canvas and does not leave.
     for event_name in ["pointerdown", "pointerup", "pointermove"] {
-        let viewer = viewer.clone();
+        let display = display.clone();
         let canvas_for_capture = canvas.clone();
         let handler = Closure::<dyn FnMut(PointerEvent)>::new(move |event: PointerEvent| {
-            if viewer.borrow_mut().pointer_buttons(&event) {
+            if display.borrow_mut().pointer_buttons(&event) {
                 event.prevent_default();
                 // Keeps the release coming to the canvas even if the pointer
                 // leaves it.
@@ -489,17 +489,17 @@ fn listen_for_pointers(
         handler.forget();
     }
     let on_cancel = {
-        let viewer = viewer.clone();
+        let display = display.clone();
         Closure::<dyn FnMut(PointerEvent)>::new(move |event: PointerEvent| {
-            viewer.borrow_mut().pointer_cancelled(&event);
+            display.borrow_mut().pointer_cancelled(&event);
         })
     };
     canvas.add_event_listener_with_callback("pointercancel", on_cancel.as_ref().unchecked_ref())?;
     on_cancel.forget();
     let on_leave = {
-        let viewer = viewer.clone();
+        let display = display.clone();
         Closure::<dyn FnMut(PointerEvent)>::new(move |event: PointerEvent| {
-            viewer.borrow_mut().pointer(Phase::Leave, &event);
+            display.borrow_mut().pointer(Phase::Leave, &event);
         })
     };
     canvas.add_event_listener_with_callback("pointerleave", on_leave.as_ref().unchecked_ref())?;
@@ -507,9 +507,9 @@ fn listen_for_pointers(
     // A wheel that moves a gesture value does not scroll the page; one that
     // zooms is the zoom blocker's.
     let on_wheel = {
-        let viewer = viewer.clone();
+        let display = display.clone();
         Closure::<dyn FnMut(WheelEvent)>::new(move |event: WheelEvent| {
-            if !event.ctrl_key() && viewer.borrow_mut().wheel(&event) {
+            if !event.ctrl_key() && display.borrow_mut().wheel(&event) {
                 event.prevent_default();
             }
         })
@@ -527,14 +527,14 @@ fn listen_for_pointers(
 
 type FrameCallback = Rc<RefCell<Option<Closure<dyn FnMut()>>>>;
 
-fn run_frame_loop(viewer: Rc<RefCell<Viewer>>) -> Result<(), JsValue> {
+fn run_frame_loop(display: Rc<RefCell<WebDisplay>>) -> Result<(), JsValue> {
     // The callback must re-register itself, so it holds a reference to the
     // cell that holds it.
     let callback: FrameCallback = Rc::new(RefCell::new(None));
     let next = callback.clone();
     *callback.borrow_mut() = Some(Closure::new(move || {
-        viewer.borrow_mut().frame();
-        recover_renderer(&viewer);
+        display.borrow_mut().frame();
+        recover_renderer(&display);
         if let Some(callback) = next.borrow().as_ref() {
             request_animation_frame(callback);
         }
@@ -544,19 +544,19 @@ fn run_frame_loop(viewer: Rc<RefCell<Viewer>>) -> Result<(), JsValue> {
 }
 
 /// If the renderer lost the GPU, sets it up again when it is time to try.
-fn recover_renderer(viewer: &Rc<RefCell<Viewer>>) {
-    let Some(recovering) = viewer.borrow_mut().renderer.start_recovery(now()) else {
+fn recover_renderer(display: &Rc<RefCell<WebDisplay>>) {
+    let Some(recovering) = display.borrow_mut().renderer.start_recovery(now()) else {
         return;
     };
     if recovering.first {
         warn("the renderer lost the GPU; setting it up again");
         set_status("The GPU was reset; setting up the renderer again");
     }
-    let viewer = viewer.clone();
+    let display = display.clone();
     js_sys::futures::spawn_local(async move {
         let recovered = recovering.run().await;
-        let mut viewer = viewer.borrow_mut();
-        match viewer.renderer.finish_recovery(recovered, now()) {
+        let mut display = display.borrow_mut();
+        match display.renderer.finish_recovery(recovered, now()) {
             Ok(()) => {
                 web_sys::console::info_1(&"ViewWire: the renderer was set up again".into());
                 set_status("");
@@ -600,7 +600,7 @@ fn renderer_choice(window: &Window) -> Option<String> {
         .get("renderer")
 }
 
-/// Milliseconds on the viewer's clock.
+/// Milliseconds on the display's clock.
 fn now() -> f64 {
     web_sys::window()
         .and_then(|window| window.performance())

@@ -145,7 +145,7 @@ struct Node<M> {
 
 /// The widgets of one app, as a tree, and their layout.
 ///
-/// Changes reach the viewer through the [`SceneProxy`] passed in. Frames are
+/// Changes reach the display through the [`SceneProxy`] passed in. Frames are
 /// set only by [`Widgets::layout`], which lays out again only the widgets
 /// that changed, and sends only the frames that moved.
 ///

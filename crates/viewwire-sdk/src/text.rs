@@ -1,4 +1,4 @@
-//! Text content of a layer. The viewer lays the text out in the layer's
+//! Text content of a layer. The display lays the text out in the layer's
 //! frame with its own fonts, so the app chooses a frame and an alignment
 //! rather than measuring the text.
 
@@ -6,7 +6,7 @@ use viewwire_protocol::v1;
 
 pub use viewwire_protocol::v1::{HorizontalAlignment, VerticalAlignment};
 
-/// A font request. The viewer uses the closest font it has.
+/// A font request. The display uses the closest font it has.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Font {
     /// A family name, or `sans-serif`, `serif`, or `monospace`. Only ASCII

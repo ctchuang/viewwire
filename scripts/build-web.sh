@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the web viewer into web/pkg.
+# Builds the web display into web/pkg.
 #
 # Requires the wasm32-unknown-unknown target and a wasm-bindgen CLI whose
 # version matches the wasm-bindgen crate in crates/viewwire-web/Cargo.toml.
@@ -25,7 +25,7 @@ fi
 # The ID names the release and the commits since it, such as v0.2.0 or
 # v0.2.0-3-g1a2b3c4. A build of uncommitted changes is marked dirty, with
 # the time in UTC, such as v0.2.0-3-g1a2b3c4-dirty.175533Z, so that two of
-# them differ; two builds of one commit are the same viewer.
+# them differ; two builds of one commit are the same display.
 build_id="$(git describe --tags --always --dirty 2>/dev/null || echo unknown)"
 case "$build_id" in
 *-dirty) build_id="$build_id.$(date -u +%H%M%SZ)" ;;

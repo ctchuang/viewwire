@@ -1,6 +1,6 @@
 [package]
 name = "viewwire-demo-server"
-description = "Test server for the ViewWire web viewer: serves the viewer and runs example apps over WebSocket."
+description = "Test server for the ViewWire web display: serves the display and runs example apps over WebSocket."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

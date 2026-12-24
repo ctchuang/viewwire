@@ -1,6 +1,6 @@
-//! Feeds the viewer's scene arbitrary messages from an app, as a hostile
+//! Feeds the display's scene arbitrary messages from an app, as a hostile
 //! app could send them, then draws and hit-tests the result. Any panic,
-//! hang, or excessive memory use is a bug: the viewer must reject what it
+//! hang, or excessive memory use is a bug: the display must reject what it
 //! cannot draw.
 //!
 //! The input is a sequence of messages, each preceded by its length in two

@@ -4,7 +4,7 @@ use crate::CubicBezier;
 use crate::value::Lerp;
 
 /// An animation of one property of one layer. Times are milliseconds on the
-/// viewer's clock.
+/// display's clock.
 #[derive(Clone, Debug)]
 pub(crate) struct Animation<T> {
     pub from: T,

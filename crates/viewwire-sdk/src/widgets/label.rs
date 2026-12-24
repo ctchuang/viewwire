@@ -2,7 +2,7 @@ use super::{Constraints, LayoutCx, OneWidget, Size, Widget, WidgetMut, WidgetVie
 use crate::{Color, Font, HorizontalAlignment, LayerId, Props, SceneProxy, Text, Transition, hex};
 
 /// The width of an average character, as a share of the font size. The app
-/// cannot measure text, since only the viewer has the fonts, so a label's
+/// cannot measure text, since only the display has the fonts, so a label's
 /// width is estimated with it (see `docs/widgets.md`).
 const AVERAGE_ADVANCE: f32 = 0.55;
 /// The height of a line, as a share of the font size.
@@ -10,7 +10,7 @@ const LINE_HEIGHT: f32 = 1.25;
 
 /// One line of text.
 ///
-/// The viewer lays the text out in the label's frame with its own fonts. Its
+/// The display lays the text out in the label's frame with its own fonts. Its
 /// height fits one line; its width, when it fits its content, is only an
 /// estimate, so a label whose width matters should fill its space or have a
 /// fixed width, and be aligned within it.

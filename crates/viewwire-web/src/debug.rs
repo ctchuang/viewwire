@@ -1,7 +1,7 @@
 //! The debug overlay: a translucent box in the page's corner, outside the
-//! scene, that says which build of the viewer runs, which renderer draws and why, whether HDR is shown and
+//! scene, that says which build of the display runs, which renderer draws and why, whether HDR is shown and
 //! why not, the drawing area, how many frames are drawn each second, and
-//! how many bytes go between viewer and app each second.
+//! how many bytes go between display and app each second.
 
 use std::cell::Cell;
 
@@ -10,7 +10,7 @@ const UPDATE_MS: f64 = 1000.0;
 
 /// What the overlay shows.
 pub struct DebugInfo {
-    /// The viewer's build, as `scripts/build-web.sh` names it.
+    /// The display's build, as `scripts/build-web.sh` names it.
     pub build: &'static str,
     /// The API that draws, such as "WebGPU".
     pub api: &'static str,
@@ -66,7 +66,7 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
-/// Counts the bytes of the messages between viewer and app, over every
+/// Counts the bytes of the messages between display and app, over every
 /// connection, to report them per second. WebSocket framing is not counted.
 #[derive(Default)]
 pub struct Traffic {

@@ -8,7 +8,7 @@ use crate::{
 
 /// An app running inside a layer of its host, the slot.
 ///
-/// The embedded app is written as if it had the whole viewer: its root
+/// The embedded app is written as if it had the whole display: its root
 /// becomes the slot's only child, and its viewport is the slot's size. The
 /// host passes on the events it wants the app to have, and [`Embedded::stop`]
 /// removes everything the app created.
@@ -21,7 +21,7 @@ use crate::{
 pub struct Embedded {
     app: Box<dyn SceneGraphApp>,
     slot: LayerId,
-    /// The slot's frame in the viewer's drawing area. Pointer positions are
+    /// The slot's frame in the display's drawing area. Pointer positions are
     /// translated by its origin only, so they are right while the slot's
     /// transform is the identity. A host may animate the transform, for
     /// example to grow the app out of an icon, as long as it ends at the
@@ -32,7 +32,7 @@ pub struct Embedded {
 }
 
 impl Embedded {
-    /// Starts `app` in `slot`, whose frame in the viewer's drawing area is
+    /// Starts `app` in `slot`, whose frame in the display's drawing area is
     /// `frame`. The slot should have no children of its own.
     pub fn start(
         app: impl IntoSceneGraphApp,
@@ -186,7 +186,7 @@ mod tests {
             if let Some(transaction) = self.ui.take_transaction() {
                 self.scene
                     .apply(&transaction, 0.0)
-                    .expect("viewer rejected");
+                    .expect("display rejected");
             }
         }
     }

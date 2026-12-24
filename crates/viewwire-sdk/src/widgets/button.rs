@@ -29,7 +29,7 @@ const PADDING: Insets = Insets::symmetric(16.0, 8.0);
 ///
 /// The whole button is one layer, so a screen of buttons stays light. Its
 /// shape comes from its style, such as a corner radius. Its pressed
-/// background is a look, which the viewer shows as soon as the button is
+/// background is a look, which the display shows as soon as the button is
 /// pressed, without waiting for the app.
 pub struct Button<M> {
     text: String,

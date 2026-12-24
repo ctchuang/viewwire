@@ -15,7 +15,7 @@ use super::looks::Looks;
 use super::{Layer, MAX_DEPTH, MAX_LAYERS, Scene};
 
 impl Scene {
-    /// Applies a transaction at time `now` (milliseconds on the viewer's
+    /// Applies a transaction at time `now` (milliseconds on the display's
     /// clock). Either every operation is applied or, if any of them is
     /// invalid, none is and the error is returned.
     pub fn apply(&mut self, transaction: &v1::Transaction, now: f64) -> Result<(), Error> {
@@ -110,7 +110,7 @@ impl Txn<'_> {
             Some(Kind::Animate(op)) => self.animate(op, now),
             Some(Kind::SetLooks(op)) => self.set_looks(op),
             Some(Kind::SetGestureValue(op)) => self.set_gesture_value(op, now),
-            // An operation from a newer protocol version that this viewer
+            // An operation from a newer protocol version that this display
             // does not know.
             None => Ok(()),
         }

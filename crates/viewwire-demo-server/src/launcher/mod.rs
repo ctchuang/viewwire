@@ -15,15 +15,15 @@
 //! Each icon is under a dome of glass: a lens magnifies its face, a gradient
 //! lights the dome from the top left and darkens its rim, and every half
 //! minute a band of light sweeps across it, from one icon to the next. The
-//! viewer runs all of it; the launcher sends nothing while it plays.
+//! display runs all of it; the launcher sends nothing while it plays.
 //!
 //! An icon that the pointer enters swells by a tenth and wobbles back like
-//! jelly, a timeline of keyframes that the viewer plays. Only a pointer over
+//! jelly, a timeline of keyframes that the display plays. Only a pointer over
 //! an icon lights its glass, a hovering mouse or a dragging finger, since
 //! the protocol reports both as movement: the light
 //! comes in from the pointer's side of the icon's center, at an angle that
 //! grows with the pointer's distance from it, and the dome's highlight moves
-//! to where a dome would reflect it. The viewer reports the pointer's
+//! to where a dome would reflect it. The display reports the pointer's
 //! movement and the launcher answers, so this lags by a round trip; the
 //! highlight glides toward each new place to hide the steps.
 
@@ -48,7 +48,7 @@ use glass::*;
 use parts::*;
 
 const BACKGROUND_COLOR: u32 = 0x161a21;
-/// The Andromeda galaxy behind everything, which the viewer downloads from
+/// The Andromeda galaxy behind everything, which the display downloads from
 /// the server; until it has, the background color shows.
 const BACKGROUND_IMAGE: &str = crate::remote_images::ANDROMEDA.path;
 const PARTICLE_COUNT: usize = 40;
@@ -87,7 +87,7 @@ const ZOOM_EASING: CubicBezier = CubicBezier {
     x2: 0.3,
     y2: 1.0,
 };
-/// How much the home screen grows toward the viewer as an app opens.
+/// How much the home screen grows toward the display as an app opens.
 const HOME_ZOOM: f32 = 1.15;
 
 /// An app the launcher offers.
@@ -214,8 +214,8 @@ impl Launcher {
         }
     }
 
-    /// The home screen, which comes toward the viewer as it fades while an
-    /// app runs, centered on the app's icon, as if the viewer were flying
+    /// The home screen, which comes toward the display as it fades while an
+    /// app runs, centered on the app's icon, as if the display were flying
     /// into it.
     fn home(&self) -> impl View<Msg> + use<> {
         let icons: Vec<Icon> = (0..ENTRIES.len()).map(Icon::new).collect();
@@ -362,7 +362,7 @@ fn grid_positions(width: f32, count: usize) -> Vec<(f32, f32)> {
 
 /// The transform that shrinks a layer with frame `from` onto `to`.
 fn fit(from: Rect, to: Rect) -> Transform {
-    // Viewers reject infinite scales, so an empty slot is treated as tiny.
+    // Displays reject infinite scales, so an empty slot is treated as tiny.
     let (width, height) = (from.width.max(1.0), from.height.max(1.0));
     Transform::new()
         .scale(to.width / width, to.height / height)
@@ -402,7 +402,7 @@ impl App for Launcher {
             Msg::Home => {
                 if let Some(slot) = self.slot.as_mut().filter(|slot| !slot.closing) {
                     slot.closing = true;
-                    // The viewer does not report finished animations, so
+                    // The display does not report finished animations, so
                     // this is the launcher's own estimate.
                     commands.after(
                         Duration::from_millis(CLOSE_MS.into()),
