@@ -116,7 +116,8 @@ Each widget asks for a width and a height, each one of:
 - `Fixed(px)`: that many logical pixels.
 
 Containers add what only they understand, such as a child's share of
-leftover space in a row (`weight`) or its alignment.
+leftover space in a row: an equal share for each child that fills, or
+for each `Spacer`.
 
 ## The basic widgets
 
@@ -126,7 +127,7 @@ right-hand columns name the closest counterparts.
 | Widget | Does | Android | UIKit | Compose |
 |---|---|---|---|---|
 | `Stack` | Shows its children on top of each other, aligned within its padding | `FrameLayout` | `UIView` | `Box` |
-| `Row`, `Column` | Lines children up across or down, with a gap, weights, and alignment | `LinearLayout` | `UIStackView` | `Row`, `Column` |
+| `Row`, `Column` | Lines children up across or down, with a gap and alignment; children that fill share the space left over | `LinearLayout` | `UIStackView` | `Row`, `Column` |
 | `Grid` | Places children in cells of equal rows and columns, spanning cells | `GridLayout` | | `LazyVerticalGrid`, without laziness |
 | `Spacer` | Takes up space in a row or column | `Space` | | `Spacer` |
 | `Label` | Shows one line of text | `TextView` | `UILabel` | `Text` |
@@ -319,18 +320,18 @@ A widget reports what the user did by sending one of the app's messages:
 one place, with its whole state at hand:
 
 ```rust
-fn update(&mut self, cx: &mut Cx<Msg>, msg: Msg) {
+fn update(&mut self, msg: Msg, _: &mut Commands<Msg>) {
     match msg {
-        Msg::Key(key) => {
-            self.engine.press(key);
-            cx.get(self.display).set_text(self.engine.display());
-        }
+        Msg::Key(key) => self.engine.press(key),
     }
 }
 ```
 
-Messages are plain values, so they need no closures, no shared ownership,
-and nothing specific to Rust (principle 8).
+The app's `view` then shows the new display. Messages are plain values,
+which need no shared ownership and nothing specific to Rust
+(principle 8). A widget that reports a value, such as a slider, is given
+a function that turns the value into a message, such as
+`move |value| Msg::Mix(channel, value)`.
 
 ### Keyboard and focus
 
