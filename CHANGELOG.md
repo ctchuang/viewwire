@@ -9,6 +9,11 @@ a one-line summary.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-24
+
+The viewer is renamed the display, in the code, the protocol, and the
+documents.
+
 ### Changed
 
 - The program on the user's device is now called the **display**, not
@@ -461,7 +466,8 @@ First version: the protocol, a viewer core, and a WebGL web viewer.
   WebSocket, reconnecting when the connection drops.
 - `viewwire-demo-server`: serves the viewer and runs an animation demo.
 
-[Unreleased]: https://github.com/wireos-dev/viewwire/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/wireos-dev/viewwire/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/wireos-dev/viewwire/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/wireos-dev/viewwire/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/wireos-dev/viewwire/compare/v0.1.7...v0.2.0
 [0.1.7]: https://github.com/wireos-dev/viewwire/compare/v0.1.6...v0.1.7
