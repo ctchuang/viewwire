@@ -9,7 +9,7 @@ is.
 
 ## Where the widgets stand
 
-An app builds a retained tree of widgets once, in `WidgetApp::start`,
+An app builds a retained tree of widgets once, in `ImperativeApp::start`,
 with `cx.add`, `set_sizing`, `set_style`, and `set_children`, keeps
 `WidgetRef` handles to the widgets it changes, and changes them in
 `update`, one message at a time. Layout measures within constraints and
@@ -190,8 +190,8 @@ Longer term:
     in the tree to another with an animation. (SwiftUI, Compose,
     Flutter.)
 11. **Declarative views over `Widgets`.** Started (design decision 16);
-    keys and skipping unchanged subtrees remain. `WidgetApp::view` returns a view
-    tree, compared with the last one to change the widgets, with keys for
+    keys and skipping unchanged subtrees remain. `App::view` returns a
+    view tree, compared with the last one to change the widgets, with keys for
     children and a way to skip unchanged subtrees. It removes the bugs of
     updating by hand while keeping `Widgets` as the retained layer. Its
     cost is the CPU to compare per message in each session; the

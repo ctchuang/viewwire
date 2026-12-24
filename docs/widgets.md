@@ -41,7 +41,7 @@ agree on, and leaves out what serves needs ViewWire does not have.
 | Layout owns the frame; transform and opacity do not affect layout | `UIView.transform`, Compose's `graphicsLayer` | The app animates a widget's transform freely without fighting its layout |
 | A pointer stays with the widget it pressed; an ancestor may take it over | UIKit touch delivery, Android's `onInterceptTouchEvent` | Capture and interception (see [Input](#input)) |
 | Behavior shared without inheritance | `UIControl`, Compose's `clickable` modifier | `Press`, used by every widget that can be tapped |
-| An app as `update` and `view`, with messages as plain values | Elm, [iced](https://github.com/iced-rs/iced) | `ViewApp` (see [Views](#views)) |
+| An app as `update` and `view`, with messages as plain values | Elm, [iced](https://github.com/iced-rs/iced) | `App` (see [Views](#views)) |
 | A short-lived tree of views, compared with the last to change a retained tree of widgets | [Xilem](https://github.com/linebender/xilem); React's reconciliation; SwiftUI over UIKit | `View`, reconciled with `Widgets` (see [Views](#views)) |
 | Lists that create rows only as they scroll into view | `RecyclerView`, `LazyColumn`, `UITableView` | Planned with scrolling, since layer count is a scaling dimension |
 
@@ -326,10 +326,24 @@ the focus.
 
 ## The app's side
 
-An app made of widgets implements `WidgetApp` instead of `App`:
+An app can be written at three levels. Each is a trait, and each runs as
+the one below it:
+
+| Trait | The app writes | For |
+|---|---|---|
+| `App` | `update`, which changes its state, and `view`, which describes its widgets for that state (see [Views](#views)) | Most apps |
+| `ImperativeApp` | `start`, which builds its widgets, and `update`, which changes them itself | What views cannot describe yet, such as the launcher's choreographed animations |
+| `SceneGraphApp` | The layers of the scene graph, through `SceneProxy`, and raw pointer events | Frameworks, and apps that draw everything themselves; a `Session` runs one |
+
+The names say how the app is written
+([design decision 17](design-decisions.md#17-app-imperativeapp-and-scenegraphapp-name-how-an-app-is-written)).
+`Session::new`, `Embedded::start`, and `AppView::start` take any of them,
+so an app is started as `Session::new(MyApp::new())`.
+
+An app that changes its widgets itself implements `ImperativeApp`:
 
 ```rust
-pub trait WidgetApp {
+pub trait ImperativeApp {
     type Message;
     /// Builds the widgets and returns the root.
     fn start(&mut self, cx: &mut Cx<Self::Message>) -> WidgetId;
@@ -340,17 +354,17 @@ pub trait WidgetApp {
 }
 ```
 
-The framework turns it into an `App`. That adapter owns the `Widgets`,
-passes pointer events through capture and hover, calls `update` for each
-message, and runs layout before the transaction is sent. The app never
-handles raw pointer events, viewport changes, or layout passes, and cannot
-forget one. `Cx` gives access to the widgets and, for the escape hatch,
-to `SceneProxy`.
+`ImperativeAdapter` runs it as a `SceneGraphApp`. That adapter owns the
+`Widgets`, passes pointer events through capture and hover, calls
+`update` for each message, and runs layout before the transaction is
+sent. The app never handles raw pointer events, viewport changes, or
+layout passes, and cannot forget one. `Cx` gives access to the widgets
+and, for the escape hatch, to `SceneProxy`.
 
-`App`, `SceneProxy`, and `Props` remain: they are the layer API that
-widgets are written with. A `WidgetApp` and an `App` run in the same
-session and can embed each other, since both end up as an `App` sharing
-one `SceneProxy`.
+`SceneGraphApp`, `SceneProxy`, and `Props` remain: they are the layer
+API that widgets are written with. Apps of all three kinds run in the
+same session and can embed each other, since all end up as a
+`SceneGraphApp` sharing one `SceneProxy`.
 
 ## Views
 
@@ -359,10 +373,10 @@ app's state must be set again in each branch of `update`, and a branch
 that forgets leaves the screen out of date. An app made of **views**
 does not change widgets at all
 ([design decision 16](design-decisions.md#16-apps-describe-their-widgets-as-views-reconciled-with-the-widget-tree)).
-It implements `ViewApp`:
+It implements `App`:
 
 ```rust
-pub trait ViewApp {
+pub trait App {
     type Message;
     /// Changes the app's state.
     fn update(&mut self, msg: Self::Message);
@@ -370,7 +384,7 @@ pub trait ViewApp {
     fn view(&self) -> impl View<Self::Message> + use<Self>;
 }
 
-impl ViewApp for Counter {
+impl App for Counter {
     type Message = Msg;
 
     fn update(&mut self, msg: Msg) {
@@ -524,7 +538,7 @@ as `part.view().map(Msg::Part)`, which views do not offer yet.
 
 A widget becomes a view by implementing `WidgetView`: how to make the
 widget, and how to change one to match a newer description. `ViewAdapter`
-runs a `ViewApp` as a `WidgetApp`, so views are a layer over the widget
+runs an `App` as an `ImperativeApp`, so views are a layer over the widget
 tree, which stays available.
 
 Not yet: skipping views whose inputs did not change; views for images,
@@ -580,8 +594,8 @@ Each step is a series of small commits with tests against a real viewer
    (Done.)
 2. Capture, hover, `Press`, messages, and `Button`. (Done.)
 3. `Row`, `Column`, `Grid`, `Spacer`, and `Image`. (Done.)
-4. `WidgetApp` and its adapter, `AppAdapter`; port the calculator.
-   (Done.)
+4. `ImperativeApp` and its adapter, `ImperativeAdapter` (then called
+   `WidgetApp` and `AppAdapter`); port the calculator. (Done.)
 5. `Layers`; port the cards. (Done.)
 6. `AppView` and `Particles`; port the launcher. (Done.)
 7. A design decision recording this design; docs and changelog.

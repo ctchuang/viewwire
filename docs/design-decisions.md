@@ -823,7 +823,8 @@ each one's memory and CPU.
 
 ### Decision
 
-- An app may implement `ViewApp`: `update` changes its state, and `view`
+- An app may implement `ViewApp` (now `App`, after design decision 17):
+  `update` changes its state, and `view`
   returns a description of its widgets for that state, a **view**.
 - After every message, the new view is **reconciled** with the last: they
   are compared, and only what differs changes in the retained widget
@@ -836,7 +837,8 @@ each one's memory and CPU.
   style. Tuples, `Vec`, and `Option` are views of several widgets, and
   `AnyView` holds views of different types.
 - Events stay messages, which are plain values.
-- Changing widgets by hand, with `WidgetApp`, stays, as the layer beneath
+- Changing widgets by hand, with `WidgetApp` (now `ImperativeApp`), stays,
+  as the layer beneath
   and the escape hatch.
 - This is ViewWire's own code. It uses no code of the projects it learns
   from.
@@ -956,4 +958,54 @@ ViewWire through iced; what happens beneath is not.
 | Using iced or Masonry as the widgets | Their widgets decide how they look under the pointer in the app and draw every frame, which would put a round trip in every hover, press, drag, and animation |
 | Depending on `xilem_core` for the views | It fits, but its generality costs heavy generic types; a version for one widget tree is small |
 | Handlers as closures over the app's state | Messages already work, and stay values |
+
+## 17. App, ImperativeApp, and SceneGraphApp name how an app is written
+
+**Status:** Accepted\
+**Date:** 2026-12-24
+
+### Context
+
+After design decision 16, an app could be written at three levels: with
+views, by changing widgets itself, or with layers. Their traits were
+`ViewApp`, `WidgetApp`, and `App`. Those names said what an app was made
+of, but an app of views is made of widgets too, so `ViewApp` and
+`WidgetApp` did not say how they differ. The shortest name, `App`, went
+to the lowest level, which few apps should use. Starting an app of views
+took two adapters and a box.
+
+### Decision
+
+| Trait | Was | The app writes |
+|---|---|---|
+| `App` | `ViewApp` | `update` and `view` |
+| `ImperativeApp` | `WidgetApp` | `start` and `update`, changing its widgets itself |
+| `SceneGraphApp` | `App` | Layers, through `SceneProxy` |
+
+- The adapters are `ViewAdapter`, which runs an `App` as an
+  `ImperativeApp`, and `ImperativeAdapter`, which runs an
+  `ImperativeApp` as a `SceneGraphApp` and was `AppAdapter`.
+- `Session::new`, `Embedded::start`, and `AppView::start` take anything
+  that implements `IntoSceneGraphApp`: an `App`, an `ImperativeAdapter`,
+  or a boxed `SceneGraphApp`.
+- `App` is exported at the crate's root.
+
+### Rationale
+
+- The way most apps should be written gets the shortest name, the one a
+  newcomer finds first.
+- `ImperativeApp` names the style, not a use: it is the escape hatch for
+  whatever views cannot describe, not only animations, which is why the
+  launcher uses it today.
+- `SceneGraphApp` is long and plainly low level, so it is not chosen by
+  accident, and it uses ViewWire's term for the tree of layers.
+- Taking an `App` directly means an app author never meets the adapters.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Keeping `App` for the layers, and `ImperativeApp` and `DeclarativeApp` for the others | Clear, but the way most apps should be written would have the longest name |
+| A name about animation for `ImperativeApp` | Animation is only why the launcher needs it now; once views can start animations from given values, it may not |
+| `Program` or `Component` | An app is ViewWire's term for the role, and a component sounds like part of an app |
 

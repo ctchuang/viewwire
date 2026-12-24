@@ -11,7 +11,7 @@ a one-line summary.
 
 ### Added
 
-- Views: an app that implements `ViewApp` describes its widgets for its
+- Views: an app that implements `App` describes its widgets for its
   state in `view`, and after every message the widgets are reconciled
   with the new description, changing only what differs (design decision
   16). Labels, buttons, sliders, toggles, scroll views, stacks, rows,
@@ -46,6 +46,12 @@ a one-line summary.
 - The functions given to `Slider::on_change` and `Toggle::on_change` must
   be `Sync`, since a slider or a toggle is now also a view, which is
   copied into its widget.
+- The app traits are named after how an app is written (design decision
+  17): `App` is now `SceneGraphApp`, the lowest level, written with
+  layers; `WidgetApp` is `ImperativeApp`, and `AppAdapter` is
+  `ImperativeAdapter`; and `App` is the trait for apps written as views.
+  `Session::new`, `Embedded::start`, and `AppView::start` take an `App`
+  directly.
 
 ## [0.2.0] - 2026-12-24
 
