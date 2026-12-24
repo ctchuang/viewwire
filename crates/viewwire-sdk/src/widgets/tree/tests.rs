@@ -462,3 +462,209 @@ fn a_layout_at_once_moves_frames_without_their_transition() {
     harness.sync();
     assert_eq!(harness.at(85.0, 500.0), second);
 }
+
+fn faded() -> Style {
+    Style::new().opacity(0.0)
+}
+
+impl Harness {
+    /// A root pile of blue leaves of the given widths, which slides its
+    /// children, and fades them in and out.
+    fn fading_pile(&mut self, widths: &[f32]) -> (WidgetRef<Pile>, Vec<WidgetRef<Leaf>>) {
+        let (pile, leaves) = self.pile(widths);
+        self.widgets.set_layout_transition(pile, Some(A_SECOND));
+        self.widgets
+            .set_item_effects(&mut self.ui, pile, Some(faded()), Some(faded()));
+        for &leaf in &leaves {
+            self.paint(leaf.id(), 0x0000ff);
+        }
+        (pile, leaves)
+    }
+
+    fn paint(&mut self, id: WidgetId, color: u32) {
+        let style = Style::new().background_color(hex(color));
+        self.widgets.set_style(&mut self.ui, id, style);
+    }
+
+    /// How opaque what is drawn in `color` is at `now`, if anything is.
+    fn alpha(&self, color: u32, now: f64) -> Option<f32> {
+        let mut commands = Vec::new();
+        self.scene.draw(now, &mut commands);
+        let wanted = hex(color);
+        commands.iter().find_map(|command| match command {
+            DrawCommand::Fill { color, .. }
+                if (color.red, color.green, color.blue)
+                    == (wanted.red, wanted.green, wanted.blue) =>
+            {
+                Some(color.alpha)
+            }
+            _ => None,
+        })
+    }
+}
+
+#[test]
+fn a_child_added_later_enters_on_an_item_layer() {
+    let mut harness = Harness::new();
+    let (pile, leaves) = harness.fading_pile(&[30.0, 50.0]);
+    harness.sync();
+    // Each leaf has an item layer around it. The children the pile started
+    // with do not enter, and presses still reach them.
+    assert_eq!(harness.scene.layer_count(), 5);
+    assert_eq!(harness.alpha(0x0000ff, 0.0), Some(1.0));
+    assert_eq!(
+        harness.at(40.0, 0.0),
+        Some(harness.widgets.layer(leaves[1]).get())
+    );
+    assert_eq!(
+        harness.widgets.frame(leaves[1]),
+        rect(30.0, 0.0, 50.0, 10.0)
+    );
+
+    let new = harness.add(Leaf::new(20.0, 10.0));
+    harness.paint(new.id(), 0xff0000);
+    let children = [leaves[0].id(), leaves[1].id(), new.id()];
+    harness
+        .widgets
+        .set_children(&mut harness.ui, pile, &children);
+    harness.sync();
+    assert_eq!(harness.scene.layer_count(), 7);
+    // Fully faded, it is not drawn at all.
+    assert_eq!(harness.alpha(0xff0000, 0.0), None);
+    assert_eq!(harness.alpha(0xff0000, 500.0), Some(0.5));
+    assert_eq!(harness.alpha(0xff0000, 1000.0), Some(1.0));
+    // It is in its place from the start, though not hit while it cannot
+    // be seen, and the other leaves are untouched.
+    assert_eq!(
+        harness.at(85.0, 0.0),
+        Some(harness.widgets.layer(pile).get())
+    );
+    assert_eq!(
+        harness.at(85.0, 1.0),
+        Some(harness.widgets.layer(new).get())
+    );
+    assert_eq!(harness.alpha(0x0000ff, 500.0), Some(1.0));
+}
+
+#[test]
+fn a_removed_child_leaves_before_its_layers_go() {
+    let mut harness = Harness::new();
+    let (_, leaves) = harness.fading_pile(&[30.0, 50.0]);
+    harness.paint(leaves[0].id(), 0xff0000);
+    harness.sync();
+    assert_eq!(harness.widgets.tick_interval(), None);
+
+    harness.widgets.remove(&mut harness.ui, leaves[0]);
+    harness.sync();
+    // The widget is gone, and its layers fade while the other leaf slides
+    // into its place.
+    assert_eq!(harness.widgets.len(), 2);
+    assert!(!harness.widgets.exists(leaves[0]));
+    assert_eq!(harness.scene.layer_count(), 5);
+    assert_eq!(harness.alpha(0xff0000, 0.0), Some(1.0));
+    assert_eq!(harness.alpha(0xff0000, 500.0), Some(0.5));
+    assert_eq!(harness.widgets.frame(leaves[1]).x, 0.0);
+    let second = Some(harness.widgets.layer(leaves[1]).get());
+    assert_eq!(harness.at(20.0, 500.0), second);
+    assert_ne!(harness.at(10.0, 500.0), second);
+
+    // Until the exit has played, the tree asks to be ticked.
+    assert!(harness.widgets.tick_interval().is_some());
+    harness.widgets.tick(&mut harness.ui);
+    assert!(!harness.sync());
+    harness.widgets.expire_exits();
+    harness.widgets.tick(&mut harness.ui);
+    harness.sync();
+    assert_eq!(harness.scene.layer_count(), 3);
+    assert_eq!(harness.alpha(0xff0000, 0.0), None);
+    assert_eq!(harness.widgets.tick_interval(), None);
+}
+
+#[test]
+fn children_change_while_one_is_leaving() {
+    let mut harness = Harness::new();
+    let (pile, leaves) = harness.fading_pile(&[30.0, 50.0]);
+    harness.sync();
+    harness.widgets.remove(&mut harness.ui, leaves[0]);
+    // The leaving layers stay under the children that are set meanwhile.
+    let new = harness.add(Leaf::new(20.0, 10.0));
+    let children = [new.id(), leaves[1].id()];
+    harness
+        .widgets
+        .set_children(&mut harness.ui, pile, &children);
+    harness.sync();
+    assert_eq!(harness.scene.layer_count(), 7);
+
+    // Removing the parent takes the leaving layers with it.
+    harness.widgets.remove(&mut harness.ui, pile);
+    harness.widgets.expire_exits();
+    harness.widgets.tick(&mut harness.ui);
+    assert!(harness.widgets.is_empty());
+    assert_eq!(harness.ui.layer_count(), 0);
+}
+
+#[test]
+fn an_item_layer_stays_with_the_parent_that_made_it() {
+    let mut harness = Harness::new();
+    let (pile, leaves) = harness.fading_pile(&[30.0, 50.0]);
+    harness.sync();
+    assert_eq!(harness.ui.layer_count(), 5);
+
+    // A child that moves to a parent without effects loses its item layer,
+    // and one that is only taken out does too.
+    let plain = harness.add(Pile);
+    let children = [leaves[1].id(), plain.id()];
+    harness
+        .widgets
+        .set_children(&mut harness.ui, pile, &children);
+    harness
+        .widgets
+        .set_children(&mut harness.ui, plain, &[leaves[0].id()]);
+    harness.sync();
+    // The pile, two items, two leaves, and the plain pile.
+    assert_eq!(harness.ui.layer_count(), 6);
+    harness.widgets.set_children(&mut harness.ui, pile, &[]);
+    harness.sync();
+    assert_eq!(harness.ui.layer_count(), 4);
+
+    // Without a transition, or with effects that name neither opacity nor
+    // transform, children come and go at once.
+    harness.widgets.set_layout_transition(pile, None);
+    harness
+        .widgets
+        .set_children(&mut harness.ui, pile, &[leaves[1].id()]);
+    harness.sync();
+    harness.widgets.remove(&mut harness.ui, leaves[1]);
+    assert_eq!(harness.widgets.tick_interval(), None);
+    assert_eq!(harness.ui.layer_count(), 3);
+}
+
+#[test]
+fn effects_given_later_wrap_the_children_already_there() {
+    let mut harness = Harness::new();
+    let (pile, leaves) = harness.pile(&[30.0, 50.0]);
+    harness.sync();
+    assert_eq!(harness.scene.layer_count(), 3);
+    harness.widgets.set_layout_transition(pile, Some(A_SECOND));
+    harness
+        .widgets
+        .set_item_effects(&mut harness.ui, pile, None, Some(faded()));
+    harness.sync();
+    assert_eq!(harness.scene.layer_count(), 5);
+    // The leaves are where they were, at once.
+    assert_eq!(
+        harness.at(40.0, 0.0),
+        Some(harness.widgets.layer(leaves[1]).get())
+    );
+}
+
+#[test]
+#[should_panic(expected = "twice")]
+fn a_child_cannot_be_listed_twice() {
+    let mut harness = Harness::new();
+    let (pile, leaves) = harness.pile(&[30.0]);
+    let children = [leaves[0].id(), leaves[0].id()];
+    harness
+        .widgets
+        .set_children(&mut harness.ui, pile, &children);
+}

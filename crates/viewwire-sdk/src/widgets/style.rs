@@ -145,6 +145,24 @@ impl Style {
     }
 }
 
+impl Style {
+    /// The effect this style has on an item layer, which draws nothing
+    /// itself: its opacity and its transform, and the values that undo
+    /// them. `None` if the style names neither.
+    pub(crate) fn item_effect(&self) -> Option<(Props, Props)> {
+        let (mut effect, mut rest) = (Props::new(), Props::new());
+        if let Some(opacity) = self.0.opacity {
+            effect = effect.opacity(opacity);
+            rest = rest.opacity(1.0);
+        }
+        if let Some(transform) = self.0.transform {
+            effect = effect.transform(transform);
+            rest = rest.transform(Transform::new());
+        }
+        (effect != Props::new()).then_some((effect, rest))
+    }
+}
+
 impl From<Style> for Props {
     fn from(style: Style) -> Props {
         style.0

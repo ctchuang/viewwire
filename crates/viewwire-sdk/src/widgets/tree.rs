@@ -4,7 +4,7 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::fmt;
 use std::marker::PhantomData;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 mod input;
 
@@ -147,7 +147,27 @@ struct Node<M> {
     /// How the frames of the children this widget places change, if not at
     /// once; see [`Widgets::set_layout_transition`].
     layout_transition: Option<Transition>,
+    /// The layer the parent keeps between its own and this widget's root
+    /// layer, if it gives its children effects.
+    item: Option<LayerId>,
+    /// The styles the widget's children enter from and leave to; see
+    /// [`Widgets::set_item_effects`].
+    enter: Option<Style>,
+    exit: Option<Style>,
+    /// The item layers of removed children that are still leaving.
+    leaving: Vec<LayerId>,
 }
+
+/// The item layer of a removed widget, kept while it leaves.
+struct Exit {
+    /// When the layer is removed.
+    due: Instant,
+    layer: LayerId,
+    parent: WidgetId,
+}
+
+/// How often leaving layers are checked: they are removed up to this late.
+const EXIT_RESOLUTION: Duration = Duration::from_millis(10);
 
 /// The widgets of one app, as a tree, and their layout.
 ///
@@ -155,7 +175,9 @@ struct Node<M> {
 /// set only by [`Widgets::layout`], which lays out again only the widgets
 /// that changed, and sends only the frames that moved. A widget that places
 /// children owns their frames, and decides whether they move at once or
-/// with a transition: see [`Widgets::set_layout_transition`].
+/// with a transition: see [`Widgets::set_layout_transition`]. It can also
+/// let them enter and leave with an effect: see
+/// [`Widgets::set_item_effects`].
 ///
 /// Referring to a widget that does not exist is a bug in the app and panics.
 pub struct Widgets<M> {
@@ -172,6 +194,8 @@ pub struct Widgets<M> {
     messages: Vec<M>,
     /// Set during a layout pass that moves every frame at once.
     at_once: bool,
+    /// The layers of removed widgets that are still leaving.
+    exits: Vec<Exit>,
 }
 
 impl<M: 'static> Default for Widgets<M> {
@@ -191,6 +215,7 @@ impl<M: 'static> Widgets<M> {
             hovered: HashMap::new(),
             messages: Vec::new(),
             at_once: false,
+            exits: Vec::new(),
         }
     }
 
@@ -216,6 +241,10 @@ impl<M: 'static> Widgets<M> {
                 frame: Rect::default(),
                 placed: false,
                 layout_transition: None,
+                item: None,
+                enter: None,
+                exit: None,
+                leaving: Vec::new(),
             },
         );
         WidgetRef {
@@ -293,14 +322,22 @@ impl<M: 'static> Widgets<M> {
             self.root.is_none_or(|root| !children.contains(&root)),
             "the root cannot be a child"
         );
-        let layers: Vec<LayerId> = children.iter().map(|&id| self.node(id).layer).collect();
-        // Refuses children listed twice and cycles.
-        ui.set_children(self.node(parent).layer, &layers);
+        for (index, child) in children.iter().enumerate() {
+            self.node(*child);
+            assert!(
+                !children[..index].contains(child),
+                "set_children lists widget {} twice",
+                child.0
+            );
+        }
+        let wraps = self.node(parent).enter.is_some() || self.node(parent).exit.is_some();
+        let entrance = self.entrance(parent);
 
         let previous = std::mem::replace(&mut self.node_mut(parent).children, children.to_vec());
         for id in previous {
             if !children.contains(&id) {
                 self.node_mut(id).parent = None;
+                self.unwrap(ui, id);
             }
         }
         for &child in children {
@@ -309,6 +346,7 @@ impl<M: 'static> Widgets<M> {
                 Some(old) => {
                     self.node_mut(old).children.retain(|&id| id != child);
                     self.mark_dirty(old);
+                    self.unwrap(ui, child);
                 }
                 None => {}
             }
@@ -316,14 +354,25 @@ impl<M: 'static> Widgets<M> {
             node.parent = Some(parent);
             // Its last frame was in another widget's coordinates.
             node.placed = false;
+            if wraps {
+                let item = self.wrap(ui, child);
+                if let Some((from, to, transition)) = entrance.clone() {
+                    ui.animate_from(item, from, to, transition);
+                }
+            }
         }
+        // Refuses cycles.
+        self.attach_children(ui, parent);
         self.mark_dirty(parent);
     }
 
-    /// Removes a widget, its descendants, and their layers.
+    /// Removes a widget, its descendants, and their layers. If its parent
+    /// gives its children an exit, the layers stay while it plays, without
+    /// the widget.
     pub fn remove(&mut self, ui: &mut SceneProxy, id: impl Into<WidgetId>) {
         let id = id.into();
-        let layer = self.node(id).layer;
+        let layer = self.outer_layer(id);
+        let exit = self.exit(id);
         if let Some(parent) = self.node(id).parent {
             self.node_mut(parent).children.retain(|&child| child != id);
             self.mark_dirty(parent);
@@ -347,7 +396,125 @@ impl<M: 'static> Widgets<M> {
         for chain in self.hovered.values_mut() {
             chain.retain(|id| nodes.contains_key(id));
         }
-        ui.remove(layer);
+        match exit {
+            Some((parent, to, transition)) => {
+                ui.animate(layer, to, transition);
+                let lasts = u64::from(transition.delay_ms) + u64::from(transition.duration_ms);
+                self.node_mut(parent).leaving.push(layer);
+                self.exits.push(Exit {
+                    due: Instant::now() + Duration::from_millis(lasts),
+                    layer,
+                    parent,
+                });
+            }
+            None => ui.remove(layer),
+        }
+    }
+
+    /// Makes the children of `id` enter from one style and leave to
+    /// another, with the widget's [layout
+    /// transition](Widgets::layout_transition): a child added after the
+    /// widget was first laid out starts at `enter` and animates to its own
+    /// look, and a child that is removed animates to `exit` before its
+    /// layers go, while its siblings already take its place. Only the
+    /// opacity and the transform of the two styles are used.
+    ///
+    /// The effects play on an item layer that the widget keeps around each
+    /// child, so they never meet the child's own style. Without a layout
+    /// transition, children come and go at once.
+    pub fn set_item_effects(
+        &mut self,
+        ui: &mut SceneProxy,
+        id: impl Into<WidgetId>,
+        enter: Option<Style>,
+        exit: Option<Style>,
+    ) {
+        let id = id.into();
+        let wraps = enter.is_some() || exit.is_some();
+        let node = self.node_mut(id);
+        node.enter = enter;
+        node.exit = exit;
+        let children = node.children.clone();
+        let bare: Vec<WidgetId> = (children.into_iter())
+            .filter(|&child| wraps && self.node(child).item.is_none())
+            .collect();
+        if !bare.is_empty() {
+            for child in bare {
+                self.wrap(ui, child);
+            }
+            self.attach_children(ui, id);
+            self.mark_dirty(id);
+        }
+    }
+
+    /// Makes every leaving layer due, so that the next tick removes it, as
+    /// tests do instead of waiting.
+    pub fn expire_exits(&mut self) {
+        let now = Instant::now();
+        for exit in &mut self.exits {
+            exit.due = now;
+        }
+    }
+
+    /// Gives the widget's layer its children's layers, over those that are
+    /// still leaving.
+    fn attach_children(&mut self, ui: &mut SceneProxy, id: WidgetId) {
+        let node = self.node(id);
+        let layers: Vec<LayerId> = (node.leaving.iter().copied())
+            .chain(node.children.iter().map(|&child| self.outer_layer(child)))
+            .collect();
+        ui.set_children(node.layer, &layers);
+    }
+
+    /// The layer that the widget's parent holds: its item layer, or its
+    /// root layer.
+    fn outer_layer(&self, id: WidgetId) -> LayerId {
+        let node = self.node(id);
+        node.item.unwrap_or(node.layer)
+    }
+
+    /// Puts the widget's root layer in a new item layer, which lets presses
+    /// through to the widget, and returns it.
+    fn wrap(&mut self, ui: &mut SceneProxy, id: WidgetId) -> LayerId {
+        let item = ui.create_layer(Props::new().pointer_transparent(true));
+        let node = self.node_mut(id);
+        ui.set_children(item, &[node.layer]);
+        node.item = Some(item);
+        node.placed = false;
+        item
+    }
+
+    /// Removes the widget's item layer, if it has one, leaving its root
+    /// layer without a parent.
+    fn unwrap(&mut self, ui: &mut SceneProxy, id: WidgetId) {
+        let node = self.node_mut(id);
+        if let Some(item) = node.item.take() {
+            node.placed = false;
+            ui.set_children(item, &[]);
+            ui.remove(item);
+        }
+    }
+
+    /// What a child added to `parent` now animates from and to, and how.
+    fn entrance(&self, parent: WidgetId) -> Option<(Props, Props, Transition)> {
+        let node = self.node(parent);
+        if !node.placed {
+            return None;
+        }
+        let (from, to) = node.enter.as_ref()?.item_effect()?;
+        Some((from, to, self.layout_transition(parent)?))
+    }
+
+    /// The parent whose exit the widget plays when it is removed, what its
+    /// item layer animates to, and how.
+    fn exit(&self, id: WidgetId) -> Option<(WidgetId, Props, Transition)> {
+        let node = self.node(id);
+        let parent = node.parent?;
+        if node.item.is_none() || !node.placed {
+            return None;
+        }
+        let (to, _) = self.node(parent).exit.as_ref()?.item_effect()?;
+        Some((parent, to, self.layout_transition(parent)?))
     }
 
     pub fn set_sizing(&mut self, id: impl Into<WidgetId>, sizing: Sizing) {
@@ -470,14 +637,35 @@ impl<M: 'static> Widgets<M> {
 
     /// The shortest interval at which a widget wants to be ticked.
     pub fn tick_interval(&self) -> Option<Duration> {
+        let exits = (!self.exits.is_empty()).then_some(EXIT_RESOLUTION);
         self.nodes
             .values()
             .filter_map(|node| node.widget.as_ref()?.tick_interval())
+            .chain(exits)
             .min()
+    }
+
+    /// Removes the layers of removed widgets whose exit has played.
+    fn finish_exits(&mut self, ui: &mut SceneProxy) {
+        let now = Instant::now();
+        let (due, pending) = std::mem::take(&mut self.exits)
+            .into_iter()
+            .partition::<Vec<_>, _>(|exit| exit.due <= now);
+        self.exits = pending;
+        for exit in due {
+            if let Some(parent) = self.nodes.get_mut(&exit.parent) {
+                parent.leaving.retain(|&layer| layer != exit.layer);
+            }
+            // The parent's removal took the layer with it.
+            if ui.exists(exit.layer) {
+                ui.remove(exit.layer);
+            }
+        }
     }
 
     /// Ticks every widget that wants it, and returns the messages they sent.
     pub fn tick(&mut self, ui: &mut SceneProxy) -> Vec<M> {
+        self.finish_exits(ui);
         let ticking: Vec<WidgetId> = self
             .nodes
             .iter()
@@ -552,10 +740,19 @@ impl<M: 'static> Widgets<M> {
         let frame = rect(x, y, size.width, size.height);
         if frame != node.frame || !node.placed {
             node.frame = frame;
-            let props = Props::new().frame(frame);
-            match transition {
-                Some(transition) if node.placed => ui.animate(node.layer, props, transition),
-                _ => ui.set(node.layer, props),
+            // With an item layer, the item is placed, and the root layer
+            // fills it.
+            let inside = rect(0.0, 0.0, size.width, size.height);
+            let layers = match node.item {
+                Some(item) => [Some((item, frame)), Some((node.layer, inside))],
+                None => [Some((node.layer, frame)), None],
+            };
+            for (layer, frame) in layers.into_iter().flatten() {
+                let props = Props::new().frame(frame);
+                match transition {
+                    Some(transition) if node.placed => ui.animate(layer, props, transition),
+                    _ => ui.set(layer, props),
+                }
             }
             node.placed = true;
         }
