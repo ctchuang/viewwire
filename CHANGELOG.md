@@ -11,6 +11,14 @@ a one-line summary.
 
 ### Added
 
+- A layout widget slides its children: `.animate(transition)` on the
+  view of a column, a row, a grid, or a stack makes the frames of the
+  children it places change with that transition when one is added,
+  removed, or resized, and widgets inside it without a transition of
+  their own do the same. `Widgets::set_layout_transition` sets it for an
+  app that changes its widgets itself. A child's first frame, and every
+  frame when the viewport changes, is still set at once
+  (design decision 20).
 - The launcher keeps the cards, the controls, and the list in a folder,
   Demo, as on a tablet: tapping its icon opens a panel with their icons
   over the dimmed home screen, and a tap outside closes it. The

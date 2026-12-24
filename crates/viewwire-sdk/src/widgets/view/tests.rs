@@ -750,3 +750,74 @@ fn an_animated_toggle_slides_with_the_views_transition() {
         "{start} {middle} {end}"
     );
 }
+
+/// A column of rows with keys, 20 high, which slides them when `animated`.
+struct Rows {
+    keys: Vec<u32>,
+    animated: bool,
+}
+
+impl App for Rows {
+    type Message = (Vec<u32>, bool);
+
+    fn update(&mut self, (keys, animated): (Vec<u32>, bool), _: &mut Commands<(Vec<u32>, bool)>) {
+        self.keys = keys;
+        self.animated = animated;
+    }
+
+    fn view(&self) -> impl View<(Vec<u32>, bool)> + use<> {
+        let rows = self.keys.iter().map(|&key| {
+            let row = Stack::new().sizing(Sizing::fixed(100.0, 20.0));
+            (key, row)
+        });
+        let column = Column::new().sizing(Sizing::FILL);
+        let column = match self.animated {
+            true => column.animate(A_SECOND),
+            false => column,
+        };
+        column.children(Keyed::new(rows))
+    }
+}
+
+#[test]
+fn an_animated_column_slides_its_rows_when_one_is_inserted() {
+    let mut ui = SceneProxy::new();
+    let mut scene = Scene::new();
+    let mut app = ImperativeAdapter::new(ViewAdapter::new(Rows {
+        keys: vec![1, 2],
+        animated: true,
+    }));
+    app.start(&mut ui);
+    scene
+        .apply(&ui.take_transaction().unwrap(), 0.0)
+        .expect("valid");
+    let column = app.widgets().root().unwrap();
+    let rows = app.widgets().children(column).to_vec();
+    let layer =
+        |app: &ImperativeAdapter<ViewAdapter<Rows>>, row| Some(app.widgets().layer(row).get());
+    // The rows are centered across the column, at 350 to 450.
+    assert_eq!(scene.hit_test(400.0, 25.0, 0.0), layer(&app, rows[1]));
+
+    // A row inserted between them takes its place at once, under the row
+    // after it, which slides down from 20 to 40.
+    let mut show =
+        |app: &mut ImperativeAdapter<ViewAdapter<Rows>>, scene: &mut Scene, keys, animated| {
+            *app.app_mut().app_mut() = Rows { keys, animated };
+            app.tick(&mut ui);
+            scene
+                .apply(&ui.take_transaction().unwrap(), 0.0)
+                .expect("valid");
+        };
+    show(&mut app, &mut scene, vec![1, 3, 2], true);
+    let after = app.widgets().children(column).to_vec();
+    assert_eq!([after[0], after[2]], [rows[0], rows[1]]);
+    assert_eq!(app.widgets().frame(rows[1]).y, 40.0);
+    assert_eq!(scene.hit_test(400.0, 25.0, 0.0), layer(&app, rows[1]));
+    assert_eq!(scene.hit_test(400.0, 25.0, 500.0), layer(&app, after[1]));
+    assert_eq!(scene.hit_test(400.0, 35.0, 500.0), layer(&app, rows[1]));
+    assert_eq!(scene.hit_test(400.0, 45.0, 1000.0), layer(&app, rows[1]));
+
+    // Without the transition, a row that goes lets the others jump.
+    show(&mut app, &mut scene, vec![1, 2], false);
+    assert_eq!(scene.hit_test(400.0, 25.0, 0.0), layer(&app, rows[1]));
+}

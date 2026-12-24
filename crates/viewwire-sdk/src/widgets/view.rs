@@ -190,12 +190,22 @@ impl<W, C> Element<W, C> {
         self
     }
 
-    /// Animates the style's changes with `transition` when the view is
-    /// reconciled, instead of making them at once, and the values of its
-    /// own that the widget moves on the display, such as a slider's value. Properties that cannot
-    /// be animated, or animate only between values of the same kind, such
-    /// as gradients, are still set at once. The first view's style is set
-    /// at once too.
+    /// Animates, with `transition`, what would otherwise change at once
+    /// when the view is reconciled:
+    ///
+    /// - The style's changes. Properties that cannot be animated, or
+    ///   animate only between values of the same kind, such as gradients,
+    ///   are still set at once, and so is the first view's style.
+    /// - The values of its own that the widget moves on the display, such
+    ///   as a slider's value.
+    /// - The frames of the children that the widget places: on a column, a
+    ///   row, a grid, or a stack, the children slide to their new places
+    ///   when one is added, removed, or resized. A widget inside it that
+    ///   has no transition of its own slides its children the same way.
+    ///   A child's first frame is set at once, and so are all frames when
+    ///   the viewport changes. In a `Vec`, a view takes over the widget in
+    ///   its place, so nothing moves when views are reordered; give them
+    ///   keys with [`Keyed`] to make their widgets slide.
     pub fn animate(mut self, transition: Transition) -> Element<W, C> {
         self.transition = Some(transition);
         self
@@ -285,6 +295,9 @@ impl<M: 'static, W: WidgetView<M>, C: View<M>> View<M> for Element<W, C> {
         if self.style != Style::new() {
             cx.set_style(id, self.style.clone());
         }
+        if self.transition.is_some() {
+            cx.widgets().set_layout_transition(id, self.transition);
+        }
         if let (Some(from), Some(transition)) = (&self.enter, self.transition) {
             let to = self.style.named_in(from);
             if to != Style::new() {
@@ -321,6 +334,9 @@ impl<M: 'static, W: WidgetView<M>, C: View<M>> View<M> for Element<W, C> {
         }
         if self.sizing != previous.sizing {
             cx.set_sizing(id, self.sizing);
+        }
+        if self.transition != previous.transition {
+            cx.widgets().set_layout_transition(id, self.transition);
         }
         if self.style != previous.style {
             match self.transition {

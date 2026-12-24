@@ -209,11 +209,14 @@ change sends nothing. The root is constrained to exactly the viewport, so
 a viewport change lays out everything again.
 
 The layout widget that places a child owns the child's frame
-([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them), not built yet).
+([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)).
 Frames change at once unless it has a transition, given by `.animate` on
-its view: then its children slide to their new places on the display.
-It also decides how its children enter and leave, on an item layer of
-its own around each child. The app lays out every widget; the display
+its view, or by `Widgets::set_layout_transition`: then its children
+slide to their new places on the display. A widget without a transition
+takes that of the nearest widget above it that has one. A child's first
+frame is set at once, and so is every frame when the viewport changes.
+It will also decide how its children enter and leave, on an item layer
+of its own around each child (not built yet). The app lays out every widget; the display
 only draws the frames
 ([design decision 21](design-decisions.md#21-the-app-lays-out-widgets)).
 

@@ -26,10 +26,16 @@ in a cell of a grid.
 ## Layout
 
 Widgets that place their children. A layout widget owns its children's
-frames: it will slide them to new places with its view's transition, and
-let them enter and leave on layers of its own
-([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them),
-not built yet). Until then, frames change at once.
+frames
+([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)):
+with `.animate(transition)` on its view, its children slide to their new
+places when one is added, removed, or resized, and the layout widgets
+inside it slide theirs the same way unless they have a transition of
+their own. Without it, frames change at once. A child's first frame is
+always set at once, and so is every frame when the viewport changes. To
+make rows slide when they are reordered, give them keys with `Keyed`.
+Letting children enter and leave on layers of the layout widget's own is
+not built yet.
 
 ### Stack
 
