@@ -9,9 +9,9 @@
 //! and the cards are keyed, since they are reordered back to front.
 
 use viewwire_sdk::widgets::{
-    Align, App, Constraints, Element, EventCx, Insets, Keyed, Label, LayoutCx, Length, OneWidget,
-    Press, PressChange, Response, Size, Sizing, Stack, Style, View, ViewExt, Widget, WidgetMut,
-    WidgetPointer, WidgetView,
+    Align, App, Commands, Constraints, Element, EventCx, Insets, Keyed, Label, LayoutCx, Length,
+    OneWidget, Press, PressChange, Response, Size, Sizing, Stack, Style, View, ViewExt, Widget,
+    WidgetMut, WidgetPointer, WidgetView,
 };
 use viewwire_sdk::{
     Color, Font, HorizontalAlignment, Light, Shadow, Transform, Transition, easing, hex,
@@ -247,7 +247,7 @@ fn face(
 impl App for Cards {
     type Message = Msg;
 
-    fn update(&mut self, Msg::Tap(index): Msg) {
+    fn update(&mut self, Msg::Tap(index): Msg, _: &mut Commands<Msg>) {
         if index == self.selected {
             self.flipped[index] = !self.flipped[index];
         } else {

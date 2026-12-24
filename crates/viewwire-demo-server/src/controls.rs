@@ -7,8 +7,8 @@
 //! are computed from the color, so they cannot fall out of step with it.
 
 use viewwire_sdk::widgets::{
-    Align, App, Column, Element, Insets, Label, Length, Row, Sizing, Slider, SliderStyle, Spacer,
-    Stack, Style, Toggle, ToggleStyle, View, ViewExt,
+    Align, App, Column, Commands, Element, Insets, Label, Length, Row, Sizing, Slider, SliderStyle,
+    Spacer, Stack, Style, Toggle, ToggleStyle, View, ViewExt,
 };
 use viewwire_sdk::{Color, Font, HorizontalAlignment, hex, rgba};
 
@@ -105,7 +105,7 @@ fn percent(value: f32) -> String {
 impl App for Controls {
     type Message = Msg;
 
-    fn update(&mut self, msg: Msg) {
+    fn update(&mut self, msg: Msg, _: &mut Commands<Msg>) {
         match msg {
             Msg::Mix(channel, value) => self.color[Controls::index(channel)] = value,
             Msg::Invert(inverted) => self.inverted = inverted,

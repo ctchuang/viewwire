@@ -2,8 +2,8 @@ use viewwire_viewer::Scene;
 
 use super::*;
 use crate::widgets::{
-    Button, ButtonStyle, Column, Grid, ImperativeAdapter, Label, Length, Row, Slider, SliderStyle,
-    Spacer, Toggle, ToggleStyle, Widgets,
+    Button, ButtonStyle, Column, Commands, Grid, ImperativeAdapter, Label, Length, Row, Slider,
+    SliderStyle, Spacer, Toggle, ToggleStyle, Widgets,
 };
 use crate::{PointerEvent, PointerPhase, SceneGraphApp, SceneProxy, Transition, hex};
 
@@ -36,7 +36,7 @@ struct Model {
 impl App for Model {
     type Message = Msg;
 
-    fn update(&mut self, message: Msg) {
+    fn update(&mut self, message: Msg, _: &mut Commands<Msg>) {
         match message {
             Msg::Count => self.count += 1,
             Msg::Nothing => {}
@@ -268,7 +268,7 @@ struct Two;
 impl App for Two {
     type Message = ();
 
-    fn update(&mut self, (): ()) {}
+    fn update(&mut self, (): (), _: &mut Commands<()>) {}
 
     fn view(&self) -> impl View<()> + use<> {
         (Label::new("one"), Label::new("two"))
@@ -288,7 +288,7 @@ struct Swap(bool);
 impl App for Swap {
     type Message = ();
 
-    fn update(&mut self, (): ()) {
+    fn update(&mut self, (): (), _: &mut Commands<()>) {
         self.0 = !self.0;
     }
 
@@ -364,7 +364,7 @@ struct Panel {
 impl App for Panel {
     type Message = PanelMsg;
 
-    fn update(&mut self, message: PanelMsg) {
+    fn update(&mut self, message: PanelMsg, _: &mut Commands<PanelMsg>) {
         match message {
             PanelMsg::Level(level) => self.level = level,
             PanelMsg::On(on) => self.on = on,
@@ -437,7 +437,7 @@ struct Ordered {
 impl App for Ordered {
     type Message = (Vec<u32>, f32);
 
-    fn update(&mut self, (order, fade): (Vec<u32>, f32)) {
+    fn update(&mut self, (order, fade): (Vec<u32>, f32), _: &mut Commands<(Vec<u32>, f32)>) {
         self.order = order;
         self.fade = fade;
     }
@@ -520,4 +520,43 @@ fn keys_are_unique() {
     });
     adapter.start(&mut Cx::new(&mut widgets, &mut ui));
     adapter.update(&mut Cx::new(&mut widgets, &mut ui), (vec![2, 2], 1.0));
+}
+
+/// Adds what it is sent, and asks for 10 more a second after a 1.
+struct Delayed(u32);
+
+impl App for Delayed {
+    type Message = u32;
+
+    fn update(&mut self, amount: u32, commands: &mut Commands<u32>) {
+        self.0 += amount;
+        if amount == 1 {
+            commands.after(Duration::from_secs(1), 10);
+        }
+    }
+
+    fn view(&self) -> impl View<u32> + use<> {
+        Label::new(&self.0.to_string())
+    }
+}
+
+#[test]
+fn a_timer_sends_its_message_when_it_is_due() {
+    let mut widgets = Widgets::new();
+    let mut ui = SceneProxy::new();
+    let mut adapter = ViewAdapter::new(Delayed(0));
+    let root = adapter.start(&mut Cx::new(&mut widgets, &mut ui));
+    widgets.set_root(&mut ui, root);
+    assert_eq!(adapter.tick_interval(), None);
+    adapter.update(&mut Cx::new(&mut widgets, &mut ui), 1);
+    assert_eq!(adapter.tick_interval(), Some(TIMER_RESOLUTION));
+    // Not due yet.
+    adapter.tick(&mut Cx::new(&mut widgets, &mut ui));
+    assert_eq!(adapter.app().0, 1);
+    adapter.expire_timers();
+    adapter.tick(&mut Cx::new(&mut widgets, &mut ui));
+    assert_eq!(adapter.app().0, 11);
+    assert_eq!(adapter.tick_interval(), None);
+    let label = widgets.cast::<Label>(widgets.root().expect("root"));
+    assert_eq!(widgets.widget(label).text(), "11");
 }

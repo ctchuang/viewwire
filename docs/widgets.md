@@ -378,8 +378,8 @@ It implements `App`:
 ```rust
 pub trait App {
     type Message;
-    /// Changes the app's state.
-    fn update(&mut self, msg: Self::Message);
+    /// Changes the app's state, and may ask for commands.
+    fn update(&mut self, msg: Self::Message, commands: &mut Commands<Self::Message>);
     /// Describes the widgets for the app's state.
     fn view(&self) -> impl View<Self::Message> + use<Self>;
 }
@@ -387,7 +387,7 @@ pub trait App {
 impl App for Counter {
     type Message = Msg;
 
-    fn update(&mut self, msg: Msg) {
+    fn update(&mut self, msg: Msg, _: &mut Commands<Msg>) {
         match msg {
             Msg::Add => self.count += 1,
         }
@@ -427,6 +427,18 @@ What the viewer moves by itself stays the widget's. A slider takes the
 value in the app's state, which follows the viewer with each message; a
 scroll view sends no messages, so its view describes only its axis, and
 where it is scrolled stays as the viewer left it.
+
+### Commands
+
+What `update` cannot do by changing the state, it asks for with
+**commands**, as Elm's `update` returns a `Cmd`. The framework carries
+them out after `update` returns, and each ends in a message to the app.
+`commands.after(delay, msg)` sends `msg` after `delay`: an app that
+starts an animation the viewer plays learns that it is over. The app
+holds no timer, so a test can make the timers due at once
+(`ViewAdapter::expire_timers`). A message for something that can be
+undone first, such as closing an app that the user opens again before it
+is gone, carries which one it is for, so that a stale one is ignored.
 
 ### The loop
 

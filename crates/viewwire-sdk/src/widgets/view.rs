@@ -15,7 +15,7 @@
 //! different types in one place.
 //!
 //! ```
-//! use viewwire_sdk::widgets::{Button, ButtonStyle, Column, Label, View, App, ViewExt};
+//! use viewwire_sdk::widgets::{App, Button, ButtonStyle, Column, Commands, Label, View, ViewExt};
 //! use viewwire_sdk::hex;
 //!
 //! struct Counter(u32);
@@ -23,7 +23,7 @@
 //! impl App for Counter {
 //!     type Message = ();
 //!
-//!     fn update(&mut self, (): ()) {
+//!     fn update(&mut self, (): (), _: &mut Commands<()>) {
 //!         self.0 += 1;
 //!     }
 //!
@@ -50,9 +50,9 @@
 use std::any::Any;
 use std::collections::HashMap;
 use std::hash::Hash;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use super::{Cell, Cx, ImperativeApp, Sizing, Style, Widget, WidgetId, WidgetMut};
+use super::{Cell, Commands, Cx, ImperativeApp, Sizing, Style, Widget, WidgetId, WidgetMut};
 use crate::Transition;
 
 /// A description of widgets: none, one, or several in a row.
@@ -635,8 +635,10 @@ pub trait App: Send + 'static {
     /// What the app's widgets send it, such as which key was tapped.
     type Message: Send + 'static;
 
-    /// Handles a message a widget sent, by changing the app's state.
-    fn update(&mut self, message: Self::Message);
+    /// Handles a message, by changing the app's state. A message comes
+    /// from a widget, or from a command that an earlier `update` gave
+    /// `commands`.
+    fn update(&mut self, message: Self::Message, commands: &mut Commands<Self::Message>);
 
     /// The widgets for the app's state: one widget, which fills the
     /// viewport. It is called at the start and after every message and
@@ -658,15 +660,47 @@ pub struct ViewAdapter<A: App> {
     app: A,
     /// The view the widgets match, and the widget it describes.
     shown: Option<(AnyView<A::Message>, WidgetId)>,
+    /// Messages to send when they are due, in the order they were asked
+    /// for.
+    timers: Vec<(Instant, A::Message)>,
 }
+
+/// How often pending timers are checked: they fire up to this late.
+const TIMER_RESOLUTION: Duration = Duration::from_millis(10);
 
 impl<A: App> ViewAdapter<A> {
     pub fn new(app: A) -> ViewAdapter<A> {
-        ViewAdapter { app, shown: None }
+        ViewAdapter {
+            app,
+            shown: None,
+            timers: Vec::new(),
+        }
     }
 
     pub fn app(&self) -> &A {
         &self.app
+    }
+
+    /// Makes every pending timer due, so that the next tick sends its
+    /// message, as tests do instead of waiting.
+    pub fn expire_timers(&mut self) {
+        let now = Instant::now();
+        for (due, _) in &mut self.timers {
+            *due = now;
+        }
+    }
+
+    /// Lets the app handle `message`, and keeps the commands it gives.
+    fn handle(&mut self, message: A::Message) {
+        let mut commands = Commands::new();
+        self.app.update(message, &mut commands);
+        let now = Instant::now();
+        self.timers.extend(
+            commands
+                .timers
+                .into_iter()
+                .map(|(delay, message)| (now + delay, message)),
+        );
     }
 
     fn reconcile(&mut self, cx: &mut Cx<'_, A::Message>) {
@@ -703,15 +737,24 @@ impl<A: App> ImperativeApp for ViewAdapter<A> {
     }
 
     fn update(&mut self, cx: &mut Cx<'_, A::Message>, message: A::Message) {
-        self.app.update(message);
+        self.handle(message);
         self.reconcile(cx);
     }
 
     fn tick_interval(&self) -> Option<Duration> {
-        self.app.tick_interval()
+        let timers = (!self.timers.is_empty()).then_some(TIMER_RESOLUTION);
+        self.app.tick_interval().into_iter().chain(timers).min()
     }
 
     fn tick(&mut self, cx: &mut Cx<'_, A::Message>) {
+        let now = Instant::now();
+        let (due, pending) = std::mem::take(&mut self.timers)
+            .into_iter()
+            .partition::<Vec<_>, _>(|(due, _)| *due <= now);
+        self.timers = pending;
+        for (_, message) in due {
+            self.handle(message);
+        }
         self.app.tick();
         self.reconcile(cx);
     }

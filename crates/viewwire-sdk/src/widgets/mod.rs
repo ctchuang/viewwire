@@ -31,6 +31,7 @@
 mod app;
 mod app_view;
 mod button;
+mod commands;
 mod drag;
 mod grid;
 mod image;
@@ -51,6 +52,7 @@ mod view;
 pub use app::{Cx, ImperativeAdapter, ImperativeApp};
 pub use app_view::AppView;
 pub use button::{Button, ButtonStyle};
+pub use commands::Commands;
 pub use drag::{DRAG_SLOP, Drag, DragChange};
 pub use grid::{Cell, Grid, GridLayout};
 pub use image::Image;

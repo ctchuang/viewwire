@@ -46,6 +46,9 @@ a one-line summary.
 - The functions given to `Slider::on_change` and `Toggle::on_change` must
   be `Sync`, since a slider or a toggle is now also a view, which is
   copied into its widget.
+- Commands: an `App`'s `update` is given `Commands`, with which it asks
+  for work outside its state; `commands.after(delay, message)` sends the
+  app a message later.
 - The app traits are named after how an app is written (design decision
   17): `App` is now `SceneGraphApp`, the lowest level, written with
   layers; `WidgetApp` is `ImperativeApp`, and `AppAdapter` is
