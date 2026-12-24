@@ -1,4 +1,9 @@
-use super::{Constraints, EventCx, LayoutCx, Response, Size, Widget, WidgetMut, WidgetPointer};
+use std::sync::Arc;
+
+use super::{
+    Constraints, EventCx, LayoutCx, OneWidget, Response, Size, Widget, WidgetMut, WidgetPointer,
+    WidgetView,
+};
 use crate::{
     Color, GestureEvent, GesturePhase, GestureValue, LayerId, PointerPhase, Props, SceneProxy,
     Shadow, Transform, rect, rgba,
@@ -21,7 +26,7 @@ const TRACK_HEIGHT: f32 = 4.0;
 /// The slider's width unless its sizing says otherwise.
 const DEFAULT_WIDTH: f32 = 200.0;
 
-type OnChange<M> = Box<dyn Fn(f32) -> M + Send>;
+type OnChange<M> = Arc<dyn Fn(f32) -> M + Send + Sync>;
 
 /// Chooses a value from 0 to 1 by dragging a knob along a track, or by
 /// pressing the track where the value should be. Sends a message each time
@@ -61,8 +66,8 @@ impl<M> Slider<M> {
     }
 
     /// The message to send with the new value when the value changes.
-    pub fn on_change(mut self, message: impl Fn(f32) -> M + Send + 'static) -> Slider<M> {
-        self.on_change = Some(Box::new(message));
+    pub fn on_change(mut self, message: impl Fn(f32) -> M + Send + Sync + 'static) -> Slider<M> {
+        self.on_change = Some(Arc::new(message));
         self
     }
 
@@ -179,6 +184,29 @@ impl<M: Send + 'static> WidgetMut<'_, Slider<M>, M> {
         let (slider, ui) = self.widget_and_ui();
         slider.style = style;
         slider.color(ui);
+    }
+}
+
+impl<M: 'static> OneWidget for Slider<M> {}
+
+impl<M: Send + 'static> WidgetView<M> for Slider<M> {
+    type Widget = Slider<M>;
+
+    fn make_widget(&self) -> Slider<M> {
+        let mut widget = Slider::new(self.value, self.style);
+        widget.on_change = self.on_change.clone();
+        widget
+    }
+
+    /// The widget takes the value of the app's state. The viewer moves the
+    /// widget's value first and the state follows with each message, so
+    /// the two agree unless the app chose another value.
+    fn reconcile_widget(&self, previous: &Slider<M>, widget: &mut WidgetMut<'_, Slider<M>, M>) {
+        widget.set_value(self.value);
+        if self.style != previous.style {
+            widget.set_style(self.style);
+        }
+        widget.widget().on_change = self.on_change.clone();
     }
 }
 

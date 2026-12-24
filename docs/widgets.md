@@ -399,6 +399,7 @@ is not disturbed.
 | `Vec` of views | The widgets of each; a view takes over the widget of the view that had its place |
 | `Option` of a view | Its widgets, or none |
 | `AnyView` | A view of any type; when the type changes, the widgets are replaced |
+| `Cell::at(row, column).with(view)` | The view's widget, in that cell of the grid it is a child of |
 
 A widget becomes a view by implementing `WidgetView`: how to make the
 widget, and how to change one to match a newer description. `ViewAdapter`
@@ -407,8 +408,7 @@ tree, which stays available.
 
 Not yet: keys, so that a list keeps each row's widget when rows are
 inserted or reordered; skipping views whose inputs did not change; and
-views for the widgets other than labels, buttons, stacks, rows, columns,
-and spacers.
+views for images, scroll views, particles, app views, and layers.
 
 ## Widget trait
 

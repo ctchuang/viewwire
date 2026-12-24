@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use super::{Constraints, Insets, LayoutCx, Size, Widget, WidgetId, WidgetMut};
+use super::{
+    Constraints, InCell, Insets, LayoutCx, OneWidget, Size, Widget, WidgetId, WidgetMut, WidgetView,
+};
 use crate::{Rect, rect};
 
 /// A position in a grid, possibly spanning several rows or columns.
@@ -36,6 +38,11 @@ impl Cell {
         self.row_span = rows;
         self.column_span = columns;
         self
+    }
+
+    /// A view of the widget of `view` in this cell of a grid.
+    pub fn with<V>(self, view: V) -> InCell<V> {
+        InCell::new(self, view)
     }
 }
 
@@ -203,6 +210,46 @@ impl<M: 'static> WidgetMut<'_, Grid, M> {
         grid.layout.frame(Rect::default(), cell);
         grid.cells.insert(child.into(), cell);
         self.request_layout();
+    }
+}
+
+impl OneWidget for Grid {}
+
+impl<M: 'static> WidgetView<M> for Grid {
+    type Widget = Grid;
+
+    const USES_CELLS: bool = true;
+
+    fn make_widget(&self) -> Grid {
+        self.clone()
+    }
+
+    fn reconcile_widget(&self, _previous: &Grid, widget: &mut WidgetMut<'_, Grid, M>) {
+        let grid = widget.widget();
+        if (grid.layout, grid.padding) != (self.layout, self.padding) {
+            grid.layout = self.layout;
+            grid.padding = self.padding;
+            widget.request_layout();
+        }
+    }
+
+    fn set_cells(
+        &self,
+        widget: &mut WidgetMut<'_, Grid, M>,
+        children: &[(WidgetId, Option<Cell>)],
+    ) {
+        let cells: HashMap<WidgetId, Cell> = children
+            .iter()
+            .filter_map(|&(child, cell)| Some((child, cell?)))
+            .collect();
+        for cell in cells.values() {
+            // Panics if the cell is outside.
+            self.layout.frame(Rect::default(), *cell);
+        }
+        if widget.widget().cells != cells {
+            widget.widget().cells = cells;
+            widget.request_layout();
+        }
     }
 }
 

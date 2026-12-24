@@ -50,7 +50,7 @@
 use std::any::Any;
 use std::time::Duration;
 
-use super::{Cx, Sizing, Style, Widget, WidgetApp, WidgetId, WidgetMut};
+use super::{Cell, Cx, Sizing, Style, Widget, WidgetApp, WidgetId, WidgetMut};
 
 /// A description of widgets: none, one, or several in a row.
 ///
@@ -60,6 +60,12 @@ use super::{Cx, Sizing, Style, Widget, WidgetApp, WidgetId, WidgetMut};
 pub trait View<M>: Send + 'static {
     /// How many widgets the view describes, not counting their descendants.
     fn count(&self) -> usize;
+
+    /// Adds, for each widget the view describes, the cell it asks for in a
+    /// grid, if any.
+    fn cells(&self, cells: &mut Vec<Option<Cell>>) {
+        cells.extend(std::iter::repeat_n(None, self.count()));
+    }
 
     /// Makes the widgets, and adds them to `widgets`.
     fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>);
@@ -88,9 +94,21 @@ pub trait WidgetView<M>: OneWidget {
 
     fn make_widget(&self) -> Self::Widget;
 
+    /// Whether the widget places its children in the cells they ask for
+    /// with [`Cell::with`], so that [`WidgetView::set_cells`] is called.
+    const USES_CELLS: bool = false;
+
     /// Changes in `widget`, which matches `previous`, what differs in this
     /// description.
     fn reconcile_widget(&self, previous: &Self, widget: &mut WidgetMut<'_, Self::Widget, M>);
+
+    /// Gives the widget its children and the cell each asks for.
+    fn set_cells(
+        &self,
+        _widget: &mut WidgetMut<'_, Self::Widget, M>,
+        _children: &[(WidgetId, Option<Cell>)],
+    ) {
+    }
 }
 
 impl<M: 'static, W: OneWidget + WidgetView<M>> View<M> for W {
@@ -179,6 +197,24 @@ pub trait ViewExt: OneWidget {
 
 impl<W: OneWidget> ViewExt for W {}
 
+impl<W, C> Element<W, C> {
+    /// Tells a widget that uses them the cells its children ask for.
+    fn set_cells<M: 'static>(&self, cx: &mut Cx<'_, M>, id: WidgetId, children: &[WidgetId])
+    where
+        W: WidgetView<M>,
+        C: View<M>,
+    {
+        if !W::USES_CELLS {
+            return;
+        }
+        let mut cells = Vec::with_capacity(children.len());
+        self.children.cells(&mut cells);
+        let children: Vec<_> = children.iter().copied().zip(cells).collect();
+        let widget = cx.widgets().cast::<W::Widget>(id);
+        self.widget.set_cells(&mut cx.get(widget), &children);
+    }
+}
+
 impl<M: 'static, W: WidgetView<M>, C: View<M>> View<M> for Element<W, C> {
     fn count(&self) -> usize {
         1
@@ -197,6 +233,7 @@ impl<M: 'static, W: WidgetView<M>, C: View<M>> View<M> for Element<W, C> {
         if !children.is_empty() {
             cx.set_children(id, &children);
         }
+        self.set_cells(cx, id, &children);
         widgets.push(id);
     }
 
@@ -228,6 +265,7 @@ impl<M: 'static, W: WidgetView<M>, C: View<M>> View<M> for Element<W, C> {
         if children != before {
             cx.set_children(id, &children);
         }
+        self.set_cells(cx, id, &children);
         widgets.push(id);
     }
 }
@@ -261,6 +299,10 @@ macro_rules! tuple_view {
         impl<M: 'static, $($name: View<M>),+> View<M> for ($($name,)+) {
             fn count(&self) -> usize {
                 0 $(+ self.$index.count())+
+            }
+
+            fn cells(&self, cells: &mut Vec<Option<Cell>>) {
+                $(self.$index.cells(cells);)+
             }
 
             fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
@@ -301,6 +343,12 @@ impl<M: 'static, V: View<M>> View<M> for Vec<V> {
         self.iter().map(View::count).sum()
     }
 
+    fn cells(&self, cells: &mut Vec<Option<Cell>>) {
+        for view in self {
+            view.cells(cells);
+        }
+    }
+
     fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
         for view in self {
             view.build(cx, widgets);
@@ -331,6 +379,12 @@ impl<M: 'static, V: View<M>> View<M> for Option<V> {
         self.as_ref().map_or(0, View::count)
     }
 
+    fn cells(&self, cells: &mut Vec<Option<Cell>>) {
+        if let Some(view) = self {
+            view.cells(cells);
+        }
+    }
+
     fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
         if let Some(view) = self {
             view.build(cx, widgets);
@@ -353,10 +407,49 @@ impl<M: 'static, V: View<M>> View<M> for Option<V> {
     }
 }
 
+/// The widgets of a view, each in a cell of a grid, made by
+/// [`Cell::with`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct InCell<V> {
+    cell: Cell,
+    view: V,
+}
+
+impl<V> InCell<V> {
+    pub(super) fn new(cell: Cell, view: V) -> InCell<V> {
+        InCell { cell, view }
+    }
+}
+
+impl<M: 'static, V: View<M>> View<M> for InCell<V> {
+    fn count(&self) -> usize {
+        self.view.count()
+    }
+
+    fn cells(&self, cells: &mut Vec<Option<Cell>>) {
+        cells.extend(std::iter::repeat_n(Some(self.cell), self.count()));
+    }
+
+    fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
+        self.view.build(cx, widgets);
+    }
+
+    fn reconcile(
+        &self,
+        previous: &Self,
+        cx: &mut Cx<'_, M>,
+        old: &mut dyn Iterator<Item = WidgetId>,
+        widgets: &mut Vec<WidgetId>,
+    ) {
+        self.view.reconcile(&previous.view, cx, old, widgets);
+    }
+}
+
 /// A [`View`] whose type is not known.
 trait Erased<M>: Send {
     fn as_any(&self) -> &dyn Any;
     fn erased_count(&self) -> usize;
+    fn erased_cells(&self, cells: &mut Vec<Option<Cell>>);
     fn erased_build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>);
     fn erased_reconcile(
         &self,
@@ -374,6 +467,10 @@ impl<M: 'static, V: View<M>> Erased<M> for V {
 
     fn erased_count(&self) -> usize {
         View::count(self)
+    }
+
+    fn erased_cells(&self, cells: &mut Vec<Option<Cell>>) {
+        View::cells(self, cells);
     }
 
     fn erased_build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
@@ -411,6 +508,10 @@ impl<M: 'static> AnyView<M> {
 impl<M: 'static> View<M> for AnyView<M> {
     fn count(&self) -> usize {
         self.0.erased_count()
+    }
+
+    fn cells(&self, cells: &mut Vec<Option<Cell>>) {
+        self.0.erased_cells(cells);
     }
 
     fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {

@@ -14,8 +14,9 @@ a one-line summary.
 - Views: an app that implements `ViewApp` describes its widgets for its
   state in `view`, and after every message the widgets are reconciled
   with the new description, changing only what differs (design decision
-  16). Labels, buttons, stacks, rows, columns, and spacers are views;
-  tuples, `Vec`, `Option`, and `AnyView` combine them.
+  16). Labels, buttons, sliders, toggles, stacks, rows, columns, grids,
+  and spacers are views; tuples, `Vec`, `Option`, and `AnyView` combine
+  them, and `Cell::with` puts a view in a cell of a grid.
 - Relative gesture values, snap points, and taps: a value that moves with
   the pointer from where it is, settles on the nearest snap point when
   released, or moves to the next on a tap, with a transition (design
@@ -38,6 +39,9 @@ a one-line summary.
 - `Toggle` flips on the viewer as soon as it is tapped, and its knob can
   be dragged across; the app hears where it settled.
 - The Controls app has a toggle that inverts the color.
+- The functions given to `Slider::on_change` and `Toggle::on_change` must
+  be `Sync`, since a slider or a toggle is now also a view, which is
+  copied into its widget.
 
 ## [0.2.0] - 2026-12-24
 

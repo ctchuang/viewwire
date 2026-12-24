@@ -2,7 +2,8 @@ use viewwire_viewer::Scene;
 
 use super::*;
 use crate::widgets::{
-    AppAdapter, Button, ButtonStyle, Column, Label, Length, Row, Spacer, Widgets,
+    AppAdapter, Button, ButtonStyle, Column, Grid, Label, Length, Row, Slider, SliderStyle, Spacer,
+    Toggle, ToggleStyle, Widgets,
 };
 use crate::{App, PointerEvent, PointerPhase, SceneProxy, hex};
 
@@ -331,4 +332,97 @@ fn the_root_can_be_replaced() {
     adapter.tick(&mut Cx::new(&mut widgets, &mut ui));
     assert!(!widgets.exists(column));
     assert_eq!(widgets.len(), 1);
+}
+
+const SLIDER: SliderStyle = SliderStyle {
+    track: hex(0x444444),
+    fill: hex(0x3388ff),
+    knob: hex(0xffffff),
+};
+
+const TOGGLE: ToggleStyle = ToggleStyle {
+    off: hex(0x444444),
+    on: hex(0x33cc66),
+    knob: hex(0xffffff),
+};
+
+#[derive(Clone, Debug, PartialEq)]
+enum PanelMsg {
+    Level(f32),
+    On(bool),
+    Corner(u32),
+}
+
+/// A grid of two by two with a slider, a toggle, and a label whose cell
+/// changes.
+struct Panel {
+    level: f32,
+    on: bool,
+    corner: u32,
+}
+
+impl ViewApp for Panel {
+    type Message = PanelMsg;
+
+    fn update(&mut self, message: PanelMsg) {
+        match message {
+            PanelMsg::Level(level) => self.level = level,
+            PanelMsg::On(on) => self.on = on,
+            PanelMsg::Corner(corner) => self.corner = corner,
+        }
+    }
+
+    fn view(&self) -> impl View<PanelMsg> + use<> {
+        Grid::new(2, 2, 0.0).children((
+            Slider::new(self.level, SLIDER).on_change(PanelMsg::Level),
+            Cell::at(self.corner, 1).with(Label::new("corner")),
+            Toggle::new(self.on, TOGGLE).on_change(PanelMsg::On),
+        ))
+    }
+}
+
+#[test]
+fn a_grid_a_slider_and_a_toggle_follow_the_view() {
+    let mut widgets = Widgets::new();
+    let mut ui = SceneProxy::new();
+    let mut scene = Scene::new();
+    let mut adapter = ViewAdapter::new(Panel {
+        level: 0.25,
+        on: false,
+        corner: 1,
+    });
+    let grid = adapter.start(&mut Cx::new(&mut widgets, &mut ui));
+    widgets.set_root(&mut ui, grid);
+    let mut send = |widgets: &mut Widgets<PanelMsg>, message: Option<PanelMsg>| {
+        if let Some(message) = message {
+            adapter.update(&mut Cx::new(widgets, &mut ui), message);
+        }
+        widgets.layout(&mut ui);
+        if let Some(transaction) = ui.take_transaction() {
+            scene.apply(&transaction, 0.0).expect("valid");
+        }
+    };
+    send(&mut widgets, None);
+
+    let children = widgets.children(grid).to_vec();
+    let slider = widgets.cast::<Slider<PanelMsg>>(children[0]);
+    let toggle = widgets.cast::<Toggle<PanelMsg>>(children[2]);
+    // The slider and the toggle take the cells in their order among the
+    // children; the label has the cell it asks for.
+    let area = widgets.frame(grid);
+    let (middle_x, middle_y) = (area.width / 2.0, area.height / 2.0);
+    assert!(widgets.frame(slider).x < middle_x && widgets.frame(slider).y < middle_y);
+    assert!(widgets.frame(children[1]).x >= middle_x);
+    assert!(widgets.frame(children[1]).y >= middle_y);
+    assert!(widgets.frame(toggle).x < middle_x && widgets.frame(toggle).y >= middle_y);
+    assert_eq!(widgets.widget(slider).value(), 0.25);
+    assert!(!widgets.widget(toggle).is_on());
+
+    send(&mut widgets, Some(PanelMsg::Level(0.75)));
+    send(&mut widgets, Some(PanelMsg::On(true)));
+    send(&mut widgets, Some(PanelMsg::Corner(0)));
+    assert_eq!(widgets.children(grid), children);
+    assert_eq!(widgets.widget(slider).value(), 0.75);
+    assert!(widgets.widget(toggle).is_on());
+    assert!(widgets.frame(children[1]).y < middle_y);
 }

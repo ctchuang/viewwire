@@ -1,4 +1,9 @@
-use super::{Constraints, EventCx, LayoutCx, Response, Size, Widget, WidgetMut, WidgetPointer};
+use std::sync::Arc;
+
+use super::{
+    Constraints, EventCx, LayoutCx, OneWidget, Response, Size, Widget, WidgetMut, WidgetPointer,
+    WidgetView,
+};
 use crate::{
     Color, GestureEvent, GesturePhase, GestureValue, LayerId, PointerPhase, Props, SceneProxy,
     Shadow, Transform, Transition, easing, rect, rgba,
@@ -22,7 +27,7 @@ const TRAVEL: f32 = WIDTH - 2.0 * INSET - KNOB;
 /// The knob sliding across, and the track changing color.
 const SWITCH: Transition = Transition::new(200, easing::EASE_IN_OUT);
 
-type OnChange<M> = Box<dyn Fn(bool) -> M + Send>;
+type OnChange<M> = Arc<dyn Fn(bool) -> M + Send + Sync>;
 
 /// A switch that is on or off, and flips when tapped. Its knob can also be
 /// dragged across. Sends a message with the new state each time it flips.
@@ -49,8 +54,8 @@ impl<M> Toggle<M> {
     }
 
     /// The message to send with the new state when the toggle flips.
-    pub fn on_change(mut self, message: impl Fn(bool) -> M + Send + 'static) -> Toggle<M> {
-        self.on_change = Some(Box::new(message));
+    pub fn on_change(mut self, message: impl Fn(bool) -> M + Send + Sync + 'static) -> Toggle<M> {
+        self.on_change = Some(Arc::new(message));
         self
     }
 
@@ -145,6 +150,29 @@ impl<M: Send + 'static> WidgetMut<'_, Toggle<M>, M> {
             ui.set(knob, Props::new().background_color(style.knob));
         }
         toggle.set_gesture_value(ui);
+    }
+}
+
+impl<M: 'static> OneWidget for Toggle<M> {}
+
+impl<M: Send + 'static> WidgetView<M> for Toggle<M> {
+    type Widget = Toggle<M>;
+
+    fn make_widget(&self) -> Toggle<M> {
+        let mut widget = Toggle::new(self.on, self.style);
+        widget.on_change = self.on_change.clone();
+        widget
+    }
+
+    /// The widget takes the value of the app's state. The viewer moves the
+    /// widget's value first and the state follows with each message, so
+    /// the two agree unless the app chose another value.
+    fn reconcile_widget(&self, previous: &Toggle<M>, widget: &mut WidgetMut<'_, Toggle<M>, M>) {
+        widget.set_on(self.on);
+        if self.style != previous.style {
+            widget.set_style(self.style);
+        }
+        widget.widget().on_change = self.on_change.clone();
     }
 }
 
