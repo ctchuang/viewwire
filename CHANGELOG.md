@@ -39,6 +39,8 @@ a one-line summary.
 - `Toggle` flips on the viewer as soon as it is tapped, and its knob can
   be dragged across; the app hears where it settled.
 - The Controls app has a toggle that inverts the color.
+- The calculator and the Controls app are written as views of their
+  state.
 - The functions given to `Slider::on_change` and `Toggle::on_change` must
   be `Sync`, since a slider or a toggle is now also a view, which is
   copied into its widget.

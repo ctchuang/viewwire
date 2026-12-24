@@ -153,9 +153,13 @@ measures and places its children its own way.
 
 - **Calculator.** A `Column` with a padded, rounded background holds a
   `Stack` for the screen, with a right-aligned `Label`, and a `Grid` of
-  round `Button`s. Each button sends `Msg::Key(key)`. The app handles a
-  key, then sets the label's text and the operator buttons' styles. No
-  layer is named, and no button sees another button's events.
+  round `Button`s. Each button sends its key. The app is a
+  [view](#views) of the calculator's state: `update` handles the key, and
+  the label's text and the operator buttons' styles follow. No layer is
+  named, and no button sees another button's events.
+- **Controls.** Also a view: rows of a name, a `Slider`, and a percentage,
+  and a `Toggle`, in a `Column` under a swatch. The swatch's color and
+  the percentages are computed from the color the sliders mix.
 - **3D cards.** A `Stack` with perspective and a light for its children
   holds a custom `Card` widget per card, which lays two `Label` faces with
   hidden backs over each other. The cover flow is each card's transform,
