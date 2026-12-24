@@ -2058,7 +2058,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "viewwire-demo-server"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "image",
@@ -2071,7 +2071,7 @@ dependencies = [
 
 [[package]]
 name = "viewwire-protocol"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "prost",
  "prost-build",
@@ -2080,7 +2080,7 @@ dependencies = [
 
 [[package]]
 name = "viewwire-sdk"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "prost",
  "viewwire-protocol",
@@ -2089,14 +2089,14 @@ dependencies = [
 
 [[package]]
 name = "viewwire-viewer"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "viewwire-protocol",
 ]
 
 [[package]]
 name = "viewwire-web"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "console_error_panic_hook",
  "js-sys",

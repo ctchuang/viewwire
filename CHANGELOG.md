@@ -9,6 +9,12 @@ a one-line summary.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+Views: apps describe their widgets for their state, and the framework
+changes only what differs; updates ask for commands such as timers, and
+animated views glide knobs and colors on the viewer.
+
 ### Added
 
 - Views: an app that implements `App` describes its widgets for its
@@ -447,7 +453,8 @@ First version: the protocol, a viewer core, and a WebGL web viewer.
   WebSocket, reconnecting when the connection drops.
 - `viewwire-demo-server`: serves the viewer and runs an animation demo.
 
-[Unreleased]: https://github.com/wireos-dev/viewwire/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/wireos-dev/viewwire/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/wireos-dev/viewwire/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/wireos-dev/viewwire/compare/v0.1.7...v0.2.0
 [0.1.7]: https://github.com/wireos-dev/viewwire/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/wireos-dev/viewwire/compare/v0.1.5...v0.1.6
