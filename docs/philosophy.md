@@ -20,8 +20,13 @@ These names are used throughout the documents and the code:
 | **connection**, **transport** | The channel between an app and a viewer | |
 | **bundled app** | An app installed on the device together with a native viewer (principle 1) | local mode |
 
-Client and server describe who listens and who connects on the network,
-which can change, not what each end does, so they do not name the roles.
+The two roles are not called client and server. On a network, the server
+is the end that waits for connections and the client is the end that
+opens one, which says nothing about which end draws the UI and which runs
+the logic. It can also go either way: the web viewer connects to the app,
+but a viewer could just as well wait for an app to connect to it, as a
+television might. App and viewer name what each end does, whichever end
+connects.
 Within the app side, an app that runs another app inside one of its layers
 is that app's **host**.
 
