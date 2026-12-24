@@ -713,6 +713,12 @@ impl<A: App> ViewAdapter<A> {
         &self.app
     }
 
+    /// The app, to change it outside an event, as tests do; the widgets
+    /// match it again at the next tick.
+    pub fn app_mut(&mut self) -> &mut A {
+        &mut self.app
+    }
+
     /// Makes every pending timer due, so that the next tick sends its
     /// message, as tests do instead of waiting.
     pub fn expire_timers(&mut self) {

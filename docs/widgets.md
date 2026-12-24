@@ -554,10 +554,12 @@ widget, and how to change one to match a newer description. `ViewAdapter`
 runs an `App` as an `ImperativeApp`, so views are a layer over the widget
 tree, which stays available.
 
+`AppView::running(start)` runs the app that `start` makes from when its
+widget is built until it is removed, so an app view's view needs no
+command to start or stop an app: showing it is enough.
+
 Not yet: skipping views whose inputs did not change; views for images,
-particles, app views, and layers; and animations that start from a
-given value, or one-off commands such as a burst of particles, which
-the launcher needs.
+particles, and layers.
 
 ## Widget trait
 

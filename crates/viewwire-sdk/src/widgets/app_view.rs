@@ -1,9 +1,17 @@
+use std::sync::Arc;
 use std::time::Duration;
 
-use super::{Constraints, EventCx, LayoutCx, Response, Size, Widget, WidgetMut, WidgetPointer};
-use crate::{
-    Embedded, GestureEvent, IntoSceneGraphApp, PointerEvent, PointerPhase, SceneProxy, rect,
+use super::{
+    Constraints, EventCx, LayoutCx, OneWidget, Response, Size, Widget, WidgetMut, WidgetPointer,
+    WidgetView,
 };
+use crate::{
+    Embedded, GestureEvent, IntoSceneGraphApp, LayerId, PointerEvent, PointerPhase, SceneGraphApp,
+    SceneProxy, rect,
+};
+
+/// Makes the app that an [`AppView`] runs when it is mounted.
+type Start = Arc<dyn Fn() -> Box<dyn SceneGraphApp> + Send + Sync>;
 
 /// Runs another app inside it, as if that app had a viewer the widget's
 /// size: the widget form of [`Embedded`].
@@ -18,9 +26,15 @@ use crate::{
 /// are right while the widget has no transform; a host may animate one, for
 /// example to grow the app out of an icon, as long as it ends at the
 /// identity.
+///
+/// As a view, `AppView::running(start)` runs the app that `start` makes
+/// from when its widget is built until it is removed; to run another app,
+/// give the view a new key.
 #[derive(Default)]
 pub struct AppView {
     app: Option<Embedded>,
+    /// What to run when the widget is mounted.
+    start: Option<Start>,
     size: Size,
     /// The pointers over the app that are not down, which it is told about
     /// when they leave.
@@ -31,6 +45,14 @@ impl AppView {
     /// A view running nothing yet.
     pub fn new() -> AppView {
         AppView::default()
+    }
+
+    /// A view that runs the app `start` makes as soon as it is mounted.
+    pub fn running<A: IntoSceneGraphApp>(start: impl Fn() -> A + Send + Sync + 'static) -> AppView {
+        AppView {
+            start: Some(Arc::new(move || start().into_scene_graph_app())),
+            ..AppView::default()
+        }
     }
 
     pub fn is_running(&self) -> bool {
@@ -52,6 +74,18 @@ impl AppView {
 }
 
 impl<M: 'static> Widget<M> for AppView {
+    fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
+        if let Some(start) = self.start.take() {
+            // Layout gives the app its size.
+            self.app = Some(Embedded::start(
+                start(),
+                ui,
+                layer,
+                rect(0.0, 0.0, 0.0, 0.0),
+            ));
+        }
+    }
+
     fn measure(&mut self, cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
         assert!(
             cx.children().is_empty(),
@@ -130,6 +164,22 @@ impl<M: 'static> Widget<M> for AppView {
             app.stop(ui);
         }
     }
+}
+
+impl OneWidget for AppView {}
+
+impl<M: 'static> WidgetView<M> for AppView {
+    type Widget = AppView;
+
+    fn make_widget(&self) -> AppView {
+        AppView {
+            start: self.start.clone(),
+            ..AppView::default()
+        }
+    }
+
+    /// The app keeps running: another one needs another widget.
+    fn reconcile_widget(&self, _previous: &Self, _widget: &mut WidgetMut<'_, AppView, M>) {}
 }
 
 impl<M: 'static> WidgetMut<'_, AppView, M> {
@@ -302,5 +352,63 @@ mod tests {
         widgets.get(&mut ui, view).stop();
         assert_eq!(ui.layer_count(), 1);
         assert!(!widgets.widget(view).is_running());
+    }
+
+    /// Shows an app view, which runs an app, while `shown`.
+    struct Host {
+        shown: bool,
+        log: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl crate::App for Host {
+        type Message = ();
+
+        fn update(&mut self, (): (), _: &mut crate::widgets::Commands<()>) {}
+
+        fn view(&self) -> impl crate::widgets::View<()> + use<> {
+            use crate::widgets::ViewExt;
+            let log = self.log.clone();
+            Stack::new()
+                .sizing(Sizing::FILL)
+                .children(self.shown.then(|| {
+                    AppView::running(move || {
+                        Box::new(Recorder {
+                            root: None,
+                            log: log.clone(),
+                        }) as Box<dyn SceneGraphApp>
+                    })
+                    .sizing(Sizing::FILL)
+                }))
+        }
+    }
+
+    #[test]
+    fn a_view_runs_its_app_while_it_is_shown() {
+        use crate::widgets::{ImperativeAdapter, ViewAdapter};
+        let mut ui = SceneProxy::new();
+        ui.set_viewport(200.0, 100.0);
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let mut app = ImperativeAdapter::new(ViewAdapter::new(Host {
+            shown: true,
+            log: log.clone(),
+        }));
+        app.start(&mut ui);
+        let mut scene = Scene::new();
+        scene
+            .apply(&ui.take_transaction().unwrap(), 0.0)
+            .expect("valid");
+        // Started at no size, then laid out.
+        assert_eq!(*log.lock().unwrap(), ["viewport 0 0", "viewport 200 100"]);
+        let layers = scene.layer_count();
+        assert!(app.tick_interval().is_some());
+
+        // Hiding the view stops the app and removes its layers.
+        app.app_mut().app_mut().shown = false;
+        app.tick(&mut ui);
+        scene
+            .apply(&ui.take_transaction().unwrap(), 0.0)
+            .expect("valid");
+        assert!(scene.layer_count() < layers);
+        assert_eq!(app.tick_interval(), None);
     }
 }
