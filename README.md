@@ -45,16 +45,14 @@ More in [docs/philosophy.md](docs/philosophy.md).
 
 The quickest way is the demo at <https://demo.wireos.dev/>.
 
-To run it yourself, you need Rust, the `wasm32-unknown-unknown` target,
-and the `wasm-bindgen` CLI at the version pinned in
-`crates/viewwire-web/Cargo.toml`.
+The demo is [WireOS](https://github.com/wireos-dev/wireos), which runs a launcher and each
+app in a process of its own, all of them ViewWire apps. To run it
+yourself, follow [Running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/running.md); it
+builds this repository's web display too. The apps are in
+[builtin-apps](https://github.com/wireos-dev/builtin-apps) and
+[demo-apps](https://github.com/wireos-dev/demo-apps), and are the best
+examples of how an app is written.
 
-```sh
-./scripts/build-web.sh
-cargo run -p viewwire-demo-server -- --listen 0.0.0.0:8080
-```
-
-Open `http://localhost:8080/` for the same launcher.
 From another machine, a plain `http://` address is not a secure context,
 so the browser offers no WebGPU and the display draws with WebGL 2; see
 [Troubleshooting](docs/troubleshooting.md#not-webgpu-insecure-context).

@@ -406,7 +406,7 @@ As of mid-2026, and to be checked again before deciding:
   computers where policy turns WebGPU off.
 
 A machine without a GPU does not need WebGL 2: Chrome runs WebGPU in
-software, as `scripts/screenshots.py` does.
+software, as `scripts/screenshots.py` in the `wireos` repository does.
 
 ### What it costs
 

@@ -96,7 +96,7 @@ Not measured yet (see [TODO](../TODO.md)):
   the GPU's time are not in the native measurements at all. Measuring them
   needs a demo app that shows many layers and the frame time split by step
   in the debug overlay, on real GPUs: the headless browser of
-  `scripts/screenshots.py` renders in software, so its frame times do not
+  `scripts/screenshots.py`, in the `wireos` repository, renders in software, so its frame times do not
   stand for any real device.
 - **The demo apps' real messages**, such as the launcher's first screen
   and its particles.

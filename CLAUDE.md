@@ -47,9 +47,24 @@ backend. The hardware is a **screen**, never a display. To refer to the tree of 
 | `crates/viewwire-display` | Platform-independent display core: scene graph, transaction validation, animation; no GPU or network code |
 | `crates/viewwire-web` | Web display, compiled to WebAssembly: WebGPU and WebGL 2 renderers sharing vertex building (text rasterized by a 2D canvas), background images downloaded over HTTP, WebSocket connection, pointer input, debug overlay |
 | `crates/viewwire-sdk` | App-side framework: `SceneProxy`, transport-independent `Session`, the `App` trait for apps written as views reconciled with the widget tree, `ImperativeApp` for apps that change widgets themselves, `SceneGraphApp` for apps written with layers, embedding apps in apps (`Embedded`), also from other processes (`RemoteApp`, over a byte stream with `stream`), commands, text and fonts, and widgets: a widget tree with layout and input, and stacks, rows, columns, grids, spacers, labels, images, buttons, sliders, toggles, scroll views, particles, app views, and layers |
-| `crates/viewwire-demo-server` | Test server: serves `web/` and starts a launcher process for each WebSocket connection, which starts each example app (calculator, 3D cards, controls, list) as a child process of its own, at `/ws` on the same port; downloads, scales, and serves the launcher's background photo |
 | `fuzz/` | Fuzz target for the display's scene, run with `cargo +nightly fuzz`; not part of the workspace, which builds on stable |
 | `web/` | `index.html`, its stylesheet, script, and icons; `web/pkg/` is generated and not committed |
+
+## Repositories
+
+ViewWire is one of four repositories in the `wireos-dev` organization, all
+public and under the MIT license:
+
+| Repository | Contents |
+|---|---|
+| `viewwire` | This one: the library. `viewwire-sdk`, which apps are written with, stays here |
+| `wireos` | The server, the launcher, the documents about the whole system, and the main CI |
+| `builtin-apps` | Apps that come with the system: the calculator |
+| `demo-apps` | Apps that show what ViewWire can do: 3D cards, controls, list |
+
+Documents about the library live here; documents about the launcher, the
+whole system, or its environment live in `wireos` and link here for
+detail. This repository's CI covers the library only.
 
 ## Build and run
 
@@ -61,11 +76,16 @@ version exactly matches the `wasm-bindgen` crate in
 ```sh
 cargo test --workspace                 # native tests
 ./scripts/build-web.sh                 # builds web/pkg
-cargo run -p viewwire-demo-server -- --listen 0.0.0.0:8080
 ```
 
-Then open `http://<host>:8080/` for the launcher, which opens the example
-apps.
+This repository is the library only. What runs it is in other
+repositories of the `wireos-dev` organization: the server and the launcher
+in [wireos](https://github.com/wireos-dev/wireos), and the apps in `builtin-apps` and `demo-apps`. To see a
+change here on screen, check those out next to this repository and, in
+`wireos`, run `./scripts/make-world.sh --local` and then
+`world/bin/wireos-server --web-dir world/web`. Those repositories use
+ViewWire at a pinned revision: after pushing a change they need, update
+the revision in each `Cargo.toml`.
 
 `./scripts/check.sh` runs rustfmt, clippy for the native and WebAssembly
 targets with warnings as errors, all tests, and `cargo-deny`, which fails
@@ -77,13 +97,12 @@ New code needs tests. Widgets and apps can be tested against a real
 `viewwire_display::Scene`, which validates transactions exactly as the display
 does and can hit-test presses.
 
-`./scripts/screenshots.py` draws a few scenes of the demo in headless
-Chrome, rendering in software, with both renderers, and checks that WebGPU
-and WebGL 2 draw the same pixels; with `--baseline <rev>` it also compares
-against that revision. Run it after changing what the display draws; it is
-slow (minutes), so it is not part of `check.sh`. It needs Playwright and
-Pillow (see the script). Screenshots go to `target/screenshots/` and are
-never committed.
+`scripts/screenshots.py` in the `wireos` repository draws a few scenes of
+the whole system in headless Chrome, rendering in software, with both
+renderers, and checks that WebGPU and WebGL 2 draw the same pixels. Run it
+there with `--local` after changing what the display draws, and keep the
+screenshots of the unchanged tree to compare with (`--against`). It is
+slow (minutes) and needs Playwright and Pillow (see the script).
 
 Record notable changes under `Unreleased` in [CHANGELOG.md](CHANGELOG.md).
 

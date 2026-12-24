@@ -17,7 +17,7 @@ browser does:
 |---|---|---|
 | **app** | The headless process that runs the application logic and builds the scene graph | backend, server |
 | **display** | The generic program on the user's device that draws the layers and forwards input, such as the web display or a native display for macOS | viewer, client, thin client, frontend |
-| **server** | A machine or a program that runs apps, such as the demo server; never the name of a role | |
+| **server** | A machine or a program that runs apps, such as the WireOS server; never the name of a role | |
 | **scene graph** | The UI as a tree of layers, which the app builds and the display draws | |
 | **connection**, **transport** | The channel between an app and a display | |
 | **screen** | The hardware the display draws on; never called a display | display, monitor |

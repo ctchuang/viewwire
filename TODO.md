@@ -153,9 +153,9 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 
 - [x] Support WSS (WebSocket Secure): serve the demo over HTTPS and WSS
   behind a reverse proxy that terminates TLS, documented in
-  [troubleshooting.md](docs/troubleshooting.md#serving-the-demo-over-https).
+  [Running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/running.md#serving-it-over-https).
   (P2)
-- [ ] Move the demo server and its launcher to the
+- [x] Move the demo server and its launcher to the
   [wireos](https://github.com/wireos-dev/wireos) repository, and the
   example apps to `builtin-apps` and `demo-apps`, each app running as a
   process of its own. (P1)
@@ -185,9 +185,11 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   screen but nothing responds, so it looks broken
   ([robustness](docs/robustness.md#losing-the-connection)). (P1)
 - [x] Screenshots of the web display from a headless browser, for visual
-  checks and regression tests (`scripts/screenshots.py`). (P2)
-- [ ] Run the screenshot comparisons in CI, which needs Playwright and
-  Chrome there. (P3)
+  checks and regression tests (`scripts/screenshots.py`, now in the
+  `wireos` repository). (P2)
+- [ ] An example app in this repository, so that the display can be
+  drawn and its two renderers compared without the other repositories,
+  and the comparison run in this repository's CI. (P2)
 - [x] Measure performance with many layers: message sizes and the display
   core's time ([performance](docs/performance.md)). (P2)
 - [ ] Measure the web display's frame time in the browser on real GPUs,

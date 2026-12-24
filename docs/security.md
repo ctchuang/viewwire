@@ -5,6 +5,11 @@ does it, and what is still left to the app or not done yet. The design
 principle behind it is
 [security through placement](philosophy.md#6-security-through-placement).
 
+This document is about one app and one display. What protects the
+processes of a whole system from each other, such as the launcher from the
+apps it shows, is described in
+[WireOS's security document](https://github.com/wireos-dev/wireos/blob/main/docs/security.md).
+
 ## Trust model
 
 The trust boundary is the wire between the app and the display. Neither side
@@ -100,7 +105,7 @@ anything else from the device.
 - **Use TLS.** Serve the display over HTTPS and the session over WSS, so
   that nobody on the network can read or change the scene graph or the
   input; see
-  [Troubleshooting](troubleshooting.md#serving-the-demo-over-https).
+  [Running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/running.md#serving-it-over-https).
 - **Control what image paths serve.** The display downloads any path on the
   origin that the app names, with the user's cookies for that origin.
 
@@ -144,7 +149,7 @@ cargo +nightly fuzz run scene -- -max_total_time=600
 
 These are not done yet:
 
-- The demo server has no authentication. It does check the WebSocket's
-  `Origin` against `Host`, in `crates/viewwire-demo-server/src/origin.rs`.
+- The protocol has no login, so an app or the server that runs it must
+  authenticate users itself.
 - Neither side limits the size or rate of messages beyond the defaults of
   the WebSocket libraries.

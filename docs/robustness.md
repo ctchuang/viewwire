@@ -61,7 +61,7 @@ The code is in `crates/viewwire-web/src/renderer/mod.rs`
 
 ### How it is tested
 
-`scripts/screenshots.py` has a scene, `gpu-crash`, that crashes the
+`scripts/screenshots.py`, in the `wireos` repository, has a scene, `gpu-crash`, that crashes the
 browser's GPU process through the DevTools Protocol
 (`Browser.crashGpuProcess`), waits until the display has set its renderer
 up again, without the page's time passing, and must then draw exactly the

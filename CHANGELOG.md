@@ -12,16 +12,18 @@ a one-line summary.
 ### Changed
 
 - `AppView` takes the type of its host's messages, `AppView<M>`.
-- The demo server starts a launcher process for each connection, and the
-  launcher starts a process for each app it opens, all from the server's
-  own program (`--launcher`, `--app`). The server only passes messages
-  on.
+- The demo server, its launcher, and the example apps moved out of this
+  repository, each app now running as a process of its own: the server and
+  the launcher to [wireos](https://github.com/wireos-dev/wireos), the calculator to
+  [builtin-apps](https://github.com/wireos-dev/builtin-apps), and the
+  cards, the controls, and the list to
+  [demo-apps](https://github.com/wireos-dev/demo-apps).
+  `scripts/screenshots.py` moved to `wireos` with them.
 
 ### Added
 
 - An app can end by itself (`SceneGraphApp::finished`), and
-  `AppView::on_exit` tells its host. The demo's launcher returns to the
-  home screen when an app's process exits.
+  `AppView::on_exit` tells its host.
 - `viewwire_sdk::stream` carries the protocol over a byte stream, such as
   a Unix domain socket, with a length before each message.
 - `viewwire_sdk::serve` runs an app as a process of its own, for a host

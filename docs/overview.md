@@ -29,7 +29,7 @@ follow the path for what you are doing:
 | Taking part in design decisions | The [design decisions](design-decisions.md), the [open questions](open-questions.md), and [improving the widgets](widget-roadmap.md) |
 
 When something goes wrong, see [troubleshooting](troubleshooting.md):
-running the demo, HTTPS, WebGPU, and HDR.
+WebGPU and HDR.
 
 ## Special topics
 
@@ -48,5 +48,8 @@ running the demo, HTTPS, WebGPU, and HDR.
 
 ## Elsewhere
 
+- [WireOS's documentation](https://github.com/wireos-dev/wireos/blob/main/docs/overview.md):
+  the system that runs apps, each in a process of its own, with a
+  launcher; its security; and how to run the demo, also over HTTPS
 - [Changelog](../CHANGELOG.md)
 - [TODO](../TODO.md): planned work, by section and priority
