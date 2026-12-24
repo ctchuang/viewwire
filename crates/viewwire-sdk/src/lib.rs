@@ -1,9 +1,12 @@
 //! App-side ViewWire framework.
 //!
-//! An app implements [`SceneGraphApp`] and changes its UI through
-//! [`SceneProxy`], the app's stand-in for the viewer's scene graph, which
-//! assigns layer IDs, records the structure of the tree, and collects
-//! changes into transactions.
+//! An app implements [`App`]: it changes its state in `update`, and
+//! describes its widgets for that state in `view`; see [`widgets`].
+//!
+//! Beneath the widgets, an app can implement [`SceneGraphApp`] and change
+//! its UI through [`SceneProxy`], the app's stand-in for the viewer's scene
+//! graph, which assigns layer IDs, records the structure of the tree, and
+//! collects changes into transactions. Few apps need to.
 //! A [`Session`] connects an app to one viewer: it decodes and validates what
 //! the viewer sends and encodes what the app changed. It does no networking,
 //! so any transport that moves whole messages can carry it.
@@ -30,8 +33,12 @@ pub use text::{Font, HorizontalAlignment, Text, VerticalAlignment};
 pub use transform::Transform;
 pub use ui::{Deceleration, GestureValue, Keyframes, LayerId, Look, Props, SceneProxy, Transition};
 pub use viewwire_protocol::v1::{BlendMode, Color, CubicBezier, Rect};
+pub use widgets::App;
 
-/// An application driven by one viewer.
+/// An app written with the layers of the scene graph, the lowest level an
+/// app can be written at, and what a [`Session`] runs. Most apps implement
+/// [`App`] instead, which [`widgets::ViewAdapter`] and
+/// [`widgets::ImperativeAdapter`] run as a `SceneGraphApp`.
 ///
 /// All methods receive the [`SceneProxy`] to change; the changes made during
 /// one call reach the viewer as one transaction.

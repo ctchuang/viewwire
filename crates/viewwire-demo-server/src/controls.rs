@@ -7,8 +7,8 @@
 //! are computed from the color, so they cannot fall out of step with it.
 
 use viewwire_sdk::widgets::{
-    Align, Column, Element, Insets, Label, Length, Row, Sizing, Slider, SliderStyle, Spacer, Stack,
-    Style, Toggle, ToggleStyle, View, ViewApp, ViewExt,
+    Align, App, Column, Element, Insets, Label, Length, Row, Sizing, Slider, SliderStyle, Spacer,
+    Stack, Style, Toggle, ToggleStyle, View, ViewExt,
 };
 use viewwire_sdk::{Color, Font, HorizontalAlignment, hex, rgba};
 
@@ -102,7 +102,7 @@ fn percent(value: f32) -> String {
     format!("{}%", (value * 100.0).round())
 }
 
-impl ViewApp for Controls {
+impl App for Controls {
     type Message = Msg;
 
     fn update(&mut self, msg: Msg) {

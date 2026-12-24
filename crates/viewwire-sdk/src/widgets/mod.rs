@@ -11,13 +11,12 @@
 //! escape hatch for drawing with layers directly; `docs/widgets.md` has the
 //! design.
 //!
-//! An app that builds and changes its widgets itself implements
-//! [`ImperativeApp`], which [`ImperativeAdapter`] runs as a
+//! An app describes its widgets as a [`View`] of its state, and leaves
+//! changing them to the framework: it implements [`App`], which
+//! [`ViewAdapter`] runs as an [`ImperativeApp`]. An app that builds and
+//! changes its widgets itself, for what views cannot describe yet,
+//! implements [`ImperativeApp`], which [`ImperativeAdapter`] runs as a
 //! [`SceneGraphApp`](crate::SceneGraphApp).
-//!
-//! An app can also describe its widgets as a [`View`] of its state, and
-//! leave changing them to the framework: it implements [`ViewApp`], which
-//! [`ViewAdapter`] runs as an [`ImperativeApp`].
 //!
 //! Widgets run entirely in the app. The viewer only ever sees the layers they
 //! create, so adding a widget never requires a viewer change.
@@ -70,7 +69,7 @@ pub use tree::{
     EventCx, LayoutCx, Response, Widget, WidgetId, WidgetMut, WidgetPointer, WidgetRef, Widgets,
 };
 pub use view::{
-    AnyView, Element, InCell, Keyed, OneWidget, View, ViewAdapter, ViewApp, ViewExt, WidgetView,
+    AnyView, App, Element, InCell, Keyed, OneWidget, View, ViewAdapter, ViewExt, WidgetView,
 };
 
 #[cfg(test)]

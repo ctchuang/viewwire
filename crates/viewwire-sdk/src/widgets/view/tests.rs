@@ -33,7 +33,7 @@ struct Model {
     text: bool,
 }
 
-impl ViewApp for Model {
+impl App for Model {
     type Message = Msg;
 
     fn update(&mut self, message: Msg) {
@@ -72,7 +72,7 @@ impl ViewApp for Model {
     }
 }
 
-/// Runs a [`ViewApp`] against a viewer's scene, which checks every
+/// Runs a [`App`] against a viewer's scene, which checks every
 /// transaction.
 struct Harness {
     adapter: ViewAdapter<Model>,
@@ -265,7 +265,7 @@ fn a_tap_reaches_update_and_the_view_follows() {
 
 struct Two;
 
-impl ViewApp for Two {
+impl App for Two {
     type Message = ();
 
     fn update(&mut self, (): ()) {}
@@ -285,7 +285,7 @@ fn an_apps_view_must_describe_one_widget() {
 /// An app whose whole view changes type.
 struct Swap(bool);
 
-impl ViewApp for Swap {
+impl App for Swap {
     type Message = ();
 
     fn update(&mut self, (): ()) {
@@ -361,7 +361,7 @@ struct Panel {
     corner: u32,
 }
 
-impl ViewApp for Panel {
+impl App for Panel {
     type Message = PanelMsg;
 
     fn update(&mut self, message: PanelMsg) {
@@ -434,7 +434,7 @@ struct Ordered {
     fade: f32,
 }
 
-impl ViewApp for Ordered {
+impl App for Ordered {
     type Message = (Vec<u32>, f32);
 
     fn update(&mut self, (order, fade): (Vec<u32>, f32)) {

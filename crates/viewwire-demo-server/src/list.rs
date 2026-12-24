@@ -7,8 +7,8 @@
 //! leaves the rows where they are.
 
 use viewwire_sdk::widgets::{
-    Align, Button, ButtonStyle, Column, Insets, Label, Length, ScrollView, Sizing, Stack, Style,
-    View, ViewApp, ViewExt,
+    Align, App, Button, ButtonStyle, Column, Insets, Label, Length, ScrollView, Sizing, Stack,
+    Style, View, ViewExt,
 };
 use viewwire_sdk::{Color, Font, hex, rgba};
 
@@ -66,7 +66,7 @@ fn title_text(selected: Option<usize>) -> String {
     }
 }
 
-impl ViewApp for List {
+impl App for List {
     type Message = Tapped;
 
     fn update(&mut self, Tapped(row): Tapped) {

@@ -6,7 +6,7 @@ mod engine;
 
 use engine::{Engine, Key, Operator};
 use viewwire_sdk::widgets::{
-    Button, ButtonStyle, Cell, Column, Grid, Insets, Label, Sizing, Stack, Style, View, ViewApp,
+    App, Button, ButtonStyle, Cell, Column, Grid, Insets, Label, Sizing, Stack, Style, View,
     ViewExt,
 };
 use viewwire_sdk::{Font, HorizontalAlignment, hex};
@@ -134,7 +134,7 @@ impl Calculator {
     }
 }
 
-impl ViewApp for Calculator {
+impl App for Calculator {
     type Message = Key;
 
     fn update(&mut self, key: Key) {

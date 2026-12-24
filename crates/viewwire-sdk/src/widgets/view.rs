@@ -2,7 +2,7 @@
 //!
 //! A [`View`] is a short-lived description of widgets, such as a column
 //! with a label and a button in it. An app made of views implements
-//! [`ViewApp`]: its `view` returns the description for its current state,
+//! [`App`]: its `view` returns the description for its current state,
 //! and after every message the new description is compared with the last
 //! one, and only what differs changes in the widgets, and so in the scene
 //! graph. The app never changes a widget by hand, so no change of state
@@ -15,12 +15,12 @@
 //! different types in one place.
 //!
 //! ```
-//! use viewwire_sdk::widgets::{Button, ButtonStyle, Column, Label, View, ViewApp, ViewExt};
+//! use viewwire_sdk::widgets::{Button, ButtonStyle, Column, Label, View, App, ViewExt};
 //! use viewwire_sdk::hex;
 //!
 //! struct Counter(u32);
 //!
-//! impl ViewApp for Counter {
+//! impl App for Counter {
 //!     type Message = ();
 //!
 //!     fn update(&mut self, (): ()) {
@@ -627,11 +627,11 @@ impl<M: 'static> View<M> for AnyView<M> {
     }
 }
 
-/// An app made of views, run as a [`ImperativeApp`] by [`ViewAdapter`].
+/// An app made of views, run as an [`ImperativeApp`] by [`ViewAdapter`].
 ///
 /// The app holds its state, changes it in `update`, and describes its
 /// widgets for that state in `view`.
-pub trait ViewApp: Send + 'static {
+pub trait App: Send + 'static {
     /// What the app's widgets send it, such as which key was tapped.
     type Message: Send + 'static;
 
@@ -643,24 +643,24 @@ pub trait ViewApp: Send + 'static {
     /// tick.
     fn view(&self) -> impl View<Self::Message> + use<Self>;
 
-    /// How often [`ViewApp::tick`] should be called, if at all.
+    /// How often [`App::tick`] should be called, if at all.
     fn tick_interval(&self) -> Option<Duration> {
         None
     }
 
-    /// Called every [`ViewApp::tick_interval`].
+    /// Called every [`App::tick_interval`].
     fn tick(&mut self) {}
 }
 
-/// Runs a [`ViewApp`] as a [`ImperativeApp`]: it builds the widgets of the
+/// Runs a [`App`] as an [`ImperativeApp`]: it builds the widgets of the
 /// app's view, and reconciles them with the view again after every change.
-pub struct ViewAdapter<A: ViewApp> {
+pub struct ViewAdapter<A: App> {
     app: A,
     /// The view the widgets match, and the widget it describes.
     shown: Option<(AnyView<A::Message>, WidgetId)>,
 }
 
-impl<A: ViewApp> ViewAdapter<A> {
+impl<A: App> ViewAdapter<A> {
     pub fn new(app: A) -> ViewAdapter<A> {
         ViewAdapter { app, shown: None }
     }
@@ -690,7 +690,7 @@ fn one_widget(widgets: &[WidgetId]) -> WidgetId {
     }
 }
 
-impl<A: ViewApp> ImperativeApp for ViewAdapter<A> {
+impl<A: App> ImperativeApp for ViewAdapter<A> {
     type Message = A::Message;
 
     fn start(&mut self, cx: &mut Cx<'_, A::Message>) -> WidgetId {

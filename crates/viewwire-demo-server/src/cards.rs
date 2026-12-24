@@ -9,8 +9,8 @@
 //! and the cards are keyed, since they are reordered back to front.
 
 use viewwire_sdk::widgets::{
-    Align, Constraints, Element, EventCx, Insets, Keyed, Label, LayoutCx, Length, OneWidget, Press,
-    PressChange, Response, Size, Sizing, Stack, Style, View, ViewApp, ViewExt, Widget, WidgetMut,
+    Align, App, Constraints, Element, EventCx, Insets, Keyed, Label, LayoutCx, Length, OneWidget,
+    Press, PressChange, Response, Size, Sizing, Stack, Style, View, ViewExt, Widget, WidgetMut,
     WidgetPointer, WidgetView,
 };
 use viewwire_sdk::{
@@ -244,7 +244,7 @@ fn face(
         )
 }
 
-impl ViewApp for Cards {
+impl App for Cards {
     type Message = Msg;
 
     fn update(&mut self, Msg::Tap(index): Msg) {
