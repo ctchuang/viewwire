@@ -9,6 +9,14 @@ a one-line summary.
 
 ## [Unreleased]
 
+### Changed
+
+- The program on the user's device is now called the **display**, not
+  the viewer (design decision 22): the crate `viewwire-viewer` is
+  `viewwire-display`, the protocol's envelopes are `AppToDisplay` and
+  `DisplayToApp`, and `web/viewer.css` is `web/display.css`. The
+  hardware is called a screen. Entries below keep the old name.
+
 ## [0.2.1] - 2026-12-24
 
 Views: apps describe their widgets for their state, and the framework

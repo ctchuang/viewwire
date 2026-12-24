@@ -15,7 +15,7 @@ A widget in a view is its own description, such as `Label::new("Hi")`.
 | `.children(views)` | The widget's children: one view, a tuple, a `Vec`, an `Option`, `Keyed`, or `AnyView` |
 | `.sizing(Sizing)` | How large the widget is along each axis: `Length::Fit` its content, `Length::Fill` the space it is given, or `Length::Fixed(pixels)`; `Sizing::FIT` and `Sizing::FILL` for both |
 | `.style(Style)` | Its root layer's look: opacity, background color, gradient, or image, corner radius, shadow, transform, and more. A property a later view no longer names keeps its value |
-| `.animate(Transition)` | Changes to its style, and to its own colors and values listed below, animate on the viewer instead of happening at once |
+| `.animate(Transition)` | Changes to its style, and to its own colors and values listed below, animate on the display instead of happening at once |
 | `.enter_from(Style)` | When the widget is built, its style starts from this and animates to its own; give the view a new key to make it enter again |
 
 Lists of views: a `Vec` matches its views to the widgets by position, and
@@ -86,12 +86,12 @@ One line of text.
 | View | `Label::new(text).font(Font).align(HorizontalAlignment).color(Color)` |
 | `.animate` | The text color changes gradually; text, font, and alignment change at once |
 
-Its size is estimated from the font, since the viewer measures text with
+Its size is estimated from the font, since the display measures text with
 its own fonts ([widgets](widgets.md#text-has-no-measured-size-yet)).
 
 ### Image
 
-A picture that the viewer downloads over HTTP from the server the
+A picture that the display downloads over HTTP from the server the
 session came from, and stretches over the widget. It fills the space it
 is given unless its sizing says otherwise, since the app does not know
 the picture's size.
@@ -102,9 +102,9 @@ the picture's size.
 
 ## Controls
 
-Widgets that the user presses or drags. The viewer shows the pressed
+Widgets that the user presses or drags. The display shows the pressed
 look, and moves a knob with the finger, by itself, without waiting for
-the app ([design decisions 11 to 13](design-decisions.md#11-the-viewer-shows-hover-and-pressed-looks-by-itself)).
+the app ([design decisions 11 to 13](design-decisions.md#11-the-display-shows-hover-and-pressed-looks-by-itself)).
 
 ### Button
 
@@ -128,7 +128,7 @@ pressing the track where the value should be.
 | `.animate` | The knob glides to a value the app sets, and new colors change gradually; a drag still moves the knob at once |
 
 The view always takes the value in the app's state, which follows the
-viewer with each message.
+display with each message.
 
 ### Toggle
 
@@ -152,7 +152,7 @@ to its frame.
 | | |
 |---|---|
 | View | `ScrollView::vertical()` or `ScrollView::horizontal()`, with one child |
-| Notes | The view describes only the axis. Where it is scrolled is the viewer's, not the app's state: an app that changes its widgets by hand scrolls with `scroll_to`, and a command for views is planned ([design decision 18](design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)) |
+| Notes | The view describes only the axis. Where it is scrolled is the display's, not the app's state: an app that changes its widgets by hand scrolls with `scroll_to`, and a command for views is planned ([design decision 18](design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)) |
 
 ## Specialized
 
@@ -169,7 +169,7 @@ gather back.
 
 ### AppView
 
-Runs another app inside it, as if that app had a viewer the widget's
+Runs another app inside it, as if that app had a display the widget's
 size. It has no widget children, since the app's layers take their
 place.
 

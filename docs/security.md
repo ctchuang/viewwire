@@ -1,38 +1,38 @@
 # Security
 
-This document describes what ViewWire protects against, how the web viewer
+This document describes what ViewWire protects against, how the web display
 does it, and what is still left to the app or not done yet. The design
 principle behind it is
 [security through placement](philosophy.md#6-security-through-placement).
 
 ## Trust model
 
-The trust boundary is the wire between the app and the viewer. Neither side
+The trust boundary is the wire between the app and the display. Neither side
 trusts the other:
 
-- The viewer treats the scene graph as data to draw, never as code to run.
-  A hostile or buggy app can draw whatever it likes in its own viewer, but
+- The display treats the scene graph as data to draw, never as code to run.
+  A hostile or buggy app can draw whatever it likes in its own display, but
   it cannot run code on the user's device, reach other sites or the local
   network through it, or make it hang or run out of memory.
-- The app treats everything from the viewer as untrusted input, as a web
-  server treats requests: a modified viewer can send any message.
+- The app treats everything from the display as untrusted input, as a web
+  server treats requests: a modified display can send any message.
 
 Code, data, credentials, and the libraries the app uses stay on the server.
 A compromised device exposes only what its user could already see and do
 through the UI.
 
-## What the viewer guarantees
+## What the display guarantees
 
 ### No code from the app runs on the device
 
 The protocol has no way to send code: no scripts, no shaders, no fonts.
-Effects such as gradients, shadows, and the lens are fixed in the viewer,
+Effects such as gradients, shadows, and the lens are fixed in the display,
 and the app only sets their parameters, each checked against a range.
 
 ### No cross-site scripting
 
 Cross-site scripting (XSS) happens when data reaches a part of the page
-that the browser parses as HTML or JavaScript. The web viewer never puts
+that the browser parses as HTML or JavaScript. The web display never puts
 anything the app sends into such a place:
 
 - The scene is drawn on a `<canvas>` with WebGPU or WebGL 2. The page has
@@ -41,25 +41,25 @@ anything the app sends into such a place:
   added to the page, then uploaded to the GPU as a texture. Markup in text
   is drawn as the characters it is made of.
 - A font family becomes part of the 2D canvas's CSS `font` string, so the
-  viewer accepts only ASCII letters, digits, spaces, and hyphens, up to 64
+  display accepts only ASCII letters, digits, spaces, and hyphens, up to 64
   bytes. Quotes, semicolons, and commas, which could change the rest of the
   string, are rejected.
-- The viewer's own messages in the page, such as its status and debug
+- The display's own messages in the page, such as its status and debug
   overlay, are set with `textContent`, which the browser never parses as
   HTML.
-- The viewer has no code that calls `innerHTML`, `eval`, or a similar API
+- The display has no code that calls `innerHTML`, `eval`, or a similar API
   that turns a string into markup or code. [`clippy.toml`](../clippy.toml)
   bans them, so `./scripts/check.sh` fails if one is added.
 - The page's Content Security Policy stops what might still slip through.
   It allows scripts, styles, and images only from the page's origin, runs
   no inline script, and requires Trusted Types, so the browser itself
   throws when anything assigns a string to `innerHTML` or a similar sink.
-  Its `img-src` and `connect-src` also hold the viewer to the page's
+  Its `img-src` and `connect-src` also hold the display to the page's
   origin, whatever its code does.
 
 ### The app cannot make the device contact anyone else
 
-The only thing a viewer downloads at an app's request is a background
+The only thing a display downloads at an app's request is a background
 image, and its URL must be a path on the origin the session came from (see
 [design decision 9](design-decisions.md#9-images-are-downloaded-over-http-from-the-sessions-own-origin)). A path must
 start with a single `/` and contain only printable ASCII other than spaces
@@ -73,14 +73,14 @@ wider or taller than 8192 pixels.
 ### Bounded resources
 
 Every transaction is validated before it is applied, and applied whole or
-not at all. Limits keep a hostile app from exhausting the viewer: at most
+not at all. Limits keep a hostile app from exhausting the display: at most
 50,000 layers, nested at most 256 deep, text of at most 4096 bytes, at most
 8 gradient stops, and ranges on every effect parameter. Where an animation
-curve overshoots, the viewer clamps the value to what it can draw.
+curve overshoots, the display clamps the value to what it can draw.
 
-### What the viewer sends back
+### What the display sends back
 
-The viewer sends only its viewport (its size), pointer events on the
+The display sends only its viewport (its size), pointer events on the
 canvas, and the values of gestures the user moved. It sends no keystrokes, cookies, page URL, or
 anything else from the device.
 
@@ -88,7 +88,7 @@ anything else from the device.
 
 - **Validate input.** Treat every viewport and pointer event as untrusted:
   a position may be outside the screen, and events may arrive in any
-  number and order a modified viewer chooses.
+  number and order a modified display chooses.
 - **Authenticate users.** The protocol has no login yet; an app that serves
   more than a demo must check who connects, for example with a session
   cookie at the WebSocket upgrade.
@@ -97,11 +97,11 @@ anything else from the device.
   that authenticates with cookies must refuse upgrades whose `Origin`
   header is not its own, or another site can open a session as the user
   (cross-site WebSocket hijacking).
-- **Use TLS.** Serve the viewer over HTTPS and the session over WSS, so
+- **Use TLS.** Serve the display over HTTPS and the session over WSS, so
   that nobody on the network can read or change the scene graph or the
   input; see
   [Troubleshooting](troubleshooting.md#serving-the-demo-over-https).
-- **Control what image paths serve.** The viewer downloads any path on the
+- **Control what image paths serve.** The display downloads any path on the
   origin that the app names, with the user's cookies for that origin.
 
 ## Limits of the model
@@ -109,10 +109,10 @@ anything else from the device.
 - **Embedded apps are not isolated.** An app embedded in another runs in
   the same process and shares its layer IDs, so it must trust the app that
   hosts it and vice versa.
-- **Bundled apps lose the placement.** An app shipped with a viewer and run
+- **Bundled apps lose the placement.** An app shipped with a display and run
   on the same device keeps the boundary between the two processes, but its
   code and data are on the device.
-- **The app owns its pixels.** The viewer cannot tell a real login form
+- **The app owns its pixels.** The display cannot tell a real login form
   from one that imitates another site. Users must trust the app they
   connect to, as with any website.
 
@@ -122,12 +122,12 @@ anything else from the device.
   markup or code, as described above.
 - [`deny.toml`](../deny.toml) has `cargo-deny` fail on any RustSec advisory
   against a dependency and on dependencies from anywhere but crates.io.
-- Tests check the viewer's validation of every value an app sends,
+- Tests check the display's validation of every value an app sends,
   including image paths and font families.
 
 All of them run in `./scripts/check.sh`, and so in CI.
 
-CI also fuzzes the viewer for two minutes on every push: the `scene`
+CI also fuzzes the display for two minutes on every push: the `scene`
 target in [`fuzz/`](../fuzz) feeds the scene arbitrary messages over time,
 as a hostile app could send them, then draws and hit-tests it. A panic, a
 hang, or excessive memory use fails the run. To fuzz longer locally,

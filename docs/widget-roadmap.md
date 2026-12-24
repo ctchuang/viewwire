@@ -16,7 +16,7 @@ last, and only what differs changes in a retained tree of widgets
 An app can still build and change that tree itself, as an
 `ImperativeApp`. Layout measures within constraints and
 places children, as Flutter and Compose do. Looks and gesture values let
-the viewer respond to presses, drags, flings, and the wheel by itself.
+the display respond to presses, drags, flings, and the wheel by itself.
 
 Its weaknesses, roughly by how much they cost app authors and users, as
 the survey found them before views; the first is now mostly solved:
@@ -45,7 +45,7 @@ the survey found them before views; the first is now mostly solved:
 
 ## What other frameworks do
 
-Only what bears on ViewWire, whose app is far from its viewer, runs many
+Only what bears on ViewWire, whose app is far from its display, runs many
 sessions per server, and is written in Rust.
 
 - **SwiftUI.** Observation invalidates only the views that read a changed
@@ -77,13 +77,13 @@ sessions per server, and is written in Rust.
   fixed or prototype row heights give the scroll range without building
   rows ([slivers](https://docs.flutter.dev/ui/layout/scrolling/slivers)).
   Flutter's framework is apart from its platform side, as ViewWire's app
-  is from its viewer: it sends semantics updates, which the web build
+  is from its display: it sends semantics updates, which the web build
   mirrors into hidden ARIA elements
   ([accessibility](https://docs.flutter.dev/ui/accessibility-and-internationalization/accessibility)),
   and text editing is a protocol in which the platform holds the editing
   state ([TextInputClient](https://api.flutter.dev/flutter/services/TextInputClient-class.html)).
   Both are templates for
-  [open question 6](open-questions.md#6-how-does-the-viewer-show-editable-text)
+  [open question 6](open-questions.md#6-how-does-the-display-show-editable-text)
   and accessibility.
 - **Xilem and Masonry** (Rust). Each change builds a short-lived, typed
   view tree, which is compared with the previous one to change a retained
@@ -121,7 +121,7 @@ sessions per server, and is written in Rust.
 - **Taffy.** Flexbox and CSS grid in Rust, used by Bevy, GPUI, and Dioxus,
   over the caller's own tree, with a callback to measure text
   ([Taffy](https://github.com/DioxusLabs/taffy)). It compiles to
-  WebAssembly, so the same layout could run in the app or on the viewer.
+  WebAssembly, so the same layout could run in the app or on the display.
 - **AccessKit.** Accessibility as serializable updates of changed nodes
   and focus, sent from the toolkit to a platform adapter
   ([AccessKit](https://github.com/AccessKit/accesskit)): made for a
@@ -132,7 +132,7 @@ sessions per server, and is written in Rust.
 Near term:
 
 1. **A test harness in the SDK.** Each app's tests copy the same 40 lines
-   that apply transactions to a viewer `Scene`, hit-test, and pass
+   that apply transactions to a display `Scene`, hit-test, and pass
    gesture events back. Move them into the SDK, with `tap`, `drag`,
    `wheel`, and finders by text, and later by role. Cheap, and every
    later step needs it. (Compose testing, Masonry, iced.)
@@ -149,7 +149,7 @@ Near term:
 3. **Dropping changes that change nothing, and layout boundaries.**
    `SceneProxy` remembers the last value it sent of each simple property
    and drops a set that repeats it, forgetting it when an animation
-   changes what the viewer holds; and a widget whose size its constraints
+   changes what the display holds; and a widget whose size its constraints
    fix stops its changes from climbing further. The cost is memory per
    layer in each session. (Flutter, LiveView.)
 4. **A lazy list.** A list that takes a count, a key per row, a function
@@ -157,36 +157,36 @@ Near term:
    the rows near the view: reusing their widgets and layers for new rows,
    building rows ahead in the direction of a fling, where the app already
    hears at release that it will stop (design decision 15), and showing
-   placeholders on the viewer for rows not sent yet. Scrolling to a row
+   placeholders on the display for rows not sent yet. Scrolling to a row
    goes by key. It needs a gesture value whose range can change during a
    fling, and anchoring on the first visible row so that the content
    does not jump when estimated heights are corrected. (Compose, Flutter,
    SwiftUI, GPUI, LiveView.)
-5. **Measuring text with the viewer's help.** The app asks the viewer
+5. **Measuring text with the display's help.** The app asks the display
    for the sizes of the text it lays out, a whole batch in one message
    ([design decision 21](design-decisions.md#21-the-app-lays-out-widgets);
-   how the protocol asks is [open question 5](open-questions.md#5-how-does-the-app-ask-the-viewer-what-it-has))).
+   how the protocol asks is [open question 5](open-questions.md#5-how-does-the-app-ask-the-display-what-it-has))).
    Wrapping, sizes that fit their text, and choosing what fits depend on
    it.
 6. **Semantics on widgets.** Each widget gives a role, a label, a value,
    its actions, and whether it takes focus. The tree sends what changed,
-   keyed by layer, and the web viewer mirrors it into hidden ARIA
+   keyed by layer, and the web display mirrors it into hidden ARIA
    elements. It serves screen readers, tests (item 1), and focus order
    (item 7). Needs a protocol decision. (AccessKit, Flutter, Compose.)
-7. **Focus and the keyboard, with a focused look.** The viewer moves focus
+7. **Focus and the keyboard, with a focused look.** The display moves focus
    by an order the app declares, and shows a focused look at once, as it
    shows pressed looks; keys go to the app, to the focused widget first.
    (Flutter, SwiftUI, Compose, Masonry.)
 
 Longer term:
 
-8. **A text field whose editing state the viewer holds**, with changes
+8. **A text field whose editing state the display holds**, with changes
    reported once a frame and numbered, so that an edit by the app made
    before the latest typing is rebased, not lost. (Flutter.)
 9. **An environment and themes**: values passed down the tree, such as
    the theme, text scale, and reduced motion, that mark the widgets that
    read them for update when they change. Perhaps colors named in the
-   protocol, with light and dark values that the viewer chooses between.
+   protocol, with light and dark values that the display chooses between.
    (SwiftUI, Compose, Flutter.)
 10. **Transitions of layout**: layout widgets that animate their
     children's frames, and transitions for widgets that appear and

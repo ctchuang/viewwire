@@ -16,10 +16,10 @@ flowchart LR
     end
     subgraph device["User's device"]
         direction TB
-        viewer["Viewer<br/>draws layers on the GPU<br/>runs animations"]
+        display["Display<br/>draws layers on the GPU<br/>runs animations"]
     end
-    tree -- "layers" --> viewer
-    viewer -- "input" --> tree
+    tree -- "layers" --> display
+    display -- "input" --> tree
 ```
 
 ## Why
@@ -30,11 +30,11 @@ flowchart LR
   device plays it on its own clock.
 - **Secure.** Code, data, credentials, and the libraries the app uses
   stay on the server. The device only renders the output on screen.
-  The viewer draws what an app sends, text included, on the GPU and
+  The display draws what an app sends, text included, on the GPU and
   never turns it into HTML or JavaScript, so it cannot inject a script
   into the page: there is no cross-site scripting (XSS).
-- **A small viewer.** Even when an app has gigabytes of data on the
-  server, the browser only needs to download the web viewer, once: a
+- **A small display.** Even when an app has gigabytes of data on the
+  server, the browser only needs to download the web display, once: a
   WebAssembly module and its JavaScript glue, about 145 KB compressed
   with gzip or zstd. It is the same for every app, so an app adds no
   code to download, only its scene graph.
@@ -56,7 +56,7 @@ cargo run -p viewwire-demo-server -- --listen 0.0.0.0:8080
 
 Open `http://localhost:8080/` for the same launcher.
 From another machine, a plain `http://` address is not a secure context,
-so the browser offers no WebGPU and the viewer draws with WebGL 2; see
+so the browser offers no WebGPU and the display draws with WebGL 2; see
 [Troubleshooting](docs/troubleshooting.md#not-webgpu-insecure-context).
 
 The demos look best on an HDR screen, in a browser that shows HDR
@@ -67,7 +67,7 @@ than white. On other screens they are clipped to white; see
 ## How an app works
 
 An app is a closed loop, as in Elm, with the network in the middle of
-it: the scene graph goes to the viewer on the user's device, and input
+it: the scene graph goes to the display on the user's device, and input
 comes back.
 
 ```mermaid
@@ -88,14 +88,14 @@ block-beta
         deviceTitle["User's device"]
         space
         space
-        viewer("Viewer")
+        display("Display")
         space
         input("Input")
     end
     app -- "view: build, reconcile" --> widgets
     widgets -- "layers" --> scene
-    scene -- "transaction" --> viewer
-    viewer -- "the user acts" --> input
+    scene -- "transaction" --> display
+    display -- "the user acts" --> input
     input -- "to its widget" --> message
     message -- "update" --> app
     classDef title fill:none,stroke:none,font-weight:bold
@@ -105,7 +105,7 @@ block-beta
     style app fill:#dbeafe,stroke:#2563eb,stroke-width:3px,color:#111827
     style widgets fill:#d1fae5,stroke:#059669,stroke-width:3px,color:#111827
     style scene fill:#cffafe,stroke:#0891b2,stroke-width:3px,color:#111827
-    style viewer fill:#fee2e2,stroke:#dc2626,stroke-width:3px,color:#111827
+    style display fill:#fee2e2,stroke:#dc2626,stroke-width:3px,color:#111827
     style input fill:#fef3c7,stroke:#d97706,stroke-width:3px,color:#111827
     style message fill:#f3e8ff,stroke:#9333ea,stroke-width:3px,color:#111827
 ```
@@ -114,16 +114,16 @@ block-beta
 - **build**, **reconcile**: the first description is built into widgets;
   each later one is reconciled with them, changing only what differs.
 - **layers**: widgets are made of layers, which form the scene graph.
-- **transaction**: only the layers that changed go to the viewer, which
+- **transaction**: only the layers that changed go to the display, which
   draws them and plays their animations.
-- **input**: the viewer reports pointer events, and the values the user
+- **input**: the display reports pointer events, and the values the user
   dragged or scrolled, which it has already shown by itself.
 - **message**, **update**: the widget an input is for turns it into one
   of the app's messages, and `update` changes the state. Then `view`
   runs again. `update` can also ask for commands, such as a timer,
   which end in messages too.
 
-Messages stay in the app: the viewer receives layers and sends input,
+Messages stay in the app: the display receives layers and sends input,
 the same for every app. More in [Widgets](docs/widgets.md#views) and
 [Protocol](docs/protocol.md).
 

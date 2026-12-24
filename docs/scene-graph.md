@@ -5,7 +5,7 @@
 
 This document is the overview of how a ViewWire UI is built and drawn: what
 the scene graph (i.e., tree of layers) is, how the app changes it, how the
-viewer draws it and finds what a press hit, and how widgets sit on top of
+display draws it and finds what a press hit, and how widgets sit on top of
 it. The details live elsewhere, and this document links to them:
 
 - [protocol.md](protocol.md): every layer property and message, exactly.
@@ -26,7 +26,7 @@ flowchart LR
         proxy["SceneProxy<br/>stands in for the scene graph:<br/>its structure, and changes to send"]
         widgets -- "each owns a root layer" --> proxy
     end
-    subgraph viewer["Viewer"]
+    subgraph display["Display"]
         direction TB
         scene["Scene<br/>the scene graph, validated,<br/>with running animations"]
         renderer["Renderer<br/>WebGPU or WebGL 2"]
@@ -39,16 +39,16 @@ flowchart LR
 | Level | Where | Knows about | Code |
 |---|---|---|---|
 | Widgets | App | Layout, input routing, messages, which layers form one control | `viewwire_sdk::widgets` |
-| Layers | App and viewer | Rectangles in a tree with properties and animations | `viewwire_sdk::SceneProxy`, `viewwire_display::Scene` |
-| Draw commands | Viewer only | Quads in 3D, fills, gradients, text, offscreen images | `viewwire_display::DrawCommand`, `viewwire-web` |
+| Layers | App and display | Rectangles in a tree with properties and animations | `viewwire_sdk::SceneProxy`, `viewwire_display::Scene` |
+| Draw commands | Display only | Quads in 3D, fills, gradients, text, offscreen images | `viewwire_display::DrawCommand`, `viewwire-web` |
 
-The viewer knows only layers. It has no idea which layers form a button,
+The display knows only layers. It has no idea which layers form a button,
 which app made them, or how they were laid out. So a new widget, a new
-layout, or an app running inside another app never needs a new viewer.
+layout, or an app running inside another app never needs a new display.
 
 In the other direction, the app knows nothing about draw commands. They
-are not part of the protocol: they are how this viewer's core hands its
-work to a renderer, and another viewer, such as a native one, may draw the
+are not part of the protocol: they are how this display's core hands its
+work to a renderer, and another display, such as a native one, may draw the
 same layers in any way that gives the same picture. The protocol speaks
 only of layers, properties, animations, and input.
 
@@ -114,22 +114,22 @@ children ordered back to front, as the cards demo does when a card turns.
 The app never sends a single change. During one call into the app, such as
 handling one press, `SceneProxy` collects every change into one
 **transaction**: create or update a layer (`SetLayer`), remove one, set the
-root, or start an animation. The viewer applies a transaction as a whole, so it never shows a
+root, or start an animation. The display applies a transaction as a whole, so it never shows a
 half-updated UI.
 
-`SceneProxy` stands in for the viewer's scene graph on the app side, but it
+`SceneProxy` stands in for the display's scene graph on the app side, but it
 records only the structure of the tree: which layers exist, and their
 parents and children, not their property values. The app can therefore
 tell, for example, which widget a hit layer belongs to, without asking the
-viewer.
+display.
 
 `SetLayer` sends only the properties that changed. A property that is never
 set keeps its default.
 
-### Animations run on the viewer
+### Animations run on the display
 
 An animation is declared once: the layer, the target values, a duration,
-an easing curve, and optionally keyframes, a delay, and repeats. The viewer
+an easing curve, and optionally keyframes, a delay, and repeats. The display
 plays it against its own clock, every frame, without hearing from the app
 again.
 
@@ -138,27 +138,27 @@ Each animated property therefore has two values:
 - The **model value**: the value the animation ends at. The layer takes it
   the moment the transaction is applied. It is what the app last sent.
 - The **presentation value**: what is on screen right now, between the
-  start and the end. Only the viewer knows it.
+  start and the end. Only the display knows it.
 
 A new animation of a property starts from its presentation value, so an
 interrupted animation continues smoothly. This is why hit testing must
-happen on the viewer: only the viewer knows where a moving layer is.
+happen on the display: only the display knows where a moving layer is.
 
 ## Drawing
 
 ### The frame loop
 
-The viewer draws a frame only when something changed: a transaction
+The display draws a frame only when something changed: a transaction
 arrived, an animation is running, the window was resized, or an image
-finished downloading. In pseudo code, the web viewer's frame, run on every
+finished downloading. In pseudo code, the web display's frame, run on every
 screen refresh, is:
 
 ```
 on every screen refresh:
     if nothing changed and nothing is animating:
         return                                  # the last frame stays
-    now = viewer clock
-    commands = scene.draw(now)                  # viewer core, no GPU
+    now = display clock
+    commands = scene.draw(now)                  # display core, no GPU
     renderer.render(commands)                   # WebGPU or WebGL 2
     animating = some visible layer is still animating at now
 ```
@@ -260,12 +260,12 @@ photo behind the icon. See [offscreen-subtrees.md](offscreen-subtrees.md).
 
 A press goes through two steps, one on each side.
 
-1. **The viewer hit-tests.** It finds the topmost layer under the pointer,
+1. **The display hit-tests.** It finds the topmost layer under the pointer,
    as displayed at that moment, with animations and 3D transforms applied:
    the pointer is mapped back onto each layer's plane. A layer is hit
    anywhere within its frame and rounded corners, whether or not it draws
    anything there, unless it is `pointer_transparent`, faces away while
-   hiding its back, or is inside a subtree whose opacity is 0. The viewer
+   hiding its back, or is inside a subtree whose opacity is 0. The display
    sends the layer's ID with the position.
 2. **The app routes.** It finds the widget that owns the hit layer: the
    nearest widget whose root layer contains it. The press is offered to
@@ -311,7 +311,7 @@ so an app can animate them freely, as the cards do.
 An app can run inside another app's layer, the slot: `Embedded`, or the
 `AppView` widget. The embedded app gets its own root, which becomes the
 slot's only child, and sees the slot's size as its viewport. All apps share
-one `SceneProxy`, so the viewer still sees one app and one scene graph
+one `SceneProxy`, so the display still sees one app and one scene graph
 ([design decision 2](design-decisions.md#2-apps-run-inside-other-apps-on-the-app-side)).
 
 ### Escape hatches
@@ -357,7 +357,7 @@ flowchart TD
   the tile, and on release sends `Msg::Open`.
 - **Hover.** As the mouse moves over the icon, the widget animates the
   dome's and the caustic's gradients toward the pointer over 120 ms, so
-  the light glides between reports. The viewer runs the animations.
+  the light glides between reports. The display runs the animations.
 - **Layout** placed the root layer; nothing else in the icon moves when the
   home screen is laid out again.
 

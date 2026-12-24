@@ -10,21 +10,23 @@ for judging whether a proposed feature or change belongs in ViewWire.
 ## Terms
 
 These names are used throughout the documents and the code. In short,
-the app runs on a server, and the viewer runs on the user's device, as a
+the app runs on a server, and the display runs on the user's device, as a
 browser does:
 
 | Term | Meaning | Not called |
 |---|---|---|
 | **app** | The headless process that runs the application logic and builds the scene graph | backend, server |
-| **viewer** | The generic program on the user's device that draws the layers and forwards input, such as the web viewer or a Mac viewer | client, thin client, frontend |
+| **display** | The generic program on the user's device that draws the layers and forwards input, such as the web display or a native display for macOS | viewer, client, thin client, frontend |
 | **server** | A machine or a program that runs apps, such as the demo server; never the name of a role | |
-| **scene graph** | The UI as a tree of layers, which the app builds and the viewer draws | |
-| **connection**, **transport** | The channel between an app and a viewer | |
-| **bundled app** | An app installed on the device together with a native viewer (principle 1) | local mode |
+| **scene graph** | The UI as a tree of layers, which the app builds and the display draws | |
+| **connection**, **transport** | The channel between an app and a display | |
+| **screen** | The hardware the display draws on; never called a display | display, monitor |
+| **bundled app** | An app installed on the device together with a native display (principle 1) | local mode |
 
 Server and client are avoided for the roles: in X11, a remote UI too,
-the user's display was the server, the reverse of what the words mean on
-the web.
+the user's end was the server, the reverse of what the words mean on
+the web. Display is X11's own word for that end
+([design decision 22](design-decisions.md#22-the-program-on-the-users-device-is-called-the-display)).
 
 Within the app side, an app that runs another app inside one of its layers
 is that app's **host**.
@@ -43,44 +45,44 @@ Consequences:
 - An app is an ordinary server process. It can be containerized, sandboxed,
   and deployed like any other service.
 - An app is stateful, not RESTful: it keeps a session with each connected
-  viewer, holding that viewer's scene graph and app state for as long as
-  the viewer stays connected, idle or not. Every open viewer costs the
+  display, holding that display's scene graph and app state for as long as
+  the display stays connected, idle or not. Every open display costs the
   server memory and a connection, so capacity is planned per session, as
   for a game server, not per request.
 
 ### Bundled apps are the second way to deploy
 
 Running the app in the cloud is the default and the main goal. An app can
-also be bundled with a native viewer and run on the user's device, for apps
+also be bundled with a native display and run on the user's device, for apps
 that must work offline or keep their data on the device.
 
 A bundled app keeps the split: the app is still a headless process of its
-own, separate from the viewer, and they speak the same protocol over a
+own, separate from the display, and they speak the same protocol over a
 local channel such as a Unix domain socket instead of the network. The
-viewer stays generic, and the same app can run in the cloud without
+display stays generic, and the same app can run in the cloud without
 changes.
 
 What a bundled app gives up is the security of placement (principle 6):
 its code and data are on the device.
 
-## 2. The device is only a viewer
+## 2. The device is only a display
 
-The viewer runs on the user's device: a web browser, a Mac, a mobile OS. It has exactly two jobs:
+The display runs on the user's device: a web browser, a Mac, a mobile OS. It has exactly two jobs:
 
 1. Render the scene graph it receives.
 2. Forward user input back to the app.
 
-The viewer holds no application logic and no application data beyond what is
-needed to draw the current UI. One viewer can show any ViewWire app.
+The display holds no application logic and no application data beyond what is
+needed to draw the current UI. One display can show any ViewWire app.
 
-The web viewer comes first. It renders with WebGPU, or WebGL where WebGPU
-is not available, and is the reference implementation. Native viewers for other platforms follow later.
+The web display comes first. It renders with WebGPU, or WebGL where WebGPU
+is not available, and is the reference implementation. Native displays for other platforms follow later.
 
 ## 3. Send layers, not pixels
 
 This is the difference between ViewWire and VNC or RDP. Those protocols
 capture a framebuffer on the server and ship it as compressed video or image
-tiles. ViewWire transmits a retained scene graph and lets the viewer
+tiles. ViewWire transmits a retained scene graph and lets the display
 composite it locally on its own GPU.
 
 What this buys:
@@ -98,7 +100,7 @@ first-class scaling dimension, not an edge case.
 ## 4. A retained scene graph with declarative animation
 
 The app describes the UI as a retained scene graph, and a compositor on the
-viewer draws it.
+display draws it.
 
 - A **layer** is a node in a tree with geometry (bounds, position, anchor
   point, transform), content, and **style** (background, border, corner
@@ -106,14 +108,14 @@ viewer draws it.
 - Layers have **animatable properties** such as opacity, position, and
   transform.
 - Changes are grouped into **transactions** and applied atomically, so the
-  viewer never shows a half-updated tree.
+  display never shows a half-updated tree.
 - **Animations** are declarative: a property, a from/to or keyframe set, a
   duration, an **easing** function, and a place on a **timeline** (begin time,
   delay, repeat, speed).
 
-## 5. Animations run on the viewer
+## 5. Animations run on the display
 
-The app declares an animation once. The viewer evaluates it every frame
+The app declares an animation once. The display evaluates it every frame
 against its own clock and screen refresh rate.
 
 The app does not send per-frame updates, and animation smoothness does not
@@ -133,13 +135,13 @@ reduced to a screen and input terminal.
   Only what is visible on screen reaches the device.
 - A compromised device exposes what that user could already see and do through
   the UI, not the application or its data store.
-- The viewer is small, generic, and contains nothing app-specific, which keeps
+- The display is small, generic, and contains nothing app-specific, which keeps
   it auditable.
 - The model pairs well with hardened devices such as Chrome OS with secure
-  boot, where the web viewer runs inside an already verified software stack.
+  boot, where the web display runs inside an already verified software stack.
 
 The trust boundary is the wire. The app must treat everything arriving from a
-viewer as untrusted input, and the viewer must treat the layer stream as data
+display as untrusted input, and the display must treat the layer stream as data
 to draw, never as code to execute.
 
 These benefits need the app to run on a server. A bundled app (principle 1)
@@ -148,7 +150,7 @@ of the app's code and data.
 
 ## 7. The transport is replaceable
 
-The first transport between app and viewer is WebSocket, because it works
+The first transport between app and display is WebSocket, because it works
 everywhere a browser does.
 
 The protocol must not depend on WebSocket specifics. It assumes only a
@@ -159,12 +161,12 @@ the message format.
 ## 8. Rust first, portable by design
 
 ViewWire is implemented in Rust. The same language covers the app library
-and, compiled to WebAssembly, the web viewer, so the protocol
+and, compiled to WebAssembly, the web display, so the protocol
 definition and layer model are shared code rather than two implementations
 kept in sync by hand.
 
 A rewrite in Rattle is a long-term goal. Rattle currently targets only x86,
-which rules it out for a viewer that must run in the browser and on mobile
+which rules it out for a display that must run in the browser and on mobile
 devices. To keep that door open:
 
 - Keep the core small and its dependencies few.
@@ -178,6 +180,6 @@ devices. To keep that door open:
   software.
 - **Video or framebuffer streaming.** There is no fallback mode that sends
   encoded frames.
-- **Running application logic in the viewer.** The viewer does not execute
+- **Running application logic in the display.** The display does not execute
   app-supplied code. A bundled app runs on the device, but as its own
-  process beside the viewer.
+  process beside the display.

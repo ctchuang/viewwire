@@ -2,7 +2,7 @@
 
 ## Which renderer is drawing
 
-The web viewer renders with WebGPU when it can, and with WebGL 2 otherwise
+The web display renders with WebGPU when it can, and with WebGL 2 otherwise
 (see [design decision 4](design-decisions.md)). The debug overlay in the
 bottom right corner of the page shows which one draws. When it is WebGL 2,
 the overlay also shows why WebGPU is not used, on a line that starts with
@@ -49,7 +49,7 @@ The demo server speaks plain HTTP and WebSocket. To serve it on the
 internet, put a reverse proxy in front of it that terminates TLS. The
 proxy listens on ports 80 and 443 and forwards everything, the WebSocket
 at `/ws` included, to the demo server on a local port. Nothing in ViewWire
-changes: on a page served over HTTPS, the web viewer connects with `wss:`
+changes: on a page served over HTTPS, the web display connects with `wss:`
 to the same host, and downloads images from it.
 
 This also gives the page a secure context, so it gets WebGPU (see the
@@ -81,7 +81,7 @@ certificate from Let's Encrypt by itself, on Debian or Ubuntu:
    }
    ```
 
-   `encode` compresses responses, which makes the viewer's download
+   `encode` compresses responses, which makes the display's download
    about a quarter of its size. Caddy compresses only text by default,
    and not WebAssembly, the largest file, hence the list of types.
    `reverse_proxy` passes the `Host` header on unchanged, which the demo
@@ -130,7 +130,7 @@ are shown. They need all of:
 - **The WebGPU renderer.** WebGL cannot show HDR (`WebGL cannot show HDR`).
   See the sections above for why WebGPU may not be used.
 - **An HDR screen, as the browser reports it** (`the screen is not HDR`).
-  The viewer asks with the CSS media query `(dynamic-range: high)`. On
+  The display asks with the CSS media query `(dynamic-range: high)`. On
   macOS, a built-in Liquid Retina XDR screen, or an external HDR screen
   with HDR turned on, qualifies. On Windows, turn on **Use HDR** in the
   display settings.
@@ -138,5 +138,5 @@ are shown. They need all of:
   tone mapping`). Chromium-based browsers have it; other browsers may not
   yet.
 
-The viewer checks when the page loads: after moving the window to another
+The display checks when the page loads: after moving the window to another
 screen, or turning HDR on or off, reload the page.

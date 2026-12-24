@@ -1,9 +1,9 @@
 # Direct manipulation
 
-How the viewer can move layers with the user's finger at once, without
+How the display can move layers with the user's finger at once, without
 waiting for the app, for a slider's knob, a toggle, a scroll view, and the
 like. This is the design for option 2 of
-[open question 4](open-questions.md#4-should-the-viewer-respond-to-input-without-a-round-trip).
+[open question 4](open-questions.md#4-should-the-display-respond-to-input-without-a-round-trip).
 Steps 1 to 4 below are implemented; the rest is a proposal, and its
 questions are open.
 
@@ -13,8 +13,8 @@ Widgets run in the app. Without what this document adds, when a finger
 drags a slider's knob:
 
 ```
-finger moves → viewer sends a pointer event → app's Slider computes the new value
-             → app sends a transaction → viewer moves the knob
+finger moves → display sends a pointer event → app's Slider computes the new value
+             → app sends a transaction → display moves the knob
 ```
 
 So the knob trails the finger by a round trip: unnoticeable on a local
@@ -25,8 +25,8 @@ all, scrolling, which must also keep moving after the finger lifts and
 bounce at the ends.
 
 Animations already avoid the round trip: the app sends a transition once,
-and the viewer plays it. Direct manipulation needs the same for gestures:
-the app describes once **how layers follow the pointer**, and the viewer
+and the display plays it. Direct manipulation needs the same for gestures:
+the app describes once **how layers follow the pointer**, and the display
 does it, telling the app what happened.
 
 ## Prior art
@@ -37,7 +37,7 @@ pinch-zoom, `overscroll-behavior`, `scroll-snap`, and scroll-driven
 animations (`animation-timeline: scroll()`) run on the compositor, so they
 stay smooth while the main thread is busy; the page hears about them
 afterwards through scroll events. The app is ViewWire's main thread, and
-the viewer its compositor, with a network between them instead of a
+the display its compositor, with a network between them instead of a
 thread boundary.
 
 Native toolkits run gestures in the same process as the app, so they need
@@ -47,21 +47,21 @@ springs for settling, and paging and snap points.
 
 ## Principles
 
-- **The viewer stays generic.** It must not learn what a slider or a
-  scroll view is: a new widget must not need a new viewer. The protocol
+- **The display stays generic.** It must not learn what a slider or a
+  scroll view is: a new widget must not need a new display. The protocol
   describes values that gestures drive, and how layer properties follow
   them; widgets in the SDK build on that, and apps use widgets.
-- **Parameters, not code.** The viewer runs a small, fixed set of models,
+- **Parameters, not code.** The display runs a small, fixed set of models,
   such as momentum and rubber banding, chosen and tuned by parameters. The
-  app does not send code to run on the viewer.
-- **The viewer acts, the app decides.** The viewer moves layers
+  app does not send code to run on the display.
+- **The display acts, the app decides.** The display moves layers
   optimistically, and tells the app; the app's state follows, and the app
-  can correct the viewer afterwards, as it can stop an animation.
+  can correct the display afterwards, as it can stop an animation.
 
 ## Proposal: gesture values
 
 A **gesture value** is a number, or a point for two axes, that lives on
-the viewer and that pointer gestures change. The app creates one and
+the display and that pointer gestures change. The app creates one and
 describes:
 
 1. **Its handle**: the layer, with its descendants, whose presses start
@@ -73,13 +73,13 @@ describes:
    spring.
 4. **Bindings**: layer properties that follow the value by a linear map,
    such as a knob's translation, a fill's horizontal scale, or a scroll
-   view's content offset. The viewer applies them every frame in which
+   view's content offset. The display applies them every frame in which
    the value changes, without a transaction.
 5. **What the app hears**: when a gesture begins and ends, where the
    value settles, and, while it changes, the value at most once a frame.
 
 The app can set the value, with or without a transition, at any time
-except during a gesture, when the viewer ignores it until the gesture
+except during a gesture, when the display ignores it until the gesture
 ends, so that the knob does not jump under the finger.
 
 ### The widgets on top
@@ -95,7 +95,7 @@ ends, so that the knob does not jump under the finger.
   the edges. The content's translation is bound to it. Paging is snap
   points at each page.
 - **Pressed and hover looks**, such as a button darkening, are not values
-  but a simpler kind of the same idea: props that the viewer applies to a
+  but a simpler kind of the same idea: props that the display applies to a
   layer while a pointer is down on it or over it, and removes after, with
   a transition, as CSS's `:active` and `:hover` do.
 
@@ -127,7 +127,7 @@ pointer goes. A coefficient of about 0.55 feels like iOS. Then:
   the same rubber band, and springs back.
 - **Momentum** is an exponential decay of the speed, with a deceleration
   rate per millisecond: 0.998 for normal scrolling, 0.99 for fast.
-- **Snap points with momentum**: the viewer projects where the momentum
+- **Snap points with momentum**: the display projects where the momentum
   would stop, picks the nearest snap point to that, and springs there.
 
 So an edge is described by a small set of parameters: the coefficient,
@@ -138,7 +138,7 @@ question below.
 ### Gestures that compete
 
 A slider inside a scroll view, or a horizontal pager inside a vertical
-list: one press could start either. The viewer must choose, without the
+list: one press could start either. The display must choose, without the
 app, since the choice must be made in the first few pixels of movement.
 A rule like this one:
 
@@ -152,7 +152,7 @@ A rule like this one:
    scrolling does in native toolkits.
 
 This replaces the app-side interception of `Widget::intercept` for the
-gestures the viewer runs, and must agree with it for those it does not.
+gestures the display runs, and must agree with it for those it does not.
 
 ## Open questions
 
@@ -160,7 +160,7 @@ gestures the viewer runs, and must agree with it for those it does not.
    springs, and snap points cover sliders, toggles, scroll views, pagers,
    and pull-to-refresh. A swipe-to-delete row, a sheet pulled up, or a
    map with pinch-zoom may need more. The alternative, a small expression
-   language for bindings or physics, would make the viewer larger and
+   language for bindings or physics, would make the display larger and
    harder to keep correct, and is not proposed now.
 2. **How do bindings combine with the layer's own values?** A bound
    translation could replace the layer's transform, be added to it as a
@@ -170,7 +170,7 @@ gestures the viewer runs, and must agree with it for those it does not.
    may still add a dedicated property.
 3. **Lazy content.** A scroll view whose content the app supplies as it
    comes into view needs the app to hear the offset soon enough to send
-   the rows before they are seen, and the viewer to show something until
+   the rows before they are seen, and the display to show something until
    then.
 4. **How often the app hears a changing value**: each frame, which costs
    messages while scrolling, or only at the start and the end, which is
@@ -186,7 +186,7 @@ gestures the viewer runs, and must agree with it for those it does not.
 Each step is to be designed in detail before it is built, with the
 decisions recorded in `docs/design-decisions.md`:
 
-1. Pressed and hover looks applied by the viewer, used by `Button`:
+1. Pressed and hover looks applied by the display, used by `Button`:
    `SetLooks` (design decision 11).
 2. Gesture values with clamping and bindings, used by `Slider`:
    `SetGestureValue` (design decision 12).

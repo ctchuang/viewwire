@@ -14,14 +14,14 @@ it is marked as superseded and linked to the decision that replaces it.
 
 ### Context
 
-The app and the viewer exchange messages that describe a scene graph (i.e.,
+The app and the display exchange messages that describe a scene graph (i.e.,
 a tree of layers), changes to it, animations, and user input. The protocol
 needs a schema language (IDL) to define those messages and an encoding to
 put them on the wire.
 
 The choice is constrained by the philosophy:
 
-- One generic viewer shows any ViewWire app, so the two ends will routinely
+- One generic display shows any ViewWire app, so the two ends will routinely
   be built from different versions of the protocol.
 - The wire protocol must be specified independently of any implementation
   language (principle 8).
@@ -38,14 +38,14 @@ Protocol Buffers binary wire format. The Rust implementation uses `prost`.
 
 1. **Version skew is the normal case.** Every protobuf field carries a tag,
    and a decoder skips fields it does not recognize. New layer properties and
-   animation types can be added without breaking older viewers.
+   animation types can be added without breaking older displays.
 2. **The specification is language-neutral.** The `.proto` files are the
    protocol specification, readable without reference to the Rust code.
 3. **The wire format is simple enough to implement by hand.** It consists of
    varints, field tags, and four wire types. A decoder is a few hundred lines,
    which keeps a Rattle port feasible without official Rattle support.
-4. **Native viewers get code generation for free.** A future Mac or mobile
-   viewer written in Swift or Kotlin can use existing protobuf tooling.
+4. **Native displays get code generation for free.** A future Mac or mobile
+   display written in Swift or Kotlin can use existing protobuf tooling.
 5. **The encoding is compact.** A property change costs one or two bytes of
    tag plus the value, and repeated numeric fields are packed.
 
@@ -59,7 +59,7 @@ Protocol Buffers binary wire format. The Rust implementation uses `prost`.
 | Custom binary format | Full control and the smallest possible decoder | Compatibility rules, code generation, and tooling would all have to be built in-house |
 
 Zero-copy formats pay off only when decoding is a bottleneck. Because
-animations run on the viewer, the message rate is low, and decoding is not
+animations run on the display, the message rate is low, and decoding is not
 expected to become one.
 
 ### Usage rules
@@ -72,9 +72,9 @@ expected to become one.
   such as images and glyph atlases travels in a `bytes` field or in a separate
   binary message, and is referenced by ID.\
   *Amended 2026-12-20:* sending large content over the session is meant only
-  for prototyping. The intended direction is for the viewer to download
+  for prototyping. The intended direction is for the display to download
   large content, such as images and video, over HTTP; how is
-  [open question 2](open-questions.md#2-how-does-the-viewer-download-large-content-over-http).
+  [open question 2](open-questions.md#2-how-does-the-display-download-large-content-over-http).
 - **The build must not depend on a system-installed `protoc`.** Use a
   pure-Rust compiler such as `protox`, or check in the generated code.
 
@@ -84,7 +84,7 @@ expected to become one.
 - proto3 scalar fields do not distinguish "unset" from "set to the default
   value" unless declared `optional`. Property updates that send only what
   changed must use `optional` fields, which is a natural fit for that design.
-- Generated code adds to the size of the WebAssembly viewer. The increase is
+- Generated code adds to the size of the WebAssembly display. The increase is
   expected to be modest.
 
 ## 2. Apps run inside other apps on the app side
@@ -110,10 +110,10 @@ stops it.
 
 ### Rationale
 
-- The viewer still sees one app and one scene graph, so the protocol needs
+- The display still sees one app and one scene graph, so the protocol needs
   no notion of apps, and transitions between apps are ordinary animations
   of the host's layers.
-- Apps need no changes to be embedded: an app written for the whole viewer
+- Apps need no changes to be embedded: an app written for the whole display
   runs in a slot as it is.
 - All apps share one `SceneProxy`, so layer IDs never collide.
 
@@ -122,7 +122,7 @@ stops it.
 | Alternative | Why not |
 |---|---|
 | One session per app, switched by the server | Two apps can never be on screen together, so no transition can show both |
-| Apps in the protocol (a viewer-side app or scene per app) | Adds a concept to every viewer for something the app side can do alone |
+| Apps in the protocol (a display-side app or scene per app) | Adds a concept to every display for something the app side can do alone |
 
 ### Consequences
 
@@ -131,7 +131,7 @@ stops it.
 - The host translates pointer positions by the slot's origin only, so a
   transition may transform the slot but must end with no transform. Presses
   during the transition reach the app at the positions it will have.
-- The viewer does not report finished animations, so a host that animates
+- The display does not report finished animations, so a host that animates
   an app away removes the app after the animation's duration on its own
   clock.
 
@@ -163,7 +163,7 @@ keep running. Gradients were listed under custom drawing in
   language that open question 1 is about, and does not decide it.
 - Blending each layer's own content, not a subtree, needs no offscreen
   buffer, in keeping with how opacity works.
-- Repeating on the viewer is principle 5 applied: an endless animation must
+- Repeating on the display is principle 5 applied: an endless animation must
   not need endless messages.
 
 ### Alternatives considered
@@ -178,26 +178,26 @@ keep running. Gradients were listed under custom drawing in
 
 - Open question 1 no longer needs to cover gradient fills, only drawing
   inside a layer.
-- A viewer needs per-pixel gradients and a second blend function, both
+- A display needs per-pixel gradients and a second blend function, both
   cheap on a GPU.
 - A scene with an animation that repeats forever never stops redrawing
   while it is shown; apps should hide what is off screen.
 
-## 4. The web viewer renders with WebGPU, and with WebGL 2 as a fallback
+## 4. The web display renders with WebGPU, and with WebGL 2 as a fallback
 
 **Status:** Accepted\
 **Date:** 2026-12-20
 
 ### Context
 
-The web viewer rendered with WebGL 2 only. HDR output (see
+The web display rendered with WebGL 2 only. HDR output (see
 design decision 5) is only possible on the web
 with WebGPU, and WebGPU is the GPU API that browsers are developing. It is
 not available in every browser yet.
 
 ### Decision
 
-- The web viewer has two renderers, WebGPU and WebGL 2. It uses WebGPU when
+- The web display has two renderers, WebGPU and WebGL 2. It uses WebGPU when
   the browser offers it, and WebGL 2 otherwise. `renderer=webgpu` or
   `renderer=webgl` in the page's query string forces one.
 - Both draw the same vertices and batches, built by code shared between
@@ -208,7 +208,7 @@ not available in every browser yet.
 
 - One set of draw commands, vertices, and batches keeps the renderers from
   drifting apart; only the GPU calls differ.
-- Keeping WebGL 2 keeps the viewer working in browsers without WebGPU, and
+- Keeping WebGL 2 keeps the display working in browsers without WebGPU, and
   gives a second implementation to compare against: comparing the two
   found a bug in the WebGL renderer's gradients.
 - Choosing the renderer from the query string makes either one easy to test
@@ -219,7 +219,7 @@ not available in every browser yet.
 | Alternative | Why not |
 |---|---|
 | WebGPU only | Not yet in every browser |
-| `wgpu`, which targets both APIs from one Rust API | A large dependency and a much larger WebAssembly binary for the two code paths this viewer needs |
+| `wgpu`, which targets both APIs from one Rust API | A large dependency and a much larger WebAssembly binary for the two code paths this display needs |
 | Translate one shader language into the other at build time | Another toolchain for about 300 lines of shader; the WGSL is validated in tests instead |
 
 ### Consequences
@@ -240,7 +240,7 @@ not available in every browser yet.
 [Open question 3](open-questions.md) asked how colors express brightness
 above the screen's standard (SDR) white, for HDR screens, and wider
 gamuts. Glows and highlights look much better on HDR screens, and the web
-viewer's WebGPU renderer can show HDR in browsers with extended tone
+display's WebGPU renderer can show HDR in browsers with extended tone
 mapping.
 
 ### Decision
@@ -248,14 +248,14 @@ mapping.
 - Red, green, and blue may go above 1, up to 16. Up to 1 is SDR, 1 being
   SDR white; above 1 is brighter. Alpha stays from 0 to 1, and negative
   components stay invalid.
-- A viewer that cannot show a component above 1 shows 1, after blending.
+- A display that cannot show a component above 1 shows 1, after blending.
 - Light does not make a component brighter than 1, or than it is unlit if
   it is above 1 already.
 - A light's `highlight_brightness` (1 to 16, default 1) lets its highlight
-  get brighter than SDR white. A viewer that cannot show HDR uses 1 for it,
+  get brighter than SDR white. A display that cannot show HDR uses 1 for it,
   instead of clipping, because a highlight scaled up and then clipped would
   turn a larger spot white: on SDR screens highlights look as before.
-- The web viewer shows HDR with WebGPU when the browser reports an HDR
+- The web display shows HDR with WebGPU when the browser reports an HDR
   screen: a half-float canvas with extended tone mapping. Otherwise it
   draws as before and clips.
 - Wide-gamut color is not decided; open question 3 keeps that part.
@@ -264,7 +264,7 @@ mapping.
 
 - One color type, no color space field: an app makes something brighter by
   going past 1, and every existing color keeps its meaning.
-- The same scene works on every viewer. On SDR, clipping a white or gray
+- The same scene works on every display. On SDR, clipping a white or gray
   keeps it neutral, so the HDR parts of a design degrade to what SDR
   screens showed before.
 - It is how platforms already express HDR: extended-range sRGB on macOS and
@@ -287,7 +287,7 @@ mapping.
 - A saturated color above 1 shifts toward white on SDR screens, as its
   components clip one by one. Apps should make neutral parts, such as the
   core of a glow, brighter than 1, rather than saturated ones.
-- An HDR canvas uses twice the memory of an 8-bit one, so the web viewer
+- An HDR canvas uses twice the memory of an 8-bit one, so the web display
   uses it only on HDR screens. A window moved to a screen with a
   different range keeps its canvas until the page is reloaded.
 
@@ -305,8 +305,8 @@ drawn one by one into the canvas, so no property can express them today.
 ### Decision
 
 - A layer can have a subtree effect: its content and descendants are
-  rendered into an offscreen texture on the viewer, then drawn through the
-  effect. Pixels never leave the viewer.
+  rendered into an offscreen texture on the display, then drawn through the
+  effect. Pixels never leave the display.
 - The effect applies to the layer's own subtree, not to what was drawn
   before it: the layer that distorts is the parent of what it distorts.
 - The effects are a fixed list with bounded parameters, starting with a
@@ -320,7 +320,7 @@ drawn one by one into the canvas, so no property can express them today.
   drawing order or on unrelated layers behind it.
 - Rendering a group into a texture and compositing it is a common
   technique in 3D UI, and the same mechanism later gives group opacity.
-- A fixed list keeps every viewer able to draw every app, and keeps the
+- A fixed list keeps every display able to draw every app, and keeps the
   cost of each effect known, as for gradients and shadows.
 
 ### Alternatives considered
@@ -334,7 +334,7 @@ drawn one by one into the canvas, so no property can express them today.
 
 - An effect layer flattens its subtree into its plane and clips it to its
   frame.
-- Each effect layer costs a texture and a pass on the viewer; a viewer may
+- Each effect layer costs a texture and a pass on the display; a display may
   skip effects when out of texture memory.
 - Renderers draw nested ranges of the draw list into textures.
 
@@ -355,11 +355,11 @@ report crosses the network to the app.
 - `PointerEvent` gains two phases: `PHASE_MOVE`, while a pointer is down
   or not, and `PHASE_LEAVE`, when a pointer that is not down leaves the
   drawing area.
-- The viewer sends at most one movement per pointer for each frame it
+- The display sends at most one movement per pointer for each frame it
   shows, with the latest position, and may skip movements while earlier
   messages are still waiting to be sent.
 - Movement is never reordered with presses.
-- Every viewer reports movement to every app; there is no subscription.
+- Every display reports movement to every app; there is no subscription.
 
 ### Rationale
 
@@ -378,13 +378,13 @@ report crosses the network to the app.
 |---|---|
 | Report every movement | Many times the traffic for positions no one sees |
 | Apps subscribe to movement per layer | A new message and state on both sides; can be added later if traffic matters |
-| Hover effects declared to the viewer | Needs logic on the viewer; see open question 4 |
+| Hover effects declared to the display | Needs logic on the display; see open question 4 |
 
 ### Consequences
 
 - Hover effects lag the pointer by one round trip. Apps animate toward each
   new position over a short time to smooth it.
-- The viewer's coalescing is a rule of the protocol, so apps must not rely
+- The display's coalescing is a rule of the protocol, so apps must not rely
   on seeing every position.
 
 ## 8. Timelines are keyframes in an animation
@@ -411,11 +411,11 @@ animation on a property replaces the one running on it.
 
 ### Rationale
 
-- A wobble, a bounce, or a pulse is declared once and plays on the viewer,
+- A wobble, a bounce, or a pulse is declared once and plays on the display,
   smooth whatever the network does (principle 5).
 - Keeping a timeline one animation leaves the rules, and the lack of
   animation identity, unchanged.
-- The same properties in every keyframe keep the viewer's work a plain
+- The same properties in every keyframe keep the display's work a plain
   interpolation per segment; properties that need other keyframes go in
   separate animations, which run side by side.
 
@@ -442,13 +442,13 @@ animation on a property replaces the one running on it.
 Glass shows only over something it can bend: over a dark, plain
 background, the launcher's lensed icons look flat until a light moves
 across them. A textured background needs an image, and the protocol had
-none. [Open question 2](open-questions.md) asks how a viewer should get
+none. [Open question 2](open-questions.md) asks how a display should get
 large content without carrying it in the session.
 
 ### Decision
 
 - A layer's `background_image` names an image by its path on the origin
-  the session came from. The viewer downloads it with HTTP GET and draws
+  the session came from. The display downloads it with HTTP GET and draws
   it over the background color, scaled to cover the frame.
 - A path must start with a single `/`, so it cannot name another host.
 - Until the image has loaded, or if it cannot be, nothing is drawn for it,
@@ -461,7 +461,7 @@ large content without carrying it in the session.
 - Allowing only the session's origin keeps the trust rule of principle 6:
   an app cannot make the user's device contact third parties or the local
   network. The app's server stays in control of what each path serves.
-- A path is the smallest reference that works: a viewer resolves it
+- A path is the smallest reference that works: a display resolves it
   against an origin it already knows.
 
 ### Alternatives considered
@@ -481,20 +481,20 @@ large content without carrying it in the session.
 - Images private to a user need authentication, which is still open, as
   are other kinds of content such as video.
 
-## 10. The viewer bounds what an app can make it hold, draw, or compute
+## 10. The display bounds what an app can make it hold, draw, or compute
 
 **Status:** Accepted\
 **Date:** 2026-12-21
 
 ### Context
 
-The viewer validated each value against its range, but a review found
+The display validated each value against its range, but a review found
 three ways an app could still get past that. An easing curve may overshoot
 and keyframes take any valid values, so an animation could show an
 opacity of 19.5 or a lens stronger than 0.9. Numbers only had to be finite,
 so interpolating between two near the float limit overflowed to infinity.
 Nothing limited the number of layers, and one transaction that built a
-chain of 40,000 layers held the viewer for almost a minute in its cycle
+chain of 40,000 layers held the display for almost a minute in its cycle
 checks.
 
 ### Decision
@@ -502,21 +502,21 @@ checks.
 - Every displayed value is clamped to the range its message is validated
   against, after interpolation.
 - Every number in a message is at most 1,000,000 in magnitude.
-- A viewer holds at most 50,000 layers, and setting the children of a
+- A display holds at most 50,000 layers, and setting the children of a
   layer with more than 256 ancestors is invalid.
 - A light whose direction comes out as zero while it is drawn gives way to
   the light from above.
 
 ### Rationale
 
-- Principle 6: the viewer cannot trust the app to keep its curves tame or
+- Principle 6: the display cannot trust the app to keep its curves tame or
   its trees reasonable, so it must hold every bound itself. Clamping keeps
   the expressive overshoots that make motion feel alive, and only cuts off
   values that would mean nothing to draw.
 - The magnitude limit is far beyond any layout, and it makes overflow
   impossible rather than checked for.
 - The depth limit bounds the walk up the tree that a cycle check needs,
-  without the viewer having to keep depths up to date.
+  without the display having to keep depths up to date.
 
 ### Alternatives considered
 
@@ -533,7 +533,7 @@ checks.
 - The app framework checks the limits on values in debug builds, so an app
   finds its mistake where it makes it.
 
-## 11. The viewer shows hover and pressed looks by itself
+## 11. The display shows hover and pressed looks by itself
 
 **Status:** Accepted\
 **Date:** 2026-12-23
@@ -551,7 +551,7 @@ open question 4: a fixed vocabulary of responses to input, sent as data.
 - A new operation, `SetLooks`, gives a layer a hover look and a pressed
   look: values of opacity, background color, text color, transform, and
   shadow, with a transition in and a transition out.
-- The viewer tracks the pointers itself, and shows a look while its state
+- The display tracks the pointers itself, and shows a look while its state
   holds: hover while a pointer that is not down is over the layer's
   subtree, pressed while a pointer that went down on it is down and over
   it. Pressed is applied after hover.
@@ -560,11 +560,11 @@ open question 4: a fixed vocabulary of responses to input, sent as data.
 
 ### Rationale
 
-- Principle 5: what the user must see at once runs on the viewer, as
+- Principle 5: what the user must see at once runs on the display, as
   animations do, and the network only carries what changes the app's
   state.
 - Principle 6: a look is data within the same bounds as properties, and
-  the viewer runs no app code.
+  the display runs no app code.
 - Keeping looks off the layer's own values means that the app's sets and
   animations need no special rules while a look is shown, and that a look
   fades back to whatever the layer is by then.
@@ -576,16 +576,16 @@ open question 4: a fixed vocabulary of responses to input, sent as data.
 | Looks as fields of `LayerProperties` | Looks would become animatable and could nest, and setting one would be confused with setting a value |
 | Telling the app when a look begins and ends | The app already gets every pointer event; a second report would only be redundant |
 | Every property in a look | Text, images, gradients, and effects either cannot be interpolated or only under conditions; five properties cover presses and hovers |
-| Animations started by the viewer on the layer's own properties | A set or an animation by the app would cancel them, and the end value would overwrite the app's |
+| Animations started by the display on the layer's own properties | A set or an animation by the app would cancel them, and the end value would overwrite the app's |
 
 ### Consequences
 
 - `Button` shows its pressed background through a look, and no longer
   animates it when the app hears the press.
-- The viewer core learns about pointers, which it did not before: a viewer
+- The display core learns about pointers, which it did not before: a display
   must report each pointer event to its scene, as well as to the app.
 
-## 12. Gesture values are dragged by the viewer and followed by bindings
+## 12. Gesture values are dragged by the display and followed by bindings
 
 **Status:** Accepted\
 **Date:** 2026-12-23
@@ -607,7 +607,7 @@ points, momentum, and rubber banding.
 - Bindings make up to 16 layers show, for some of the properties a look may
   set, values interpolated between one end and the other. They replace the
   layer's own values for those properties.
-- The viewer reports the value to the app with `GestureEvent`, when the
+- The display reports the value to the app with `GestureEvent`, when the
   gesture begins, as it changes, at most once a frame, and when it ends.
   The app can set the value, except during a gesture.
 
@@ -631,12 +631,12 @@ points, momentum, and rubber banding.
 | Bindings added to the layer's own transform | Needs rules for combining every property, and for the order of transforms |
 | Values in pixels instead of 0 to 1 | Every binding would need its own range; 0 to 1 keeps the handle's geometry in one place |
 | Telling the app only when the gesture ends | The app could not show the value elsewhere while it changes, such as a percentage next to the slider |
-| Expressions for bindings | Code on the viewer, which the philosophy rules out (open question 4) |
+| Expressions for bindings | Code on the display, which the philosophy rules out (open question 4) |
 
 ### Consequences
 
 - `Slider` moves its knob and fill through bindings, and hears its value
-  from the viewer rather than computing it from pointer events.
+  from the display rather than computing it from pointer events.
 - Toggles, scroll views, and pagers will extend `SetGestureValue` with
   snap points, taps, relative values, and edges.
 
@@ -671,7 +671,7 @@ toggle needs.
 
 - A toggle is a value from 0 to 1, snapping to either end, that a tap
   flips and a drag can move; with these three additions, it needs nothing
-  of its own on the viewer.
+  of its own on the display.
 - Relative values are what scrolling will need too.
 - A duration and an easing are how every other transition in the
   protocol is described. Springs can come later with momentum, which
@@ -681,14 +681,14 @@ toggle needs.
 
 | Alternative | Why not |
 |---|---|
-| A toggle operation on the viewer | Each kind of control would need its own operation |
+| A toggle operation on the display | Each kind of control would need its own operation |
 | Springs for settling now | A second way to describe motion, before anything needs it |
 | Reporting the end only when the value arrives | The app would learn the outcome a transition later |
 | Taps that toggle between two values only | Next snap point covers a toggle and also, for example, a three-way switch |
 
 ### Consequences
 
-- `Toggle` flips on the viewer when tapped, and its knob follows a drag.
+- `Toggle` flips on the display when tapped, and its knob follows a drag.
 - The app can still turn a toggle on or off; the knob slides there with
   the transition.
 
@@ -757,7 +757,7 @@ effect clipped, by drawing into an offscreen image.
 
 ### Context
 
-A scroll view must keep moving after a fling, on the viewer, and a mouse
+A scroll view must keep moving after a fling, on the display, and a mouse
 or trackpad user scrolls with the wheel rather than by dragging. Step 4 of
 [direct manipulation](direct-manipulation.md) adds both to gesture values.
 
@@ -786,7 +786,7 @@ or trackpad user scrolls with the wheel rather than by dragging. Step 4 of
 - Snap points with momentum are how paging works: the fling picks the
   page.
 - Not stopping on a value the app already has lets a widget send its
-  state back without fighting the viewer.
+  state back without fighting the display.
 - Moving at once with the wheel follows trackpads exactly, which already
   send smoothed and decelerating deltas.
 
@@ -801,7 +801,7 @@ or trackpad user scrolls with the wheel rather than by dragging. Step 4 of
 
 ### Consequences
 
-- `ScrollView` scrolls on the viewer, with a finger, a mouse, or a wheel.
+- `ScrollView` scrolls on the display, with a finger, a mouse, or a wheel.
 - A mouse wheel that moves in notches scrolls in steps. Easing notches is
   left for later.
 - Rubber banding and springs, step 5, will change what happens at 0 and
@@ -830,7 +830,7 @@ each one's memory and CPU.
   are compared, and only what differs changes in the retained widget
   tree, and so in the scene graph.
 - A view is a short-lived value. The widgets it describes stay, with
-  their layers, their state, and what the viewer does with them by
+  their layers, their state, and what the display does with them by
   itself, such as looks and gesture values.
 - The widgets are their own descriptions: `Label::new("Hi")` is a view of
   a label. A view of one widget can be given children, a sizing, and a
@@ -850,7 +850,7 @@ each one's memory and CPU.
   built it, so separate builders are not needed.
 - Reconciling against the retained tree keeps what ViewWire depends on:
   each change is the few operations it needs, and a widget keeps its
-  layers, so the viewer's own response to input is not disturbed.
+  layers, so the display's own response to input is not disturbed.
 - A view costs memory only while it is compared; what a session keeps is
   one view and the widget tree. The CPU to build and compare a view per
   message is the price. Views of unchanged state can later be skipped.
@@ -932,7 +932,7 @@ fn view(&self) -> impl View<Key> + use<> {
 
 The code of the app itself, without its constants and tests, went from
 80 lines to 56, and that of the Controls app from 92 to 73. Either way,
-a key or a move of a slider sends the viewer the same few operations.
+a key or a move of a slider sends the display the same few operations.
 
 ### Compared with Elm
 
@@ -946,7 +946,7 @@ ViewWire through iced; what happens beneath is not.
 | `view` | A pure function from the model to a description | The same: it only reads the app |
 | Data flow | One way: state, view, message, state | The same |
 | How the screen follows | A virtual DOM is built whole and compared by a general algorithm | Typed views, each compared with the view that had its place, change a retained widget tree, as in Xilem |
-| State of a component | None: everything is in the model | Widgets keep state, such as a press, a scroll offset, or a gesture value, and the viewer moves some of it before the app hears. This is the opposite of Elm, and what a remote viewer needs |
+| State of a component | None: everything is in the model | Widgets keep state, such as a press, a scroll offset, or a gesture value, and the display moves some of it before the app hears. This is the opposite of Elm, and what a remote display needs |
 | Effects and subscriptions | `Cmd` and `Sub` | Not designed at the time, when an app had only `tick`; [design decision 18](#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be) later added commands |
 
 ### Alternatives considered
@@ -1042,7 +1042,7 @@ time.
 - A message for something that can be undone first carries which one it
   is for, such as the launcher's `Closed(opening)`, so that a stale one
   is ignored.
-- What the viewer moves continuously by itself, such as where a scroll
+- What the display moves continuously by itself, such as where a scroll
   view is scrolled, does not become the app's state: following it would
   take a message for every frame of a scroll. The app moves it with a
   command instead, such as `scroll_to`: an app that changes its widgets
@@ -1084,7 +1084,7 @@ time.
 
 "Widget" also names the small panels of a phone's home screen or a
 desktop: iOS's WidgetKit, Android's app widgets, and the widgets of
-macOS and Windows. Since a viewer can run on a phone, the SDK's widgets
+macOS and Windows. Since a display can run on a phone, the SDK's widgets
 could be taken for those. Other frameworks name their UI objects
 differently, so the name was weighed against theirs.
 
@@ -1116,7 +1116,7 @@ platform's name, such as "home screen widget", and not this one.
   writing UIs.
 - X11 is a remote UI as well, and its split is close to ViewWire's: the
   X display keeps the windows, which the app changes by ID over the
-  network, as the viewer keeps the layers; and a toolkit's widgets live
+  network, as the display keeps the layers; and a toolkit's widgets live
   in the app and are drawn with windows, as ViewWire's widgets are drawn
   with layers. Motif's **gadgets**, widgets without a window of their
   own that draw in their parent's, are a precedent for widgets that cost
@@ -1153,7 +1153,7 @@ transition. [Widgets](widgets.md#layout) planned a call,
 given by hand, which views avoid, and it says nothing about who decides
 how a widget moves.
 
-The viewer's part is not in question: it plays the animations it is
+The display's part is not in question: it plays the animations it is
 given, faithfully, and decides none. The question is which part of the
 app decides them, so that two parts never animate the same thing in
 different ways.
@@ -1203,14 +1203,14 @@ different ways.
   proves slow.
 - **When to change the scene is always the app's decision.** The app
   times what it removes so that the animations it set have played, as
-  well as it can: it chose their durations, and the viewer starts them
+  well as it can: it chose their durations, and the display starts them
   when it applies the transaction, which a later removal reaches with
   the same latency. That is best effort, not a guarantee, and it need
   not be: a layer may be removed before its animation ends, and the
-  viewer simply draws the next frame without it. So the app needs no
-  report that an animation ended, and the viewer needs no notion of
+  display simply draws the next frame without it. So the app needs no
+  report that an animation ended, and the display needs no notion of
   one.
-- The viewer animates frames already, and a new animation starts from
+- The display animates frames already, and a new animation starts from
   where the old one is shown, so a list changed twice in quick
   succession moves smoothly; the app sends one operation per moved
   frame, as before, an animation instead of a set.
@@ -1226,7 +1226,7 @@ different ways.
 | A command that animates everything one `update` changes, as SwiftUI's `withAnimation` | Would compete with each layout widget's own transition |
 | Animating layout with transforms instead of frames, as the web's FLIP technique does | The style owns the transform, and an app animates it, as the cards do |
 | Animating viewport changes too | A window being resized would be followed by animations that lag behind it |
-| Letting the viewer lay out and animate widgets | See [design decision 21](#21-the-app-lays-out-widgets) |
+| Letting the display lay out and animate widgets | See [design decision 21](#21-the-app-lays-out-widgets) |
 
 ## 21. The app lays out widgets
 
@@ -1236,52 +1236,110 @@ different ways.
 ### Context
 
 The app lays out widgets and sends frames. It cannot measure text
-exactly, since the fonts are on the viewer, and a resize or a rotation
+exactly, since the fonts are on the display, and a resize or a rotation
 waits a round trip before the layout follows. Open question 9 asked
-whether the viewer should run layout instead, for some subtrees or for
+whether the display should run layout instead, for some subtrees or for
 all, given styles such as flexbox and grid, as React Native's new
 architecture runs layout next to the platform.
 
 ### Decision
 
-- **The app lays out every widget**, and the viewer draws the frames it
-  is given. No subtree is laid out by the viewer, and the two are not
+- **The app lays out every widget**, and the display draws the frames it
+  is given. No subtree is laid out by the display, and the two are not
   mixed: a frame has one owner, the layout widget that places it
   ([design decision 20](#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)).
-- **Text is measured with the viewer's help.** The app asks the viewer
+- **Text is measured with the display's help.** The app asks the display
   for the sizes of the text it lays out, a whole batch in one message,
   such as every label of a screen, rather than one question per round
   trip; how the protocol asks is
-  [open question 5](open-questions.md#5-how-does-the-app-ask-the-viewer-what-it-has).
+  [open question 5](open-questions.md#5-how-does-the-app-ask-the-display-what-it-has).
   Until then, text sizes are estimated, as now.
 - A resize waits a round trip for the new layout, as now.
 
 ### Rationale
 
-- That the viewer plays what it is told does not settle this by itself:
-  the viewer already carries out rules the app declares, such as gesture
+- That the display plays what it is told does not settle this by itself:
+  the display already carries out rules the app declares, such as gesture
   values with snap points and momentum, and could lay out by declared
   rules too. What settles it is that the app needs frames: to hit-test
   in its widgets, to know which rows of a long list are in view, and to
-  move a widget from one place to another. With layout on the viewer, it
-  would have to wait for the viewer to report them.
-- One layout engine, in the SDK, lays out the same way for every viewer.
-  Layout on the viewer would need an identical engine in each, on every
+  move a widget from one place to another. With layout on the display, it
+  would have to wait for the display to report them.
+- One layout engine, in the SDK, lays out the same way for every display.
+  Layout on the display would need an identical engine in each, on every
   platform, or the same app would be laid out differently.
 - Mixing layout on both sides would give frames two owners, the
   conflict that design decision 20 removes.
 - Flutter lays out entirely on its own side, and measures text exactly
-  because it knows the fonts; with sizes from the viewer, ViewWire's
+  because it knows the fonts; with sizes from the display, ViewWire's
   app can do the same.
 - The round trip for text is paid once per batch, and a resize is rare
   next to the messages an app handles; both can be revisited if they
-  prove slow, for example with a viewer that stretches the old layout
+  prove slow, for example with a display that stretches the old layout
   until the new one arrives.
 
 ### Alternatives considered
 
 | Alternative | Why not |
 |---|---|
-| The viewer lays out subtrees the app sends as styles, with an engine such as Taffy | The app would not know frames when it needs them, and every viewer would need the same engine |
-| The app lays out, but some flexbox rules run on the viewer | Two owners for frames; kept out to keep the design simple |
-| The viewer stretches or lays out a provisional frame on resize until the app answers | Not needed yet; may come if resizing proves slow |
+| The display lays out subtrees the app sends as styles, with an engine such as Taffy | The app would not know frames when it needs them, and every display would need the same engine |
+| The app lays out, but some flexbox rules run on the display | Two owners for frames; kept out to keep the design simple |
+| The display stretches or lays out a provisional frame on resize until the app answers | Not needed yet; may come if resizing proves slow |
+
+## 22. The program on the user's device is called the display
+
+**Status:** Accepted\
+**Date:** 2026-12-24
+
+### Context
+
+The program that draws the scene graph on the user's device was called
+the viewer. The name had three problems:
+
+- It shares its root with **view**, which means something else on the
+  app's side: `View`, `App::view`, `ViewAdapter`, `AppView`, and
+  `ScrollView`. Two unrelated things were one letter apart.
+- It is VNC's word, as in VNC Viewer, for a program that shows a remote
+  framebuffer, which is what ViewWire is not (principle 3).
+- It says the program only looks. It also reports input, shows pressed
+  looks, follows drags, and scrolls, all by itself.
+
+### Decision
+
+- The program is the **display**: the web display, a native display.
+  The crate with its core is `viewwire-display`, and the protocol's
+  envelopes are `AppToDisplay` and `DisplayToApp`.
+- The hardware is a **screen**, never a display: an HDR screen, the
+  screen's refresh rate. Display P3 keeps its name, being a color
+  space's.
+- As a verb, prefer **show** and **draw** where the display is the
+  subject: the display shows a value, not "the display displays".
+- Released entries of the changelog keep the old name, since they
+  record what those versions called it.
+
+### Rationale
+
+- It is the X Window System's word for the same role: the end at the
+  user's desk that draws for programs running elsewhere, named by
+  `DISPLAY` and opened with `XOpenDisplay`; Wayland's central object is
+  `wl_display` too. ViewWire already keeps "widget" from that lineage
+  ([design decision 19](#19-the-ui-objects-an-app-is-built-from-are-called-widgets)).
+- It has no root in common with view, so `View` and `ScrollView` can
+  keep the names every UI framework uses.
+- A display is expected to respond to input in front of it, as a touch
+  screen does, where a viewer is not.
+- The cost is that the word also meant the hardware and the verb. Both
+  have plain replacements, screen and show, and the rule above keeps
+  them apart.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Keep **viewer** | The three problems above |
+| Rename `View` instead | View is the word of Elm, SwiftUI, iced, and Xilem for a description of UI; changing it would cost more and explain less |
+| **Terminal**, as an X terminal | Accurate in history, but now means a command line; a "web terminal" suggests a shell in the browser |
+| **Player**, as Flash Player | Suggests video, which ViewWire does not send |
+| **Compositor**, as in Wayland | Accurate for drawing, but too technical for app authors, and a browser has a compositor of its own |
+| **Receiver**, as in Google Cast | Suggests it only receives; it also reports input |
+| **Client** | Says who connects, not what the end does; and in X11 the client was the app |

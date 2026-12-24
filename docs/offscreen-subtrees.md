@@ -22,8 +22,8 @@ document holds the details.
   mechanism.
 - **Without code from the app.** Apps must not send shaders: they would be
   a security risk, would tie the protocol to one shading language, and
-  would make every native viewer implement arbitrary code. A fixed list of
-  effects with bounded parameters keeps every viewer able to draw every
+  would make every native display implement arbitrary code. A fixed list of
+  effects with bounded parameters keeps every display able to draw every
   app, the same way gradients and shadows do.
 
 ## Concept
@@ -157,7 +157,7 @@ clipped, so that edges fade instead of darkening.
 
 ### Draw commands
 
-The viewer core describes an offscreen subtree in the draw list as a
+The display core describes an offscreen subtree in the draw list as a
 nested range:
 
 - `BeginOffscreen`: the frame size, and the most logical pixels on screen
@@ -173,7 +173,7 @@ walks the same tree with the real screen transforms, so it ignores the
 ranges. For tests and tools, `DrawCommand::flatten_offscreen` places the
 contents of each range where its image goes.
 
-The shared frame builder of the web viewer turns the ranges into passes,
+The shared frame builder of the web display turns the ranges into passes,
 ordered so that each image's pass comes before the pass that draws it, and
 puts every vertex in the clip space of its own pass. A renderer then draws
 each pass in one go, into a texture kept between frames, or onto the
@@ -187,7 +187,7 @@ the device pixel ratio, times the largest scale along the edges of the
 layer on screen, capped at 4096 in each direction. Text inside is
 rasterized at that scale.
 
-### The web viewer
+### The web display
 
 - **WebGPU:** each image is a render pass into a texture of the canvas's
   format, so the same pipelines draw into it, and HDR colors survive.
@@ -204,7 +204,7 @@ rasterized at that scale.
 An effect layer costs a texture as large as its area on screen, a pass
 switch, and one more draw of its area. Tens of icon-sized effects per frame
 are cheap on any GPU; screen-sized blurs are not. The protocol does not
-limit the number of effect layers; a viewer that runs out of texture memory
+limit the number of effect layers; a display that runs out of texture memory
 may draw a subtree without its effect, and log it.
 
 ### Later optimization
@@ -218,7 +218,7 @@ icon then costs one quad per frame.
 | Alternative | Why not |
 |---|---|
 | Backdrop effects: a layer distorts whatever was drawn before it | The result depends on drawing order and on unrelated layers behind it, such as particles drifting past; harder to predict and to test |
-| Shaders sent by the app | Security, portability across viewers, and protocol stability |
+| Shaders sent by the app | Security, portability across displays, and protocol stability |
 | Effects on a layer's own content only | Cannot distort the children, which is what a lens is for |
 | Fake the lens by scaling the icon's symbol | Works today for one icon, but not for content the app does not control, and shows no rim distortion |
 
@@ -229,7 +229,7 @@ icon then costs one quad per frame.
   property.
 - **Hit testing through a lens.** Mapping presses through the effect would
   make what the user sees and what they press agree; it needs the inverse
-  mapping in the viewer core.
+  mapping in the display core.
 - **More effects.** Saturation, tint, and a displacement map from a
   gradient are candidates; each is added only with a use for it.
-- **Native viewers.** Metal render targets fit this design directly.
+- **Native displays.** Metal render targets fit this design directly.

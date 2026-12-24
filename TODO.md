@@ -15,12 +15,12 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [ ] Editable text fields: decide open question 6 first. (P2)
 - [x] Hover, reported as movement while no pointer is down. (P2)
 - [ ] Cursor shape. (P2)
-- [x] Hover and pressed looks that the viewer shows by itself
+- [x] Hover and pressed looks that the display shows by itself
   (`SetLooks`), used by `Button`. (P1)
-- [x] Gesture values that the viewer drags by itself
+- [x] Gesture values that the display drags by itself
   (`SetGestureValue`), used by `Slider`. (P1)
 - [x] Snap points and taps on gesture values, used by `Toggle`. (P1)
-- [x] Respond to more input on the viewer without a round trip, so that
+- [x] Respond to more input on the display without a round trip, so that
   scrolling follows the finger: steps 1 to 4 of the
   [direct manipulation proposal](docs/direct-manipulation.md). (P1)
 
@@ -28,7 +28,7 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 
 - [x] Clipping: a layer clips its children to its frame, following its
   rounded corners (design decision 14). (P1)
-- [x] Background images downloaded by the viewer with HTTP GET from the
+- [x] Background images downloaded by the display with HTTP GET from the
   session's own origin (design decision 9). (P2)
 - [ ] The rest of large content over HTTP: private content, content IDs,
   video, fonts, and reporting loads to the app, which open question 2
@@ -55,13 +55,13 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   HDR screens. (P2)
 - [x] Recover from a lost WebGPU device or WebGL context (for example
   after a GPU driver restart) by setting up the renderer again. (P2)
-- [ ] Wide-gamut color (Display P3) in the web viewer; depends on open
+- [ ] Wide-gamut color (Display P3) in the web display; depends on open
   question 3. (P2)
 - [ ] Switch the WebGPU canvas between HDR and SDR when the window moves to
   a screen with a different range, without a reload. (P2)
 - [x] Draw at a fixed two device pixels per logical pixel, whatever the
   browser's zoom, and keep the browser from zooming the page. (P1)
-- [ ] Choose the web viewer's scale for the screen instead of always two
+- [ ] Choose the web display's scale for the screen instead of always two
   device pixels per logical pixel, so that a low-density screen does not
   show everything at half size; the protocol does not report pixel
   density to the app yet. (P2)
@@ -76,10 +76,10 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   widget that covers others sets `pointer_transparent` itself
   ([open points](docs/scene-graph.md#open-points)). (P1)
 - [x] Scroll view, after clipping, with momentum and the wheel on the
-  viewer ([direct manipulation](docs/direct-manipulation.md)). (P1)
+  display ([direct manipulation](docs/direct-manipulation.md)). (P1)
 - [ ] Rubber banding at a scroll view's ends, with springs
   ([direct manipulation](docs/direct-manipulation.md), step 5). (P1)
-- [ ] A test harness in the SDK that runs widgets against a viewer
+- [ ] A test harness in the SDK that runs widgets against a display
   `Scene`, with taps, drags, and finders
   ([widget roadmap](docs/widget-roadmap.md), item 1). (P1)
 - [x] Views: an app describes its widgets for its state, and the widgets
@@ -96,9 +96,9 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   ([design decision 18](docs/design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)). (P2)
 - [ ] Skip reconciling a view whose inputs did not change. (P2)
 - [ ] A `scroll_to` command, with which an app made of views scrolls a
-  scroll view, for example back to the top, gliding there on the viewer,
+  scroll view, for example back to the top, gliding there on the display,
   as `WidgetMut::scroll_to` does for an app that changes widgets by hand. Where it is
-  scrolled stays the viewer's, not the app's state, which would take a
+  scrolled stays the display's, not the app's state, which would take a
   message for every frame of a scroll
   ([design decision 18](docs/design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)). (P2)
 - [ ] Split an app into parts, each with its own state, messages,
@@ -130,7 +130,7 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [ ] Version negotiation: both ends exchange the protocol version and the
   features they support when a connection opens; how finely is
   [open question 10](docs/open-questions.md#10-how-is-the-protocol-versioned). (P1)
-- [ ] Queries: the app asks the viewer about itself, first which fonts it
+- [ ] Queries: the app asks the display about itself, first which fonts it
   has and how large text is, for widget layout, asking for all the text
   of a screen in one message ([design decision 21](docs/design-decisions.md#21-the-app-lays-out-widgets)); later limits such as its
   largest texture. Decide open question 5 first; version negotiation may
@@ -148,13 +148,13 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   (P2)
 - [ ] Move the demo server to a repository of its own. (P2)
 
-## Native viewers and bundled apps
+## Native displays and bundled apps
 
-- [ ] Mac viewer: a native viewer written in Swift with the macOS SDK,
+- [ ] macOS display: a native display written in Swift with the macOS SDK,
   rendering with Metal, implementing the protocol from the `.proto`
   file. (P2)
-- [ ] Bundled app: an app shipped together with the Mac viewer and run on
-  the same Mac, still as two processes: the viewer and the headless app.
+- [ ] Bundled app: an app shipped together with the macOS display and run on
+  the same Mac, still as two processes: the display and the headless app.
   They connect over a Unix domain socket instead of a network port, so
   nothing else on the network can reach the app. The socket is a byte
   stream, so each message gets a length prefix. The socket lives in a
@@ -163,13 +163,17 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 
 ## Quality
 
-- [x] Screenshots of the web viewer from a headless browser, for visual
+- [ ] Show an overlay on the web display while it cannot reach the
+  server, saying so and that it is trying again: the old scene stays on
+  screen but nothing responds, so it looks broken
+  ([robustness](docs/robustness.md#losing-the-connection)). (P1)
+- [x] Screenshots of the web display from a headless browser, for visual
   checks and regression tests (`scripts/screenshots.py`). (P2)
 - [ ] Run the screenshot comparisons in CI, which needs Playwright and
   Chrome there. (P3)
-- [x] Measure performance with many layers: message sizes and the viewer
+- [x] Measure performance with many layers: message sizes and the display
   core's time ([performance](docs/performance.md)). (P2)
-- [ ] Measure the web viewer's frame time in the browser on real GPUs,
+- [ ] Measure the web display's frame time in the browser on real GPUs,
   with a demo app of many layers and the frame time split by step in the
   debug overlay. (P2)
 - [ ] Skip layers outside the viewport, or clipped away, in the draw walk

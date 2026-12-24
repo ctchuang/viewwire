@@ -18,14 +18,14 @@ describe the widgets themselves, for when you need their details.
   rows, and lists, not with layers. Making layers directly is for writing
   a new widget, or for the rare effect that no widget offers: the aim is
   that 99% of app code never names a layer.
-- **The viewer knows only layers.** Widgets live entirely on the app side,
+- **The display knows only layers.** Widgets live entirely on the app side,
   like embedded apps
   ([design decision 2](design-decisions.md#2-apps-run-inside-other-apps-on-the-app-side)).
-  The protocol gains nothing, a widget's layers reach the viewer as
-  ordinary layers, and a new widget never needs a new viewer.
+  The protocol gains nothing, a widget's layers reach the display as
+  ordinary layers, and a new widget never needs a new display.
 - **Nothing a layer can do is lost.** Everything the demos draw today, 3D
   cards under perspective and light, glass icons, particles, can be built
-  from widgets, and animates on the viewer as before.
+  from widgets, and animates on the display as before.
 - **Few concepts.** A small set that composes, rather than a large toolkit
   ported from another platform.
 
@@ -76,7 +76,7 @@ children of its root layer. So the widget tree is a part of the scene
 graph, and:
 
 - A child's frame is relative to its parent, like a layer's.
-- The layer the viewer hit belongs to exactly one widget: the nearest one
+- The layer the display hit belongs to exactly one widget: the nearest one
   whose root layer contains it.
 - Any widget, a row included, can be faded, moved, or turned in 3D as a
   group.
@@ -97,7 +97,7 @@ whether the back face shows; the perspective and light for children; and
 a subtree effect.
 
 The app sets a style, or animates to it with a `Transition` or through
-`Keyframes`, exactly as layers animate now, and the viewer runs the
+`Keyframes`, exactly as layers animate now, and the display runs the
 animation:
 
 ```rust
@@ -208,22 +208,22 @@ a viewport change lays out everything again.
 The layout widget that places a child owns the child's frame
 ([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them), not built yet).
 Frames change at once unless it has a transition, given by `.animate` on
-its view: then its children slide to their new places on the viewer.
+its view: then its children slide to their new places on the display.
 It also decides how its children enter and leave, on an item layer of
-its own around each child. The app lays out every widget; the viewer
+its own around each child. The app lays out every widget; the display
 only draws the frames
 ([design decision 21](design-decisions.md#21-the-app-lays-out-widgets)).
 
 ### Text has no measured size yet
 
-The viewer lays out text with its own fonts
+The display lays out text with its own fonts
 ([`text.rs`](../crates/viewwire-sdk/src/text.rs)), and the app, which has
 no fonts (principle 1), cannot know how wide a string will be. A `Label`
 with `Fit` width needs that width. In the first version:
 
 - A label's height is known: one line of its font size.
 - A label's `Fit` width is an estimate from the font size and the number
-  of characters, which the viewer's alignment hides when the estimate is
+  of characters, which the display's alignment hides when the estimate is
   close. Labels whose width matters, such as the calculator's readout,
   take `Fill` or `Fixed` width instead.
 
@@ -233,7 +233,7 @@ This is the first of the [open questions](#open-questions) below.
 
 ### Pointer capture
 
-The viewer reports the deepest layer under a pointer. `Widgets` finds the
+The display reports the deepest layer under a pointer. `Widgets` finds the
 widget that owns it and offers a **press** to that widget, then to each
 ancestor in turn, until one **captures** the pointer. From then on, that
 widget alone receives the pointer's movements and its release or
@@ -262,7 +262,7 @@ touches, reduced to one rule.
 
 ### Containers let presses through
 
-The viewer hits a layer wherever its frame is, drawn or not, so a
+The display hits a layer wherever its frame is, drawn or not, so a
 container that covers others, such as a row of buttons laid over a whole
 screen, would catch the presses on its empty space. A style with
 `pointer_transparent` lets presses pass through the widget's own layer to
@@ -290,17 +290,17 @@ It reports every movement after that, wherever it happens, until the
 release or a cancellation. Long presses and swipes come later as more
 such behaviors, built on capture and interception.
 
-### Responding on the viewer
+### Responding on the display
 
 A widget that follows the pointer in the app moves a round trip late. Two
-things in the protocol let the viewer respond by itself instead (see
+things in the protocol let the display respond by itself instead (see
 [direct manipulation](direct-manipulation.md)):
 
 - **Looks**: `Button` gives its layer a pressed look with
-  `SceneProxy::set_looks`, which the viewer shows as soon as the button is
+  `SceneProxy::set_looks`, which the display shows as soon as the button is
   pressed.
 - **Gesture values**: `Slider` puts a gesture value on its layer with
-  `SceneProxy::set_gesture_value`, bound to its knob and fill. The viewer
+  `SceneProxy::set_gesture_value`, bound to its knob and fill. The display
   drags the value, so the knob follows the finger, and reports it; the
   widget tree passes the reports to `Widget::gesture`, and the slider sends
   its message from there. It still captures the pointer on the press, so
@@ -427,16 +427,16 @@ A view is a description of widgets, made anew after every message and
 dropped once used. The first view is **built**: its widgets are added to
 the widget tree. Each later view is **reconciled** with the one before:
 the two are compared, and only what differs changes in the widgets, so a
-count that goes from 1 to 2 sends the viewer one operation, the label's
+count that goes from 1 to 2 sends the display one operation, the label's
 text. The widgets stay, with their layers and their state, so what the
-viewer does by itself, such as a pressed look or a slider being dragged,
+display does by itself, such as a pressed look or a slider being dragged,
 is not disturbed.
 
 | View | Describes |
 |---|---|
 | A widget, such as `Label::new("Hi")` | That widget |
 | `.children(..)`, `.sizing(..)`, `.style(..)` on it | The widget with children, a sizing, and a style |
-| `.animate(transition)` on it | Changes to its style animate with the transition, on the viewer, instead of happening at once, and so do the widget's own colors and values: a label's text color, a button's and a slider's colors, the color of a toggle's knob, and where a slider's or a toggle's knob is |
+| `.animate(transition)` on it | Changes to its style animate with the transition, on the display, instead of happening at once, and so do the widget's own colors and values: a label's text color, a button's and a slider's colors, the color of a toggle's knob, and where a slider's or a toggle's knob is |
 | `.enter_from(style)` on it | When the widget is built, its style starts from `style` and animates to its own; a new key makes it appear again |
 | A tuple of views | The widgets of each, in order |
 | `Vec` of views | The widgets of each; a view takes over the widget of the view that had its place |
@@ -445,10 +445,10 @@ is not disturbed.
 | `AnyView` | A view of any type; when the type changes, the widgets are replaced |
 | `Cell::at(row, column).with(view)` | The view's widget, in that cell of the grid it is a child of |
 
-What the viewer moves by itself stays the widget's. A slider takes the
-value in the app's state, which follows the viewer with each message; a
+What the display moves by itself stays the widget's. A slider takes the
+value in the app's state, which follows the display with each message; a
 scroll view sends no messages, so its view describes only its axis, and
-where it is scrolled stays as the viewer left it.
+where it is scrolled stays as the display left it.
 
 ### Commands
 
@@ -456,8 +456,8 @@ What `update` cannot do by changing the state, it asks for with
 **commands**, as Elm's `update` returns a `Cmd`. The framework carries
 them out after `update` returns, and each ends in a message to the app.
 `commands.after(delay, msg)` sends `msg` after `delay`: an app that
-starts an animation, which the viewer plays, can act once its duration
-has passed, without the viewer reporting that it ended. An effect
+starts an animation, which the display plays, can act once its duration
+has passed, without the display reporting that it ended. An effect
 that state can describe is not a command: particles burst because the
 state says they are scattered, and an app view runs its app while it is
 shown
@@ -470,7 +470,7 @@ is gone, carries which one it is for, so that a stale one is ignored.
 ### The loop
 
 An app made of views is a loop, as in Elm or React, cut in two by the
-network. The app holds the state and describes the UI; the viewer draws
+network. The app holds the state and describes the UI; the display draws
 it and reports input. The [README](../README.md#how-an-app-works) has
 the short form.
 
@@ -489,7 +489,7 @@ flowchart TB
         widgets -- "message, such as Key(7)" --> update
         update --> state
     end
-    subgraph device["User's device: the viewer"]
+    subgraph device["User's device: the display"]
         direction TB
         scene["Scene graph"]
         gpu["Drawn on the GPU<br/>animations play here"]
@@ -506,19 +506,19 @@ flowchart TB
 2. The description is reconciled with the widget tree: only the widgets
    that differ change. Layout then gives each widget its frame.
 3. Each widget is made of layers. Only the layers that changed go to the
-   viewer, as one transaction: a new number on the calculator is one
+   display, as one transaction: a new number on the calculator is one
    operation, the label's text.
-4. The viewer applies the transaction to its scene graph and draws it.
-   Animations play on the viewer, on its own clock.
+4. The display applies the transaction to its scene graph and draws it.
+   Animations play on the display, on its own clock.
 5. Input goes back as it is: where the pointer went down and which layer
-   it hit, or the value a slider was dragged to. The viewer has already
+   it hit, or the value a slider was dragged to. The display has already
    responded to what it can show by itself, such as a pressed look or a
    knob that follows the finger.
 6. The widget tree finds the widget the input is for, and the widget
    turns it into one of the app's messages, which `update` handles by
    changing the state. Then the loop starts again.
 
-Messages never cross the network. The viewer knows nothing of widgets or
+Messages never cross the network. The display knows nothing of widgets or
 of an app's messages: it receives layers and sends input, the same for
 every app ([protocol](protocol.md)).
 
@@ -533,9 +533,9 @@ only partly match those of MVC:
 | View | `view` and the widgets, which decide what is on the screen and where |
 | Controller | Split in two: a widget turns input into a message, and `update` decides how a message changes the state. No object stands between the view and the model |
 
-The viewer is none of the three. It knows layers, not widgets or the
-app's data, so it is not MVC's view but the display beneath it, as an
-X11 display server or a browser's rendering engine is. MVC's three parts
+The display is none of the three. It knows layers, not widgets or the
+app's data, so it is not MVC's view but what draws beneath it, as an
+X11 server or a browser's rendering engine is. MVC's three parts
 all run on the server; what the network cuts off is only drawing and raw
 input.
 
@@ -616,7 +616,7 @@ pub trait Widget<M>: Any {
 The trait as implemented also has `mount`, which gives the widget its
 root layer to fill, `flexible`, for spacers, `intercept`, and
 `unmount`, for what the tree does not know about, such as the app an
-`AppView` runs. `WidgetPointer` names the layer the viewer hit, so a
+`AppView` runs. `WidgetPointer` names the layer the display hit, so a
 widget can tell its own layers apart.
 
 `Response` is `Ignored`, `Handled`, or `Capture`. The contexts let a
@@ -632,7 +632,7 @@ with the widget.
 
 ## Steps
 
-Each step is a series of small commits with tests against a real viewer
+Each step is a series of small commits with tests against a real display
 `Scene`, as now:
 
 1. `Widgets`, `WidgetRef`, `Style`, layout with `Stack` and `Label`.
@@ -649,13 +649,13 @@ Each step is a series of small commits with tests against a real viewer
 ## Open questions
 
 1. **Text measurement.** How should the app learn how large text is?
-   Options: (a) the app chooses fonts that it also serves to the viewer
+   Options: (a) the app chooses fonts that it also serves to the display
    over HTTP, and measures with a font shaper written in Rust; but the
    protocol does not let apps send fonts, so that untrusted font data
-   never reaches the viewer's text engine; (b) the app asks the viewer,
+   never reaches the display's text engine; (b) the app asks the display,
    which has the fonts, through a general query mechanism, either for the
    size of each string or for a font's metrics once
-   ([open question 5](open-questions.md#5-how-does-the-app-ask-the-viewer-what-it-has));
+   ([open question 5](open-questions.md#5-how-does-the-app-ask-the-display-what-it-has));
    (c) no sizes from text: labels fill the space they are given. This
    design starts with (c) plus estimates;
    [design decision 21](design-decisions.md#21-the-app-lays-out-widgets)
@@ -663,10 +663,10 @@ Each step is a series of small commits with tests against a real viewer
    message, which is not built yet.
 2. **Positions under transforms.** Should pointer positions be translated
    through 3D transforms, so a turned card gets positions on its own
-   surface? The viewer hit-tests through transforms already; it could
+   surface? The display hit-tests through transforms already; it could
    report the position within the hit layer.
 3. **Accessibility.** Unlike layers, widgets know what they are: a button
-   is a button. That meaning could travel to the viewer, for screen
+   is a button. That meaning could travel to the display, for screen
    readers, as a few fields on layers. Widgets are the place to collect
    it; the protocol part is a separate decision.
 4. **Themes.** When there are enough widgets, should they share a theme,

@@ -25,7 +25,7 @@ follow the path for what you are doing:
 | You are | Read, in order |
 |---|---|
 | Writing an app | [Widgets](widgets.md), from [The app's side](widgets.md#the-apps-side) on: the levels an app is written at, views, and commands. Then the [widget reference](widget-reference.md), and the earlier sections of Widgets when you need a widget's design. [The scene graph](scene-graph.md) only to work with layers directly. The protocol is not needed |
-| Working on the viewer or the protocol | [The scene graph](scene-graph.md), then the [protocol](protocol.md), then the special topics below |
+| Working on the display or the protocol | [The scene graph](scene-graph.md), then the [protocol](protocol.md), then the special topics below |
 | Taking part in design decisions | The [design decisions](design-decisions.md), the [open questions](open-questions.md), and [improving the widgets](widget-roadmap.md) |
 
 When something goes wrong, see [troubleshooting](troubleshooting.md):
@@ -36,14 +36,14 @@ running the demo, HTTPS, WebGPU, and HDR.
 - [Offscreen subtrees and subtree effects](offscreen-subtrees.md), such as
   the glass lens on the launcher's icons
 - [Direct manipulation](direct-manipulation.md): moving layers with the
-  finger on the viewer, without a round trip
+  finger on the display, without a round trip
 - [Improving the widgets](widget-roadmap.md): what current UI frameworks
   suggest for the widgets, and what to do next, in order
-- [Security](security.md): what the viewer guarantees against a hostile
+- [Security](security.md): what the display guarantees against a hostile
   app, and what is left to the app
 - [Performance](performance.md): budgets, measurements, and what scenes
   with many layers cost
-- [Robustness](robustness.md): how the viewer recovers when the GPU, the
+- [Robustness](robustness.md): how the display recovers when the GPU, the
   connection, or a download fails
 
 ## Elsewhere

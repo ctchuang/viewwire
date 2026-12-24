@@ -14,7 +14,7 @@ flowchart LR
     subgraph App
         A1[Update the scene proxy] --> A2[Encode the transaction]
     end
-    subgraph Viewer
+    subgraph Display
         V1[Decode] --> V2[Apply to the scene graph]
         V2 --> F1
         subgraph Each frame
@@ -28,26 +28,26 @@ flowchart LR
 Three kinds of cost follow from it:
 
 - **Per change**, paid once for each transaction: the app's time to build
-  and encode it, its size on the network, and the viewer's time to decode
+  and encode it, its size on the network, and the display's time to decode
   and apply it.
-- **Per frame**, paid by the viewer for every frame it draws while
+- **Per frame**, paid by the display for every frame it draws while
   something changes or animates: the draw walk over the scene graph,
   building vertices, and the GPU's drawing. Text is rasterized only when it
   first appears or changes, and is then cached.
 - **Per input**, paid for each press, and for each movement once per frame:
-  the viewer's hit test, the message to the app, and the app's handling.
+  the display's hit test, the message to the app, and the app's handling.
 
 Two properties of the design keep the per-change cost low:
 
 - A transaction carries only what changed, so its size depends on the
   change, not on the size of the scene graph.
-- Animations run on the viewer. Once a transition is sent, every frame of
-  it costs no message, only the viewer's per-frame work.
+- Animations run on the display. Once a transition is sent, every frame of
+  it costs no message, only the display's per-frame work.
 
 ## Budgets
 
-- **Frames.** At 60 frames per second the viewer has 16.7 ms for each
-  frame, which it shares with the browser and the GPU. The viewer's own
+- **Frames.** At 60 frames per second the display has 16.7 ms for each
+  frame, which it shares with the browser and the GPU. The display's own
   work, the draw walk and building vertices, should stay under 4 ms on a
   typical laptop, so that a frame is never late because of it.
 - **Scene sizes.** A typical screen has 100 to 1,000 layers, and must stay
@@ -76,21 +76,21 @@ For each, the tool measures:
 
 1. The app building the scene and encoding it, and the size of the
    message.
-2. The viewer decoding the message and applying it to an empty scene.
+2. The display decoding the message and applying it to an empty scene.
 3. A draw walk, and a hit test at the center.
 4. The message that changes one tile's color.
 5. Moving every tile: the app's time to encode it, its size, and the
-   viewer's time to apply it.
+   display's time to apply it.
 6. Animating every tile: the message's size, and a draw walk halfway
    through the animation.
 
 Times are medians of 15 runs, in native code built with the release
 profile, which optimizes for size (`opt-level = "s"`) as the WebAssembly
-viewer does.
+display does.
 
 Not measured yet (see [TODO](../TODO.md)):
 
-- **The viewer in the browser.** The web viewer runs the same viewer core
+- **The display in the browser.** The web display runs the same display core
   compiled to WebAssembly, which is slower than native code by a factor
   that is still to be measured. Building vertices, rasterizing text, and
   the GPU's time are not in the native measurements at all. Measuring them
@@ -110,15 +110,15 @@ of an AMD EPYC 7B13, with Rust 1.100.1.
 |---|---|---|---|
 | App: build and encode the scene | 0.05 ms | 0.53 ms | 5.7 ms |
 | Message creating the scene | 7.1 KB | 74 KB | 743 KB |
-| Viewer: decode it | 0.06 ms | 0.30 ms | 3.1 ms |
-| Viewer: apply it | 0.20 ms | 4.7 to 5.8 ms | 25 to 31 ms |
-| Viewer: draw walk | 0.05 ms | 0.51 ms | 5.9 to 6.3 ms |
-| Viewer: draw walk, mid-animation | 0.08 ms | 0.78 ms | 9.8 ms |
-| Viewer: hit test | 0.04 ms | 0.45 ms | 4.7 ms |
+| Display: decode it | 0.06 ms | 0.30 ms | 3.1 ms |
+| Display: apply it | 0.20 ms | 4.7 to 5.8 ms | 25 to 31 ms |
+| Display: draw walk | 0.05 ms | 0.51 ms | 5.9 to 6.3 ms |
+| Display: draw walk, mid-animation | 0.08 ms | 0.78 ms | 9.8 ms |
+| Display: hit test | 0.04 ms | 0.45 ms | 4.7 ms |
 | Message changing one tile's color | 22 B | 22 B | 22 B |
 | Message moving every tile | 3.0 KB | 30 KB | 305 KB |
 | App: encode moving every tile | 0.02 ms | 0.20 ms | 2.1 ms |
-| Viewer: apply moving every tile | 0.20 ms | 0.49 ms | 10 ms |
+| Display: apply moving every tile | 0.20 ms | 0.49 ms | 10 ms |
 | Message animating every tile | 5.5 KB | 56 KB | 560 KB |
 
 ## Findings
