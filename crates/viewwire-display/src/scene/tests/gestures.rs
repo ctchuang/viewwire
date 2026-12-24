@@ -493,3 +493,113 @@ fn rejects_invalid_deceleration_rates() {
         );
     }
 }
+
+/// [`scroller_tree`] whose value can be pulled up to 40 beyond its ends.
+fn elastic_tree(value: f32, rate: f32) -> Scene {
+    let mut op = scroller(value, rate);
+    if let Some(Kind::SetGestureValue(op)) = &mut op.kind {
+        op.rubber_band = 40.0;
+    }
+    let mut scene = small_tree();
+    scene.apply(&tx(vec![op]), 0.0).unwrap();
+    scene
+}
+
+/// Where layer 2 is drawn when the value is 1.
+const END: f32 = 11.0 + 80.0;
+
+#[test]
+fn a_value_is_pulled_beyond_its_end_on_a_rubber_band() {
+    let mut scene = elastic_tree(1.0, 0.95);
+    scene.pointer(PointerPhase::Down, 1, Some(1), (50.0, 50.0), 0.0);
+    // 40 beyond the end, it has followed by 40 * (1 - 1 / 1.55).
+    scene.pointer(PointerPhase::Move, 1, None, (90.0, 50.0), 10.0);
+    let pulled = x_of_2_at(&scene, 10.0) - END;
+    assert!(
+        (pulled - 40.0 * (1.0 - 1.0 / 1.55)).abs() < 1e-3,
+        "{pulled}"
+    );
+    // However far the pointer goes, it stays within the band's length.
+    scene.pointer(PointerPhase::Move, 1, None, (1050.0, 50.0), 20.0);
+    let far = x_of_2_at(&scene, 20.0) - END;
+    assert!(pulled < far && far < 40.0, "{far}");
+    scene.pointer(PointerPhase::Move, 1, None, (90.0, 50.0), 30.0);
+
+    // Held still and released, it springs back to the end and rests there.
+    scene.pointer(PointerPhase::Move, 1, None, (90.0, 50.0), 300.0);
+    scene.pointer(PointerPhase::Up, 1, None, (90.0, 50.0), 400.0);
+    let at = |now| x_of_2_at(&scene, now) - END;
+    assert!((at(400.0) - pulled).abs() < 1e-3);
+    let (a, b, c) = (at(450.0), at(500.0), at(600.0));
+    assert!(pulled > a && a > b && b > c && c > 0.0, "{a} {b} {c}");
+    assert_eq!(at(3000.0), 0.0);
+    let mut out = Vec::new();
+    assert!(scene.draw(500.0, &mut out), "it is still moving");
+    assert!(!scene.draw(3000.0, &mut out));
+
+    // The app hears only where the value rests.
+    let events: Vec<_> = (scene.take_gesture_events().iter())
+        .map(|event| (event.phase, event.value))
+        .collect();
+    assert_eq!(
+        events,
+        [(GesturePhase::Began, 1.0), (GesturePhase::Ended, 1.0)]
+    );
+}
+
+#[test]
+fn a_value_that_coasts_into_its_end_bounces() {
+    let mut scene = elastic_tree(0.5, 0.97);
+    // It would coast beyond the end, so it stops there for the app.
+    assert_eq!(flick(&mut scene), 1.0);
+    let at = |now: f64| x_of_2_at(&scene, now) - END;
+    let peak = (0..200)
+        .map(|step| at(20.0 + f64::from(step) * 5.0))
+        .fold(f32::MIN, f32::max);
+    assert!(1.0 < peak && peak <= 40.0, "{peak}");
+    assert_eq!(at(3000.0), 0.0);
+
+    // Without a rubber band, it stops at the end.
+    let mut scene = scroller_tree(0.97);
+    scene.apply(&tx(vec![scroller(0.5, 0.97)]), 0.0).unwrap();
+    flick(&mut scene);
+    let peak = (0..200)
+        .map(|step| x_of_2_at(&scene, 20.0 + f64::from(step) * 5.0) - END)
+        .fold(f32::MIN, f32::max);
+    assert_eq!(peak, 0.0);
+}
+
+#[test]
+fn a_value_caught_while_it_springs_back_stays_under_the_pointer() {
+    let mut scene = elastic_tree(1.0, 0.95);
+    scene.pointer(PointerPhase::Down, 1, Some(1), (50.0, 50.0), 0.0);
+    scene.pointer(PointerPhase::Move, 1, None, (90.0, 50.0), 10.0);
+    scene.pointer(PointerPhase::Move, 1, None, (90.0, 50.0), 300.0);
+    scene.pointer(PointerPhase::Up, 1, None, (90.0, 50.0), 400.0);
+    let caught = x_of_2_at(&scene, 450.0);
+    assert!(caught > END + 1.0);
+    // It does not jump when it is caught, and gives way again from there.
+    scene.pointer(PointerPhase::Down, 1, Some(1), (60.0, 50.0), 450.0);
+    assert!((x_of_2_at(&scene, 450.0) - caught).abs() < 1e-3);
+    scene.pointer(PointerPhase::Move, 1, None, (62.0, 50.0), 460.0);
+    let moved = x_of_2_at(&scene, 460.0) - caught;
+    assert!(0.0 < moved && moved < 2.0, "{moved}");
+    // Dragged back inside, it follows the pointer 1:1 again.
+    scene.pointer(PointerPhase::Move, 1, None, (-100.0, 50.0), 470.0);
+    scene.pointer(PointerPhase::Move, 1, None, (-110.0, 50.0), 480.0);
+    assert!(x_of_2_at(&scene, 480.0) < END);
+}
+
+#[test]
+fn rejects_invalid_rubber_bands() {
+    let rubber_band = |length: f32| {
+        let mut op = scroller(0.0, 0.95);
+        if let Some(Kind::SetGestureValue(op)) = &mut op.kind {
+            op.rubber_band = length;
+        }
+        small_tree().apply(&tx(vec![op]), 0.0)
+    };
+    assert_eq!(rubber_band(f32::NAN), Err(Error::NonFinite("rubber band")));
+    assert_eq!(rubber_band(-1.0), Err(Error::OutOfRange("rubber band")));
+    assert_eq!(rubber_band(0.0), Ok(()));
+}

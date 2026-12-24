@@ -37,6 +37,11 @@ a one-line summary.
   animates it: `LayoutCx::set_frame` changes a layer's frame the way the
   widget's own frame changes in the layout pass, and
   `LayoutCx::transition` tells how.
+- Rubber banding on the display: a gesture value with `rubber_band`, a
+  new field of `SetGestureValue`, can be pulled beyond its ends, ever
+  less the further the pointer goes, and springs back when released; a
+  fling that reaches an end bounces. The app still hears only values
+  from 0 to 1 (design decision 23).
 - The List demo shows animated layout: a tap removes a row, which
   shrinks away while the rows below slide up, and Add puts a new row at
   the top, which grows in, and glides the list back to the top to show

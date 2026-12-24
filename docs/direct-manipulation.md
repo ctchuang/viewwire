@@ -194,6 +194,7 @@ decisions recorded in `docs/design-decisions.md`:
    taps, and a transition (design decision 13).
 4. Momentum, the wheel, and a `ScrollView` widget, after clipping: a
    deceleration rate and `wheel` (design decisions 14 and 15).
-5. Rubber banding at the edges.
+5. Rubber banding at the edges: `rubber_band`, with a fixed coefficient
+   and spring (design decision 23).
 6. Competing gestures, for scroll views that contain sliders or other
    scroll views.

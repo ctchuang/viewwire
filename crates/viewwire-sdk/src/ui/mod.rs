@@ -325,6 +325,7 @@ pub struct GestureValue {
     transition: Option<Transition>,
     deceleration_rate: f32,
     wheel: bool,
+    rubber_band: f32,
 }
 
 /// How fast a released gesture value slows down: the fraction of its speed
@@ -390,6 +391,7 @@ impl GestureValue {
             transition: None,
             deceleration_rate: 0.0,
             wheel: false,
+            rubber_band: 0.0,
         }
     }
 
@@ -405,6 +407,25 @@ impl GestureValue {
     /// value, as dragging the pointer the other way would.
     pub fn wheel(mut self) -> GestureValue {
         self.wheel = true;
+        self
+    }
+
+    /// Lets a pointer pull the value beyond its ends, by `length` logical
+    /// pixels at most, ever less the further it goes; released there, the
+    /// value springs back, and a fling that reaches an end bounces. The
+    /// bound layers move beyond what they show at the ends. The app still
+    /// hears only values from 0 to 1. For a scroll view, the length is the
+    /// view's along its axis.
+    ///
+    /// # Panics
+    ///
+    /// If `length` is negative or not finite.
+    pub fn rubber_band(mut self, length: f32) -> GestureValue {
+        assert!(
+            length.is_finite() && length >= 0.0,
+            "a rubber band's length is not negative"
+        );
+        self.rubber_band = length;
         self
     }
 
@@ -847,6 +868,7 @@ impl SceneProxy {
             transition_easing: gesture.transition.and_then(|t| t.easing),
             deceleration_rate: gesture.deceleration_rate,
             wheel: gesture.wheel,
+            rubber_band: gesture.rubber_band,
         }));
     }
 

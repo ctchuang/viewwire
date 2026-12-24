@@ -646,13 +646,15 @@ fn momentum_and_the_wheel_reach_the_display() {
     let gesture = GestureValue::vertical(0.0, -400.0, 0.0)
         .relative()
         .momentum(crate::Deceleration::NORMAL)
-        .wheel();
+        .wheel()
+        .rubber_band(100.0);
     ui.set_gesture_value(handle, gesture);
     let transaction = ui.take_transaction().expect("a transaction");
     match transaction.operations.last().and_then(|op| op.kind.clone()) {
         Some(Kind::SetGestureValue(op)) => {
             assert_eq!(op.deceleration_rate, 0.998);
             assert!(op.wheel);
+            assert_eq!(op.rubber_band, 100.0);
         }
         other => panic!("not a gesture value: {other:?}"),
     }
@@ -661,6 +663,12 @@ fn momentum_and_the_wheel_reach_the_display() {
     assert!(scene.wheel(Some(handle.get()), (0.0, 100.0), 0.0));
     let events = scene.take_gesture_events();
     assert_eq!(events.last().map(|event| event.value), Some(0.25));
+}
+
+#[test]
+#[should_panic(expected = "a rubber band's length is not negative")]
+fn a_rubber_band_has_a_length() {
+    let _ = GestureValue::vertical(0.0, 1.0, 0.0).rubber_band(-1.0);
 }
 
 #[test]

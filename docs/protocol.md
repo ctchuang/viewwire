@@ -673,6 +673,7 @@ trip.
 | `transition_ms`, `transition_easing` | How the value moves when no pointer drags it |
 | `deceleration_rate` | 0 for no momentum, or the fraction of its speed a released value keeps each millisecond, from 0.9 to below 1 |
 | `wheel` | Whether a wheel over the handle moves the value |
+| `rubber_band` | 0 to clamp the value at 0 and 1, or how far beyond them a pointer can pull it at most, in logical pixels |
 
 The rules:
 
@@ -681,7 +682,8 @@ The rules:
    it that no other pointer is dragging. From then until it goes up or is
    cancelled, the value is the pointer's position along the axis, in the
    handle's coordinates as displayed, mapped from `start` and `end` to 0
-   and 1, and clamped to 0 to 1. The value jumps to the pointer when it
+   and 1, and clamped to 0 to 1, unless it has a rubber band (rule 8).
+   The value jumps to the pointer when it
    goes down, as a slider's knob jumps to where its track is pressed. A
    `relative` value instead starts where it is and moves as far as the
    pointer does, as a toggle's knob does. A press on a value that is still
@@ -725,6 +727,24 @@ The rules:
    where a fling will stop does not stop it.
 7. **Removing the handle removes its gesture value**, and the layers it
    bound show their own values again.
+8. **A rubber band lets the value beyond its ends.** With `rubber_band`,
+   a length `d`, a pointer that drags the value `x` logical pixels
+   beyond 0 or 1 moves it `(1 - 1 / (0.55 * x / d + 1)) * d` beyond:
+   as far as the pointer at first, ever less, and never further than
+   `d`. Bound layers show a value beyond 0 or 1 by extending the line
+   between `at_start` and `at_end`, so scrolled content moves past its
+   end. Released beyond an end, the value returns to it as a critically
+   damped spring: its distance from the end after `t` milliseconds,
+   starting `x0` from it at speed `v0`, is
+   `(x0 + (v0 + w * x0) * t) * e^(-w * t)`, with `w` = 0.015 per
+   millisecond. A value whose momentum carries it into an end goes on
+   beyond it as that spring, with the speed it arrived with, limited so
+   that it goes no further than `d`. A value caught while it returns
+   stays under the pointer. This holds for a value without snap points;
+   one with snap points still stretches, and settles on a snap point
+   with the transition. The app never hears a value outside 0 to 1: it
+   hears where the value will rest. A wheel does not pull a value beyond
+   its ends.
 
 ### Design notes
 
@@ -732,12 +752,12 @@ The rules:
   [direct-manipulation.md](direct-manipulation.md)), and its smallest
   useful part: clamping and linear bindings, enough for a slider. Step 3
   added relative values, snap points, and taps, for a toggle, and step 4
-  momentum and the wheel, for a scroll view. Rubber banding is a later
-  step, which will add fields to `SetGestureValue`.
+  momentum and the wheel, for a scroll view. Step 5 added rubber
+  banding, with one field (design decision 23).
 - **The transition is a curve, not a spring.** A duration and an easing,
-  as everywhere else in the protocol, are enough for a toggle. Springs
-  come with rubber banding, which needs them to keep the speed of a
-  fling.
+  as everywhere else in the protocol, are enough for a toggle. The one
+  spring is the rubber band's, which must keep the speed of a fling; the
+  app cannot ask for it elsewhere yet.
 - **Bindings replace values rather than add to them.** It is the simplest
   rule to state and implement, and it leaves no question of how a bound
   transform combines with the layer's own. A layer that needs both a
@@ -780,7 +800,8 @@ The following are invalid:
   `text_color`, `transform`, and `shadow`
 - A `SetGestureValue` on a layer that does not exist, whose `start` and
   `end` are equal, whose `value` or a snap point is outside 0 to 1, whose
-  `deceleration_rate` is neither 0 nor from 0.9 to below 1, with more
+  `deceleration_rate` is neither 0 nor from 0.9 to below 1, whose
+  `rubber_band` is negative, with more
   than 16 snap points or bindings, or with a binding of a layer that does not exist, whose ends
   set different properties, or that sets a property a look may not set
 - A negative `child_perspective` or `corner_radius`

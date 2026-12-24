@@ -622,6 +622,20 @@ message Look {
 // over the handle can move the value too, as dragging the pointer the
 // other way would, so that a wheel scrolls content as dragging it does.
 //
+// Rubber banding: with `rubber_band`, a length d, a pointer that drags the
+// value x logical pixels beyond 0 or 1 moves it only
+// (1 - 1 / (0.55 * x / d + 1)) * d beyond: 1:1 at first, ever less, and
+// never further than d. Bound layers show values beyond 0 and 1 by
+// extending the line between `at_start` and `at_end`. Released beyond an
+// end, the value returns to it as a critically damped spring, whose
+// distance from the end after t milliseconds, starting x0 from it at speed
+// v0, is (x0 + (v0 + w * x0) * t) * e^(-w * t), with w = 0.015. A value
+// that coasts into an end goes on beyond it as that spring, with the speed
+// it arrived with, limited so that it goes no further than d. Without
+// snap points only: with them, a released value settles on one with
+// `transition`. The app hears values clamped to 0 to 1, so where the
+// value will rest; a wheel does not pull a value beyond its ends.
+//
 // Each SetGestureValue replaces the handle's gesture value and its
 // bindings. Its `value` moves there with `transition`, unless a gesture is
 // in progress on the handle, which keeps its value; the app hears the
@@ -680,6 +694,11 @@ message SetGestureValue {
   // the pointer that take the wheel along the axis it turns, the
   // innermost moves; a wheel along both axes may move one of each.
   bool wheel = 13;
+
+  // How far beyond 0 and 1 a pointer can pull the value at most, in
+  // logical pixels along the axis: 0, the default, clamps it. See "Rubber
+  // banding" above. Must not be negative.
+  float rubber_band = 14;
 }
 
 // Values a layer shows at either end of a gesture value.

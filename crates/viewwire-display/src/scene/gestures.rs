@@ -25,6 +25,18 @@ const VELOCITY_WINDOW: f64 = 100.0;
 const MIN_SPEED: f32 = 0.02;
 /// The lowest deceleration rate other than 0.
 const MIN_DECELERATION_RATE: f32 = 0.9;
+/// How readily a rubber band gives: the share of a pointer's movement
+/// beyond an end that the value follows at first.
+const RUBBER_BAND_COEFFICIENT: f32 = 0.55;
+/// The angular frequency, per millisecond, of the spring that returns a
+/// value to the end it went beyond.
+const SPRING_RATE: f32 = 0.015;
+/// How far from the end, in logical pixels, a spring counts as settled.
+const SPRING_SETTLED: f32 = 0.25;
+/// How long a spring is followed at most, in milliseconds, and in what
+/// steps its end is looked for.
+const SPRING_MAX_MS: f32 = 2000.0;
+const SPRING_STEP_MS: f32 = 8.0;
 
 /// A gesture value, kept on its handle.
 #[derive(Clone, Debug)]
@@ -49,6 +61,12 @@ pub(crate) struct Gesture {
     pub wheel: bool,
     /// The momentum of a released value, while it coasts to `value`.
     coast: Option<Coast>,
+    /// How far beyond 0 and 1 a pointer can pull the value at most, in
+    /// logical pixels, or 0 if it is clamped.
+    rubber_band: f32,
+    /// The return of a value that went beyond an end, after the coast if
+    /// there is one.
+    spring: Option<Spring>,
     /// The values while dragged, with their times, over the last
     /// [`VELOCITY_WINDOW`].
     samples: Vec<(f64, f32)>,
@@ -84,6 +102,61 @@ struct Coast {
     /// How long it coasts, in milliseconds, and where it stops.
     duration: f64,
     to: f32,
+    /// The speed it still has if an end stops it, or 0.
+    arrives_at: f32,
+}
+
+/// A value returning to the end it went beyond, as a critically damped
+/// spring.
+#[derive(Clone, Copy, Debug)]
+struct Spring {
+    start: f64,
+    /// The end: 0 or 1.
+    bound: f32,
+    /// How far from the end it starts, and how fast, in value per
+    /// millisecond.
+    offset: f32,
+    velocity: f32,
+    /// How long it takes to settle within `settled` of the end.
+    duration: f64,
+}
+
+impl Spring {
+    fn new(start: f64, bound: f32, offset: f32, velocity: f32, settled: f32) -> Spring {
+        let mut spring = Spring {
+            start,
+            bound,
+            offset,
+            velocity,
+            duration: 0.0,
+        };
+        // The last step at which it is not settled yet.
+        let steps = (SPRING_MAX_MS / SPRING_STEP_MS) as u32;
+        let last = (0..steps)
+            .rev()
+            .map(|step| step as f32 * SPRING_STEP_MS)
+            .find(|&t| spring.offset_at(t).abs() > settled);
+        spring.duration = f64::from(last.map_or(0.0, |t| t + SPRING_STEP_MS));
+        spring
+    }
+
+    /// How far from the end it is `t` milliseconds after it started.
+    fn offset_at(&self, t: f32) -> f32 {
+        let pull = self.velocity + SPRING_RATE * self.offset;
+        (self.offset + pull * t) * (-SPRING_RATE * t).exp()
+    }
+
+    fn value_at(&self, now: f64) -> f32 {
+        let elapsed = now - self.start;
+        if elapsed >= self.duration {
+            return self.bound;
+        }
+        self.bound + self.offset_at(elapsed.max(0.0) as f32)
+    }
+
+    fn is_running(&self, now: f64) -> bool {
+        now - self.start < self.duration
+    }
 }
 
 impl Coast {
@@ -98,11 +171,13 @@ impl Coast {
         let mut duration = (min_speed / velocity.abs()).ln() / log_rate;
         let mut to = from + velocity * ((log_rate * duration).exp() - 1.0) / log_rate;
         let bound = if velocity > 0.0 { 1.0 } else { 0.0 };
+        let mut arrives_at = 0.0;
         if (to - bound) * velocity.signum() >= 0.0 {
             // It gets to the bound first: when the distance it has moved
             // reaches the bound's.
             duration = (1.0 + log_rate * (bound - from) / velocity).ln() / log_rate;
             to = bound;
+            arrives_at = velocity * (log_rate * duration).exp();
         }
         Some(Coast {
             start: now,
@@ -111,6 +186,7 @@ impl Coast {
             log_rate,
             duration: f64::from(duration),
             to,
+            arrives_at,
         })
     }
 
@@ -208,7 +284,13 @@ impl Gesture {
         if deceleration_rate != 0.0 && !(MIN_DECELERATION_RATE..1.0).contains(&deceleration_rate) {
             return Err(Error::OutOfRange("deceleration rate"));
         }
+        let rubber_band = finite(op.rubber_band, "rubber band")?;
+        if rubber_band < 0.0 {
+            return Err(Error::OutOfRange("rubber band"));
+        }
         let gesture = Gesture {
+            rubber_band,
+            spring: None,
             vertical: op.axis() == v1::set_gesture_value::Axis::Y,
             start,
             end,
@@ -248,6 +330,7 @@ impl Gesture {
         } else if self.value == old.value {
             self.mix = old.mix;
             self.coast = old.coast;
+            self.spring = old.spring;
         } else {
             self.mix = Mix::at(old.shown(now));
             self.mix.go(self.value, self.transition, now);
@@ -256,14 +339,17 @@ impl Gesture {
 
     /// The value as it is shown at `now`.
     pub fn shown(&self, now: f64) -> f32 {
-        match self.coast {
-            Some(coast) if coast.is_running(now) => coast.value_at(now),
+        match (self.coast, self.spring) {
+            (Some(coast), _) if coast.is_running(now) => coast.value_at(now),
+            (_, Some(spring)) if spring.is_running(now) => spring.value_at(now),
             _ => self.mix.value_at(now),
         }
     }
 
     pub fn is_moving(&self, now: f64) -> bool {
-        self.coast.is_some_and(|coast| coast.is_running(now)) || self.mix.is_running(now)
+        self.coast.is_some_and(|coast| coast.is_running(now))
+            || self.spring.is_some_and(|spring| spring.is_running(now))
+            || self.mix.is_running(now)
     }
 
     /// Stops the value where it is shown at `now`.
@@ -271,6 +357,33 @@ impl Gesture {
         self.value = self.shown(now);
         self.mix = Mix::at(self.value);
         self.coast = None;
+        self.spring = None;
+    }
+
+    /// How far beyond an end the value is when a pointer has pulled it
+    /// `pulled` beyond, or the reverse, both in value: the rubber band.
+    fn band(&self, pulled: f32, reverse: bool) -> f32 {
+        let (length, most) = (self.length(), self.rubber_band);
+        let x = pulled.abs() * length;
+        let beyond = if reverse {
+            // Never quite as far as the band stretches.
+            let x = x.min(most * 0.999);
+            x * most / (RUBBER_BAND_COEFFICIENT * (most - x))
+        } else {
+            (1.0 - 1.0 / (x * RUBBER_BAND_COEFFICIENT / most + 1.0)) * most
+        };
+        (beyond / length).copysign(pulled)
+    }
+
+    /// `value` as the edges allow it: clamped, or on a rubber band beyond
+    /// them. In reverse, where a pointer would have pulled it to.
+    fn within_edges(&self, value: f32, reverse: bool) -> f32 {
+        let bound = value.clamp(0.0, 1.0);
+        if self.rubber_band > 0.0 && value != bound {
+            bound + self.band(value - bound, reverse)
+        } else {
+            bound
+        }
     }
 
     /// The length of the range in the handle's coordinates.
@@ -304,11 +417,31 @@ impl Gesture {
         };
         self.samples.clear();
         if self.snap_points.is_empty() {
-            let min_speed = MIN_SPEED / self.length();
+            let length = self.length();
+            let settled = SPRING_SETTLED / length;
+            let bound = self.value.clamp(0.0, 1.0);
+            if self.value != bound {
+                // Beyond an end, on its rubber band: it springs back.
+                let offset = self.value - bound;
+                self.spring = Some(Spring::new(now, bound, offset, velocity, settled));
+                self.value = bound;
+                self.mix = Mix::at(bound);
+                return;
+            }
+            let min_speed = MIN_SPEED / length;
             self.coast = Coast::new(self.value, velocity, self.deceleration_rate, min_speed, now);
             if let Some(coast) = self.coast {
                 self.value = coast.to;
                 self.mix = Mix::at(coast.to);
+                if self.rubber_band > 0.0 && coast.arrives_at != 0.0 {
+                    // It goes on beyond the end, no further than the band
+                    // stretches: a spring from rest at its end goes
+                    // v / (w * e) far.
+                    let most = self.rubber_band / length * SPRING_RATE * std::f32::consts::E;
+                    let velocity = coast.arrives_at.clamp(-most, most);
+                    let start = coast.start + coast.duration;
+                    self.spring = Some(Spring::new(start, coast.to, 0.0, velocity, settled));
+                }
             }
             return;
         }
@@ -344,7 +477,7 @@ impl Gesture {
             (true, None) => grab.value,
             (false, _) => fraction(along),
         };
-        value.clamp(0.0, 1.0)
+        self.within_edges(value, false)
     }
 
     /// Where the value settles when its pointer is released, as a tap or
@@ -438,7 +571,9 @@ impl Scene {
                 gesture.grab = Some(Grab {
                     origin: position,
                     along: local.map(|local| gesture.along(local)),
-                    value: gesture.value,
+                    // Where the pointer would have pulled it from, if it
+                    // is caught beyond an end.
+                    value: gesture.within_edges(gesture.value, true),
                     moved: false,
                 });
                 self.dragging.insert(pointer_id, handle);
@@ -488,7 +623,12 @@ impl Scene {
             Phase::Move => GesturePhase::Changed,
         };
         let value = gesture.value;
-        self.report(event_phase, handle, value);
+        // The app hears where the value will rest, not how far a rubber
+        // band is stretched.
+        let rests = |value: f32| value.clamp(0.0, 1.0);
+        if event_phase != GesturePhase::Changed || rests(value) != rests(before) {
+            self.report(event_phase, handle, rests(value));
+        }
         value != before
     }
 

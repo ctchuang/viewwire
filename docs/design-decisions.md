@@ -1345,3 +1345,66 @@ the viewer. The name had three problems:
 | **Compositor**, as in Wayland | Accurate for drawing, but too technical for app authors, and a browser has a compositor of its own |
 | **Receiver**, as in Google Cast | Suggests it only receives; it also reports input |
 | **Client** | Says who connects, not what the end does; and in X11 the client was the app |
+
+
+## 23. A rubber band is one length, with a fixed coefficient and spring
+
+**Status:** Accepted\
+**Date:** 2026-12-24
+
+### Context
+
+A scroll view stopped dead at its ends, which reads as a display that
+has stopped responding. Step 5 of
+[direct manipulation](direct-manipulation.md) lets a gesture value go
+beyond its ends and come back, on the display. The proposal listed three
+sets of parameters for an edge: the rubber band's coefficient, the
+spring's stiffness and damping, and the deceleration rate.
+
+### Decision
+
+- `SetGestureValue` gets one field, `rubber_band`: how far beyond 0 and
+  1 a pointer can pull the value at most, in logical pixels. 0 clamps,
+  as before. A scroll view sends its own length along its axis.
+- The display follows the pointer beyond an end by
+  `(1 - 1 / (0.55 * x / d + 1)) * d`. The coefficient, 0.55, is fixed.
+- A value released beyond an end returns as a critically damped spring
+  with an angular frequency of 0.015 per millisecond, also fixed. It
+  starts with the speed of the release.
+- Momentum that reaches an end continues as the same spring, from the
+  end, with the speed it arrived with, limited so that it goes no
+  further than the band's length.
+- Bindings extend linearly beyond 0 and 1.
+- The app hears values clamped to 0 to 1. A scroll view's offset stays
+  within its range, and the app needs no change.
+- A wheel still stops at the ends.
+
+### Rationale
+
+- One length is all a scroll view has to say, and the display cannot
+  infer it: the handle of another widget need not be as long as what it
+  scrolls.
+- The coefficient and the spring are what makes every scroll view on a
+  device feel the same. Fixing them in the display keeps apps from
+  drifting apart, and a native display can later use its platform's own
+  values without a protocol change.
+- A critically damped spring returns fastest without passing the end
+  again, has a closed form, and takes an initial speed, so a fling that
+  hits the end keeps its speed instead of stopping and starting.
+- Clamping what the app hears keeps the rule that the app learns where
+  the value will rest (design decision 15), and no widget has to know
+  about values outside its range.
+- Trackpads and wheels already send smoothed deltas, and those of
+  browsers stop at the ends of what they scroll; pulling beyond with
+  them would need the end of the wheel gesture, which the web does not
+  report.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| A boolean, with the handle's length as the band's | Ties the band to the handle's frame, which is not always the scrolled length |
+| Coefficient, stiffness, and damping in the message | No widget needs them yet, and each app choosing its own feel is what a platform avoids; they can be added as optional fields |
+| A spring as a general transition | Wider than this step: every animation would take it. It can follow, with the same model |
+| Reporting values beyond 0 and 1 to the app | Pull-to-refresh will need how far the content is pulled, but as its own event; widgets today would each have to clamp |
+
