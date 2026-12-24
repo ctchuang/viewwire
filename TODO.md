@@ -94,8 +94,9 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   such as a burst of particles, which the launcher needed
   ([design decision 18](docs/design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)). (P2)
 - [ ] Skip reconciling a view whose inputs did not change. (P2)
-- [ ] A `scroll_to` command, with which an app scrolls a scroll view, for
-  example back to the top, gliding there on the viewer. Where it is
+- [ ] A `scroll_to` command, with which an app made of views scrolls a
+  scroll view, for example back to the top, gliding there on the viewer,
+  as `WidgetMut::scroll_to` does for an app that changes widgets by hand. Where it is
   scrolled stays the viewer's, not the app's state, which would take a
   message for every frame of a scroll
   ([design decision 18](docs/design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)). (P2)
@@ -114,7 +115,7 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   roadmap, item 6). (P2)
 - [ ] Layout widgets that own their children's frames: they slide them
   with their view's transition, and let them enter and leave on item
-  layers of their own; `Style` no longer sets a frame
+  layers of their own; `Style` still sets no frame
   ([design decision 20](docs/design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)). (P2)
 
 ## Apps

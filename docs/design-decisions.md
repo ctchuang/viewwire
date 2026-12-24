@@ -1045,7 +1045,9 @@ time.
 - What the viewer moves continuously by itself, such as where a scroll
   view is scrolled, does not become the app's state: following it would
   take a message for every frame of a scroll. The app moves it with a
-  command instead, such as `scroll_to`, not built yet.
+  command instead, such as `scroll_to`: an app that changes its widgets
+  by hand has `WidgetMut::scroll_to`, and a command for views is not
+  built yet.
 - `App::viewport_changed` tells the app its viewport, for what it places
   by hand, such as the icon an app grows out of.
 
@@ -1163,7 +1165,8 @@ different ways.
   It alone decides how the frame changes: when a layout pass moves or
   resizes the child, the frame animates with the layout widget's
   transition, or changes at once if it has none. The child has no say:
-  `Style` no longer sets a frame, so nothing else can animate one.
+  `Style` sets no frame, as it already does not, so nothing else can
+  animate one.
 - In a view, `.animate(transition)` on a layout widget, such as a column,
   a row, a grid, or a stack, gives it its transition. A layout widget
   without one takes the transition of the nearest layout widget above it
