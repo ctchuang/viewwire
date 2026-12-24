@@ -114,7 +114,7 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   roadmap, item 4). (P2)
 - [ ] Semantics on widgets, for accessibility, tests, and focus (widget
   roadmap, item 6). (P2)
-- [ ] Layout widgets that own their children's frames: they slide them
+- [x] Layout widgets that own their children's frames: they slide them
   with their view's transition, and let them enter and leave on item
   layers of their own; `Style` still sets no frame
   ([design decision 20](docs/design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)). (P2)

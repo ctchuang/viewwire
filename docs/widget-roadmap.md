@@ -38,8 +38,8 @@ the survey found them before views; the first is now mostly solved:
    a list of thousands would cost thousands of layers in each session.
 6. **Not designed yet**: focus and the keyboard, text input,
    accessibility, themes, animated layout, and transitions for widgets
-   that appear and disappear (the last two since decided in
-   [design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them), but not built).
+   that appear and disappear (the last two since built, as
+   [design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them) decided).
 7. **Every container costs a layer**, even a row that only places its
    children.
 
@@ -190,7 +190,7 @@ Longer term:
    (SwiftUI, Compose, Flutter.)
 10. **Transitions of layout**: layout widgets that animate their
     children's frames, and transitions for widgets that appear and
-    disappear, are decided in
+    disappear, are built as decided in
     [design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them),
     which also has the app time a removal itself. Still open: moving a
     widget from one place in the tree to another with an animation. (SwiftUI, Compose,

@@ -17,6 +17,8 @@ A widget in a view is its own description, such as `Label::new("Hi")`.
 | `.style(Style)` | Its root layer's look: opacity, background color, gradient, or image, corner radius, shadow, transform, and more. A property a later view no longer names keeps its value |
 | `.animate(Transition)` | Changes to its style, and to its own colors and values listed below, animate on the display instead of happening at once |
 | `.enter_from(Style)` | When the widget is built, its style starts from this and animates to its own; give the view a new key to make it enter again |
+| `.items_enter_from(Style)` | Each child added later enters from this style's opacity and transform, with the transition given to `.animate`; see [Layout](#layout) |
+| `.items_exit_to(Style)` | Each child removed leaves to this style's opacity and transform before its layers go |
 
 Lists of views: a `Vec` matches its views to the widgets by position, and
 `Keyed::new([(key, view)])` by key, so that a row keeps its widget, and
@@ -34,8 +36,24 @@ inside it slide theirs the same way unless they have a transition of
 their own. Without it, frames change at once. A child's first frame is
 always set at once, and so is every frame when the viewport changes. To
 make rows slide when they are reordered, give them keys with `Keyed`.
-Letting children enter and leave on layers of the layout widget's own is
-not built yet.
+
+A layout widget also decides how its children enter and leave. With
+`.items_enter_from(style)`, a child added after the widget was built
+starts at the style's opacity and transform, such as faded and shrunk,
+and animates to its own look; with `.items_exit_to(style)`, a removed
+child animates to the style before its layers go, while the others
+already slide into its place. Both use the transition given to
+`.animate`, and play on an item layer that the layout widget keeps
+around each child, so the child's own style is free to animate too. A
+child that is leaving no longer takes presses.
+
+```rust
+Column::new()
+    .animate(Transition::new(250, easing::EASE_OUT))
+    .items_enter_from(Style::new().opacity(0.0))
+    .items_exit_to(Style::new().opacity(0.0))
+    .children(Keyed::new(rows))
+```
 
 ### Stack
 

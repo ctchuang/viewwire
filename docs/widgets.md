@@ -215,8 +215,13 @@ its view, or by `Widgets::set_layout_transition`: then its children
 slide to their new places on the display. A widget without a transition
 takes that of the nearest widget above it that has one. A child's first
 frame is set at once, and so is every frame when the viewport changes.
-It will also decide how its children enter and leave, on an item layer
-of its own around each child (not built yet). The app lays out every widget; the display
+It also decides how its children enter and leave, with
+`.items_enter_from(style)` and `.items_exit_to(style)` on its view, or
+`Widgets::set_item_effects`: it then keeps an item layer of its own
+around each child, where the effect plays, so the child's style is never
+involved. A child added later starts at the enter style's opacity and
+transform; a removed child's widget goes at once, and its layers when
+the exit has played, which the widget tree times. The app lays out every widget; the display
 only draws the frames
 ([design decision 21](design-decisions.md#21-the-app-lays-out-widgets)).
 
@@ -444,6 +449,8 @@ is not disturbed.
 | `.children(..)`, `.sizing(..)`, `.style(..)` on it | The widget with children, a sizing, and a style |
 | `.animate(transition)` on it | Changes to its style animate with the transition, on the display, instead of happening at once, and so do the widget's own colors and values: a label's text color, a button's and a slider's colors, the color of a toggle's knob, and where a slider's or a toggle's knob is |
 | `.enter_from(style)` on it | When the widget is built, its style starts from `style` and animates to its own; a new key makes it appear again |
+| `.animate(transition)` on a widget that places children | Its children slide to their new places when one is added, removed, or resized, and so do those of the widgets inside it that have no transition |
+| `.items_enter_from(style)`, `.items_exit_to(style)` on it | Each child added later fades or grows in from `style`, and each child removed leaves to `style` before its layers go, with the transition |
 | A tuple of views | The widgets of each, in order |
 | `Vec` of views | The widgets of each; a view takes over the widget of the view that had its place |
 | `Keyed::new([(key, view), ..])` | The widgets of each; a view takes over the widget of the view that had its key, wherever it was, so items can be inserted, removed, and reordered |

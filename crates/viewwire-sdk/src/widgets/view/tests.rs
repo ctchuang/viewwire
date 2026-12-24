@@ -767,12 +767,17 @@ impl App for Rows {
 
     fn view(&self) -> impl View<(Vec<u32>, bool)> + use<> {
         let rows = self.keys.iter().map(|&key| {
-            let row = Stack::new().sizing(Sizing::fixed(100.0, 20.0));
+            let row = Stack::new()
+                .sizing(Sizing::fixed(100.0, 20.0))
+                .style(Style::new().background_color(hex(key)));
             (key, row)
         });
         let column = Column::new().sizing(Sizing::FILL);
         let column = match self.animated {
-            true => column.animate(A_SECOND),
+            true => column
+                .animate(A_SECOND)
+                .items_enter_from(Style::new().opacity(0.0))
+                .items_exit_to(Style::new().opacity(0.0)),
             false => column,
         };
         column.children(Keyed::new(rows))
@@ -820,4 +825,56 @@ fn an_animated_column_slides_its_rows_when_one_is_inserted() {
     // Without the transition, a row that goes lets the others jump.
     show(&mut app, &mut scene, vec![1, 2], false);
     assert_eq!(scene.hit_test(400.0, 25.0, 0.0), layer(&app, rows[1]));
+}
+
+#[test]
+fn an_animated_columns_rows_fade_in_and_out() {
+    let mut ui = SceneProxy::new();
+    let mut scene = Scene::new();
+    let mut app = ImperativeAdapter::new(ViewAdapter::new(Rows {
+        keys: vec![1, 2],
+        animated: true,
+    }));
+    app.start(&mut ui);
+    scene
+        .apply(&ui.take_transaction().unwrap(), 0.0)
+        .expect("valid");
+    // How opaque the row with `key`, which is its color, is at `now`.
+    let alpha = |scene: &Scene, key: u32, now: f64| {
+        let mut commands = Vec::new();
+        scene.draw(now, &mut commands);
+        commands.iter().find_map(|command| match command {
+            viewwire_display::DrawCommand::Fill { color, .. } if color.blue == hex(key).blue => {
+                Some(color.alpha)
+            }
+            _ => None,
+        })
+    };
+    let mut show = |app: &mut ImperativeAdapter<ViewAdapter<Rows>>, scene: &mut Scene, keys| {
+        *app.app_mut().app_mut() = Rows {
+            keys,
+            animated: true,
+        };
+        app.tick(&mut ui);
+        if let Some(transaction) = ui.take_transaction() {
+            scene.apply(&transaction, 0.0).expect("valid");
+        }
+    };
+    // The rows the column starts with are simply there.
+    assert_eq!(alpha(&scene, 1, 0.0), Some(1.0));
+
+    // Row 3 fades in while row 1 fades out, its widget already gone.
+    show(&mut app, &mut scene, vec![3, 2]);
+    assert_eq!(app.widgets().len(), 3);
+    assert_eq!(alpha(&scene, 3, 500.0), Some(0.5));
+    assert_eq!(alpha(&scene, 1, 500.0), Some(0.5));
+    assert_eq!(alpha(&scene, 2, 500.0), Some(1.0));
+    let layers = scene.layer_count();
+
+    // When the exit has played, the layers of row 1 go.
+    app.expire_exits();
+    show(&mut app, &mut scene, vec![3, 2]);
+    assert_eq!(scene.layer_count(), layers - 2);
+    assert_eq!(alpha(&scene, 1, 500.0), None);
+    assert_eq!(app.tick_interval(), None);
 }

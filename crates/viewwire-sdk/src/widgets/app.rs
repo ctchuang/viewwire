@@ -97,6 +97,16 @@ impl<'a, M: 'static> Cx<'a, M> {
         self.widgets.animate_from(self.ui, id, from, to, transition);
     }
 
+    /// See [`Widgets::set_item_effects`].
+    pub fn set_item_effects(
+        &mut self,
+        id: impl Into<WidgetId>,
+        enter: Option<Style>,
+        exit: Option<Style>,
+    ) {
+        self.widgets.set_item_effects(self.ui, id, enter, exit);
+    }
+
     /// The frame layout last gave the widget, relative to its parent.
     pub fn frame(&self, id: impl Into<WidgetId>) -> Rect {
         self.widgets.frame(id)
@@ -144,6 +154,12 @@ impl<A: ImperativeApp> ImperativeAdapter<A> {
 
     pub fn widgets(&self) -> &Widgets<A::Message> {
         &self.widgets
+    }
+
+    /// Makes every layer of a removed widget that is still leaving due, so
+    /// that the next tick removes it, as tests do instead of waiting.
+    pub fn expire_exits(&mut self) {
+        self.widgets.expire_exits();
     }
 }
 

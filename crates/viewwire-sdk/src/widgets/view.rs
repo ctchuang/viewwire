@@ -161,6 +161,8 @@ pub struct Element<W, C> {
     transition: Option<Transition>,
     /// What the style starts from when the widget is built.
     enter: Option<Style>,
+    /// What the widget's children enter from and leave to.
+    items: (Option<Style>, Option<Style>),
     children: C,
 }
 
@@ -173,6 +175,7 @@ impl<W, C> Element<W, C> {
             style: self.style,
             transition: self.transition,
             enter: self.enter,
+            items: self.items,
             children,
         }
     }
@@ -221,6 +224,28 @@ impl<W, C> Element<W, C> {
         self.enter = Some(from);
         self
     }
+
+    /// Makes each child that is added later enter from `from`, such as
+    /// faded and shrunk, with the transition given to
+    /// [`Element::animate`], while the other children slide to make room.
+    /// The children the widget is built with do not enter. Only the
+    /// opacity and the transform of `from` are used; they play on a layer
+    /// of the widget's own around the child, so the child's style is free
+    /// to animate too.
+    pub fn items_enter_from(mut self, from: Style) -> Element<W, C> {
+        self.items.0 = Some(from);
+        self
+    }
+
+    /// Makes each child that is removed leave to `to`, as
+    /// [`Element::items_enter_from`] makes it enter: its widget goes at
+    /// once, so it no longer takes presses, and what it showed stays until
+    /// the transition has played, while the other children already slide
+    /// into its place.
+    pub fn items_exit_to(mut self, to: Style) -> Element<W, C> {
+        self.items.1 = Some(to);
+        self
+    }
 }
 
 /// What every description of one widget can be given.
@@ -249,6 +274,16 @@ pub trait ViewExt: OneWidget {
         self.element().enter_from(from)
     }
 
+    /// See [`Element::items_enter_from`].
+    fn items_enter_from(self, from: Style) -> Element<Self, ()> {
+        self.element().items_enter_from(from)
+    }
+
+    /// See [`Element::items_exit_to`].
+    fn items_exit_to(self, to: Style) -> Element<Self, ()> {
+        self.element().items_exit_to(to)
+    }
+
     #[doc(hidden)]
     fn element(self) -> Element<Self, ()> {
         Element {
@@ -257,6 +292,7 @@ pub trait ViewExt: OneWidget {
             style: Style::new(),
             transition: None,
             enter: None,
+            items: (None, None),
             children: (),
         }
     }
@@ -298,6 +334,10 @@ impl<M: 'static, W: WidgetView<M>, C: View<M>> View<M> for Element<W, C> {
         if self.transition.is_some() {
             cx.widgets().set_layout_transition(id, self.transition);
         }
+        if self.items != (None, None) {
+            let (enter, exit) = self.items.clone();
+            cx.set_item_effects(id, enter, exit);
+        }
         if let (Some(from), Some(transition)) = (&self.enter, self.transition) {
             let to = self.style.named_in(from);
             if to != Style::new() {
@@ -337,6 +377,10 @@ impl<M: 'static, W: WidgetView<M>, C: View<M>> View<M> for Element<W, C> {
         }
         if self.transition != previous.transition {
             cx.widgets().set_layout_transition(id, self.transition);
+        }
+        if self.items != previous.items {
+            let (enter, exit) = self.items.clone();
+            cx.set_item_effects(id, enter, exit);
         }
         if self.style != previous.style {
             match self.transition {

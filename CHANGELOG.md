@@ -19,6 +19,11 @@ a one-line summary.
   app that changes its widgets itself. A child's first frame, and every
   frame when the viewport changes, is still set at once
   (design decision 20).
+- A layout widget lets its children enter and leave:
+  `.items_enter_from(style)` and `.items_exit_to(style)` on its view,
+  or `Widgets::set_item_effects`, make a child added later fade or grow
+  in, and a removed child leave before its layers go, on an item layer
+  that the layout widget keeps around each child.
 - The launcher keeps the cards, the controls, and the list in a folder,
   Demo, as on a tablet: tapping its icon opens a panel with their icons
   over the dimmed home screen, and a tap outside closes it. The
