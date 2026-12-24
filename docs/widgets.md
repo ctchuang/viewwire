@@ -136,7 +136,7 @@ right-hand columns name the closest counterparts.
 | `Slider` | Chooses a value from 0 to 1 by dragging a knob | `SeekBar` | `UISlider` | `Slider` |
 | `Toggle` | A switch that flips when tapped or dragged | `Switch` | `UISwitch` | `Switch` |
 | `ScrollView` | Shows part of its child, scrolled by a drag, a fling, or the wheel | `ScrollView` | `UIScrollView` | `verticalScroll` |
-| `AppView` | Runs another app inside it, the widget form of `Embedded` | | | |
+| `AppView` | Runs another app inside it, the widget form of `Embedded`; the app may run in another process, as a `RemoteApp` | | | |
 | `Particles` | The particle effect that exists today, as a widget | | | |
 | `Layers` | A widget whose layers the app makes itself: the escape hatch | `SurfaceView` | | `AndroidView` |
 

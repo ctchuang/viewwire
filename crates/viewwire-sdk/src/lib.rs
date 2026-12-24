@@ -14,12 +14,14 @@
 //! stream, [`stream`] marks where each message ends.
 //!
 //! The [`widgets`] module builds common controls out of layers. An app can
-//! run other apps inside its own layers with [`Embedded`].
+//! run other apps inside its own layers with [`Embedded`], and with
+//! [`RemoteApp`] such an app can run in another process.
 
 mod checks;
 pub mod easing;
 mod effects;
 mod embed;
+mod remote;
 mod session;
 pub mod stream;
 mod text;
@@ -31,6 +33,7 @@ use std::time::Duration;
 
 pub use effects::{Gradient, GradientShape, Light, Shadow, SubtreeEffect};
 pub use embed::Embedded;
+pub use remote::{Link, RemoteApp, RemoteError};
 pub use session::{InputError, Session};
 pub use text::{Font, HorizontalAlignment, Text, VerticalAlignment};
 pub use transform::Transform;

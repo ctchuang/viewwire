@@ -695,6 +695,11 @@ impl SceneProxy {
 
     /// Creates a layer with the given properties and no parent.
     pub fn create_layer(&mut self, props: Props) -> LayerId {
+        self.create_layer_from(props.into_message())
+    }
+
+    /// Creates a layer from properties as the protocol carries them.
+    pub(crate) fn create_layer_from(&mut self, properties: LayerProperties) -> LayerId {
         let id = LayerId(self.next_id);
         self.next_id = self.next_id.checked_add(1).expect("layer IDs exhausted");
         self.nodes.insert(id, Node::default());
@@ -703,10 +708,54 @@ impl SceneProxy {
         }
         self.push(Kind::SetLayer(SetLayer {
             id: id.0,
-            properties: Some(props.into_message()),
+            properties: Some(properties),
             children: None,
         }));
         id
+    }
+
+    /// Sets properties as the protocol carries them.
+    pub(crate) fn set_from(&mut self, id: LayerId, properties: LayerProperties) {
+        self.node(id);
+        self.push(Kind::SetLayer(SetLayer {
+            id: id.0,
+            properties: Some(properties),
+            children: None,
+        }));
+    }
+
+    /// Why [`SceneProxy::set_children`] would panic, if it would, given
+    /// layers that exist.
+    pub(crate) fn children_error(
+        &self,
+        parent: LayerId,
+        children: &[LayerId],
+    ) -> Option<&'static str> {
+        let twice = |(index, child)| children[..index].contains(child);
+        if children.iter().enumerate().any(twice) {
+            Some("a layer is listed twice")
+        } else if children.iter().any(|&child| self.is_within(parent, child)) {
+            Some("a layer would be its own ancestor")
+        } else {
+            None
+        }
+    }
+
+    /// Records an operation whose layers the caller has checked.
+    pub(crate) fn push_operation(&mut self, kind: Kind) {
+        self.push(kind);
+    }
+
+    /// Shows nothing: no layer is the root. For an embedded app, the layer
+    /// it runs in is left without children.
+    pub(crate) fn clear_root(&mut self) {
+        match &self.embedding {
+            Some(embedding) => {
+                let slot = embedding.slot;
+                self.set_children(slot, &[]);
+            }
+            None => self.push(Kind::SetRoot(SetRoot { id: 0 })),
+        }
     }
 
     /// Sets properties immediately, cancelling their animations.

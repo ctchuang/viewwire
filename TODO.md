@@ -161,7 +161,9 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   process of its own. (P1)
 - [x] Carry the protocol over a byte stream, such as a Unix domain socket,
   with a length before each message. (P1)
-- [ ] Embed an app that runs in another process. (P1)
+- [x] Embed an app that runs in another process (`RemoteApp`). (P1)
+- [ ] Wake an app when a message for it arrives from outside, so that
+  `RemoteApp` need not look for messages every few milliseconds. (P2)
 
 ## Native displays and bundled apps
 

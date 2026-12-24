@@ -106,9 +106,12 @@ anything else from the device.
 
 ## Limits of the model
 
-- **Embedded apps are not isolated.** An app embedded in another runs in
-  the same process and shares its layer IDs, so it must trust the app that
-  hosts it and vice versa.
+- **Apps embedded in the same process are not isolated.** An app embedded
+  in another with `Embedded` shares its process and its layer IDs, so it
+  must trust the app that hosts it and vice versa. An app in another
+  process, shown with `RemoteApp`, can only name layers it created, but
+  its host must still check the values it sends
+  ([design decision 24](design-decisions.md#24-an-app-in-another-process-is-shown-by-an-app-that-stands-in-for-it)).
 - **Bundled apps lose the placement.** An app shipped with a display and run
   on the same device keeps the boundary between the two processes, but its
   code and data are on the device.

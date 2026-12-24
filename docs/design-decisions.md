@@ -1408,3 +1408,59 @@ spring's stiffness and damping, and the deceleration rate.
 | A spring as a general transition | Wider than this step: every animation would take it. It can follow, with the same model |
 | Reporting values beyond 0 and 1 to the app | Pull-to-refresh will need how far the content is pulled, but as its own event; widgets today would each have to clamp |
 
+
+## 24. An app in another process is shown by an app that stands in for it
+
+**Decided:** 2026-12-25
+
+### Context
+
+Apps embedded in a host ran in the host's process
+([design decision 2](#2-apps-run-inside-other-apps-on-the-app-side)), so a
+crash in one took all of them down, and all had to be written in Rust and
+built together. The apps of the demo are to run as processes of their own,
+started by the launcher
+([WireOS: processes and sandboxes](https://github.com/wireos-dev/wireos/blob/main/docs/multiprocess-sandbox.md)).
+
+### Decision
+
+- An app in another process is an ordinary app: it runs in a `Session` and
+  speaks the protocol, over a byte stream with a length before each
+  message (`viewwire_sdk::stream`). It does not know it is embedded.
+- In the host, `RemoteApp` stands in for it: a `SceneGraphApp` that sends
+  the events it is given to the remote app, and applies the transactions
+  that come back to the host's `SceneProxy`. It is embedded like any other
+  app, with `Embedded` or `AppView`, which give it its slot, its viewport,
+  and its cleanup.
+- The remote app numbers its layers itself. `RemoteApp` creates a layer of
+  the host's for each and rewrites every ID in every operation, so a
+  remote app can only name layers it created. An operation that names
+  another layer, or children the display would reject, ends the app: its
+  later messages are ignored.
+- `RemoteApp` does no I/O. The host gives it a `Link`, which sends and
+  receives whole messages without blocking. Processes and sockets are the
+  host's business.
+- `RemoteApp` does not check the values in an operation. A host that does
+  not trust the remote app checks its messages in its `Link`, with the
+  display's own `Scene`.
+- `RemoteApp` looks for messages with its tick, every 8 ms. A way to wake
+  an app when a message arrives is to replace this.
+
+### Rationale
+
+- A stand-in app reuses everything embedding already does, and needs no
+  second kind of `AppView`.
+- Rewriting IDs is needed anyway, since two apps both number their layers
+  from 1, and it is also what keeps a remote app out of its host's layers.
+- Keeping I/O out matches `Session`, and lets a host use threads, an
+  event loop, or a test's queue.
+- Checking values needs the display's code, which the SDK does not depend
+  on, and only a host that runs untrusted apps needs it.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| The display connects to each app and composes them | Application logic on the device, and the host can no longer see or check what its apps draw |
+| Forwarding the remote app's transactions unchanged, in a reserved range of IDs | The remote app would have to know its range, so it could not be an ordinary app, and a wrong ID would reach the host's layers |
+| Validation inside `RemoteApp` | Makes every app depend on the display's core |

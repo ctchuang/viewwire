@@ -13,6 +13,9 @@ a one-line summary.
 
 - `viewwire_sdk::stream` carries the protocol over a byte stream, such as
   a Unix domain socket, with a length before each message.
+- `RemoteApp` shows an app that runs in another process, embedded like
+  any other app, and keeps it to the layers it created (design decision
+  24).
 
 ## [0.2.3] - 2026-12-24
 
