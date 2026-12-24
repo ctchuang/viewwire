@@ -1042,6 +1042,10 @@ time.
 - A message for something that can be undone first carries which one it
   is for, such as the launcher's `Closed(opening)`, so that a stale one
   is ignored.
+- What the viewer moves continuously by itself, such as where a scroll
+  view is scrolled, does not become the app's state: following it would
+  take a message for every frame of a scroll. The app moves it with a
+  command instead, such as `scroll_to`, not built yet.
 - `App::viewport_changed` tells the app its viewport, for what it places
   by hand, such as the icon an app grows out of.
 

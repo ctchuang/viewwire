@@ -94,6 +94,11 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   such as a burst of particles, which the launcher needed
   ([design decision 18](docs/design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)). (P2)
 - [ ] Skip reconciling a view whose inputs did not change. (P2)
+- [ ] A `scroll_to` command, with which an app scrolls a scroll view, for
+  example back to the top, gliding there on the viewer. Where it is
+  scrolled stays the viewer's, not the app's state, which would take a
+  message for every frame of a scroll
+  ([design decision 18](docs/design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)). (P2)
 - [ ] Split an app into parts, each with its own state, messages,
   `update`, and `view`: a view that maps the messages of its widgets to
   the app's, such as `part.view().map(Msg::Part)`, as Elm's `Html.map`
