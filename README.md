@@ -43,22 +43,22 @@ More in [docs/philosophy.md](docs/philosophy.md).
 
 ## How an app works
 
-An app is a loop, as in Elm, with the network in the middle of it.
+An app is a closed loop, as in Elm, with the network in the middle of
+it: the scene graph goes to the viewer on the user's device, and input
+comes back.
 
 ```mermaid
-flowchart LR
-    subgraph server["Server"]
-        direction LR
-        app["App"]
-        widgets["Widgets"]
-        scene["Scene graph"]
-        app -- "view: build, reconcile" --> widgets
-        widgets -- "layers" --> scene
-        widgets -- "message: update" --> app
-    end
-    viewer["Viewer"]
-    scene == "transaction" ==> viewer
-    viewer == "input" ==> widgets
+block-beta
+    columns 7
+    app["App state"] space:2 widgets["Widgets"] space:2 scene["Scene graph"]
+    space:7
+    message["Message"] space:2 input["Input"] space:2 viewer["Viewer"]
+    app -- "view: build, reconcile" --> widgets
+    widgets -- "layers" --> scene
+    scene -- "transaction" --> viewer
+    viewer -- "the user acts" --> input
+    input -- "to its widget" --> message
+    message -- "update" --> app
 ```
 
 - **view**: the app describes its widgets for its state.
