@@ -283,16 +283,10 @@ impl<M: 'static> WidgetMut<'_, ScrollView, M> {
     }
 
     /// Like [`scroll_to`](Self::scroll_to), but the display moves the
-    /// content there with `transition`, from wherever it is.
-    ///
-    /// # Panics
-    ///
-    /// If the transition has a delay, repeats, or reverses.
+    /// content there with `transition`, from wherever it is. Only the
+    /// transition's duration and easing are used.
     pub fn glide_to(&mut self, offset: f32, transition: Transition) {
-        assert!(
-            transition.delay_ms == 0 && transition.plays == Some(1) && !transition.autoreverse,
-            "a scroll view glides once, without a delay"
-        );
+        let transition = super::gesture_transition(transition);
         self.widget().target = Some((offset, Some(transition)));
         self.request_layout();
     }

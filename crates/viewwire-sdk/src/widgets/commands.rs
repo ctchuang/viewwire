@@ -44,7 +44,8 @@ impl<M> Commands<M> {
     }
 
     /// Like [`Commands::scroll_to`], but the display moves the content
-    /// there with `transition`, for example back to the top.
+    /// there with `transition`, for example back to the top. Only the
+    /// transition's duration and easing are used.
     pub fn glide_to(&mut self, id: ScrollId, offset: f32, transition: Transition) {
         self.scrolls.push((id, offset, Some(transition)));
     }
