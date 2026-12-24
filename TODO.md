@@ -89,6 +89,11 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [ ] Keys for lists of views, so that a row keeps its widget when rows
   are inserted or reordered. (P1)
 - [ ] Skip reconciling a view whose inputs did not change. (P2)
+- [ ] Split an app into parts, each with its own state, messages,
+  `update`, and `view`: a view that maps the messages of its widgets to
+  the app's, such as `part.view().map(Msg::Part)`, as Elm's `Html.map`
+  does. `update` is already a reducer and needs nothing new
+  ([widgets](docs/widgets.md#compared-with-reducers)). (P2)
 - [ ] Write the launcher as views; the calculator, Controls, and List
   apps are. (P2)
 - [ ] Drop property sets that repeat what was sent, and stop layout

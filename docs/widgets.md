@@ -482,6 +482,40 @@ X11 display server or a browser's rendering engine is. MVC's three parts
 all run on the server; what the network cuts off is only drawing and raw
 input.
 
+#### Compared with reducers
+
+Web frameworks such as Redux and React's `useReducer` change state
+through a **reducer**, `(state, action) => newState`: the only place
+state changes, given the action that asks for it. `update` is that
+reducer, and Elm's `update`, which Redux followed, is the common
+ancestor. A message is an action.
+
+| | Reducer in a web framework | `update` here |
+|---|---|---|
+| The only place state changes | Yes | Yes |
+| What it is given | The state and an action | The app, mutably, and a message |
+| What it returns | A new state; the old one is left as it was | Nothing; it changes the state in place |
+| How the UI learns of a change | It sees that the state is a new object | `view` runs after every message, and reconciling finds what differs |
+| Recording and replaying actions | Yes, since actions are values | Yes, since messages are values |
+| Going back to an earlier state | Free: old states are kept | Needs a state that can be cloned |
+| Splitting the state | `combineReducers`, one reducer per slice | Not yet (see below) |
+
+The reason for the difference is the language. In JavaScript any code
+can hold the state and change it, so a reducer returns a new object, and
+a framework notices a change by comparing objects. In Rust, `&mut self`
+already guarantees that nothing else touches the state while `update`
+runs, so changing it in place is as safe, and copies nothing. Nothing
+compares states here: views are compared instead.
+
+What is missing is **splitting**. A large app wants parts, each with its
+own state, its own message type, its own `update`, and its own `view`,
+as Elm does with `Html.map` and Redux with `combineReducers`. The state
+and `update` half needs nothing new: a part is a struct with an `update`
+of its own, and the app's message is an enum with a variant that wraps
+the part's message, which `update` hands down. The `view` half needs a
+view that turns the messages of the part's widgets into the app's, such
+as `part.view().map(Msg::Part)`, which views do not offer yet.
+
 ### Making a widget a view
 
 A widget becomes a view by implementing `WidgetView`: how to make the
