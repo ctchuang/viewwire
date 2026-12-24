@@ -41,6 +41,29 @@ flowchart LR
 
 More in [docs/philosophy.md](docs/philosophy.md).
 
+## Try it
+
+The quickest way is the demo at <https://demo.wireos.dev/>.
+
+To run it yourself, you need Rust, the `wasm32-unknown-unknown` target,
+and the `wasm-bindgen` CLI at the version pinned in
+`crates/viewwire-web/Cargo.toml`.
+
+```sh
+./scripts/build-web.sh
+cargo run -p viewwire-demo-server -- --listen 0.0.0.0:8080
+```
+
+Open `http://localhost:8080/` for the same launcher.
+From another machine, a plain `http://` address is not a secure context,
+so the browser offers no WebGPU and the viewer draws with WebGL 2; see
+[Troubleshooting](docs/troubleshooting.md#not-webgpu-insecure-context).
+
+The demos look best on an HDR display, in a browser that shows HDR
+through WebGPU, such as Chrome: highlights and glows can then be brighter
+than white. On other displays they are clipped to white; see
+[Troubleshooting](docs/troubleshooting.md#hdr-off) if HDR stays off.
+
 ## How an app works
 
 An app is a closed loop, as in Elm, with the network in the middle of
@@ -103,29 +126,6 @@ block-beta
 Messages stay in the app: the viewer receives layers and sends input,
 the same for every app. More in [Widgets](docs/widgets.md#views) and
 [Protocol](docs/protocol.md).
-
-## Try it
-
-The quickest way is the demo at <https://demo.wireos.dev/>.
-
-To run it yourself, you need Rust, the `wasm32-unknown-unknown` target,
-and the `wasm-bindgen` CLI at the version pinned in
-`crates/viewwire-web/Cargo.toml`.
-
-```sh
-./scripts/build-web.sh
-cargo run -p viewwire-demo-server -- --listen 0.0.0.0:8080
-```
-
-Open `http://localhost:8080/` for the same launcher.
-From another machine, a plain `http://` address is not a secure context,
-so the browser offers no WebGPU and the viewer draws with WebGL 2; see
-[Troubleshooting](docs/troubleshooting.md#not-webgpu-insecure-context).
-
-The demos look best on an HDR display, in a browser that shows HDR
-through WebGPU, such as Chrome: highlights and glows can then be brighter
-than white. On other displays they are clipped to white; see
-[Troubleshooting](docs/troubleshooting.md#hdr-off) if HDR stays off.
 
 ## Keep in mind
 
