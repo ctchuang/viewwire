@@ -24,6 +24,9 @@ a one-line summary.
   or `Widgets::set_item_effects`, make a child added later fade or grow
   in, and a removed child leave before its layers go, on an item layer
   that the layout widget keeps around each child.
+- The List demo shows animated layout: a tap removes a row, which
+  shrinks away while the rows below slide up, and Add puts a new row at
+  the top, which grows in.
 - The launcher keeps the cards, the controls, and the list in a folder,
   Demo, as on a tablet: tapping its icon opens a panel with their icons
   over the dimmed home screen, and a tap outside closes it. The

@@ -2,17 +2,21 @@
 //! display: a drag, a fling, and the wheel scroll the rows at once, without
 //! waiting for the app, and a tap on a row still reaches its button.
 //!
-//! It is written as a view of its state, the row tapped last. Where the
-//! list is scrolled is the scroll view's, so a tap that changes the title
-//! leaves the rows where they are.
+//! A tap removes the row, and Add puts a new one at the top, for trying
+//! animated layout: the column that holds the rows slides them to their
+//! new places, and lets a row grow in and shrink away.
+//!
+//! It is written as a view of its state, the rows it has. Where the list
+//! is scrolled is the scroll view's, so a change to the rows leaves the
+//! others where they are.
 
 use viewwire_sdk::widgets::{
-    Align, App, Button, ButtonStyle, Column, Commands, Insets, Label, Length, ScrollView, Sizing,
-    Stack, Style, View, ViewExt,
+    Align, App, Button, ButtonStyle, Column, Commands, Insets, Keyed, Label, Length, Row,
+    ScrollView, Sizing, Stack, Style, View, ViewExt,
 };
-use viewwire_sdk::{Color, Font, hex, rgba};
+use viewwire_sdk::{Color, Font, Transform, Transition, easing, hex, rgba};
 
-/// How many rows the list has.
+/// How many rows the list starts with.
 pub const ROWS: usize = 60;
 const PANEL_WIDTH: f32 = 360.0;
 const ROW_HEIGHT: f32 = 56.0;
@@ -20,19 +24,40 @@ const GAP: f32 = 8.0;
 const PADDING: f32 = 16.0;
 const CORNER_RADIUS: f32 = 24.0;
 const TEXT_COLOR: u32 = 0xe8ecf3;
+const ADD_WIDTH: f32 = 72.0;
+const ADD_HEIGHT: f32 = 40.0;
+/// How the rows slide, and how one comes and goes.
+const SLIDE: Transition = Transition::new(260, easing::EASE_OUT);
+/// How small a row is when it starts to grow in, and when it has shrunk
+/// away.
+const SMALL: f32 = 0.85;
 
-/// What the list sends: the row that was tapped.
+/// What the list's buttons send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Tapped(pub usize);
+pub enum Msg {
+    /// The row with this number was tapped: it goes.
+    Remove(usize),
+    /// A new row comes, at the top.
+    Add,
+}
 
 pub struct List {
-    /// The row tapped last.
-    selected: Option<usize>,
+    /// The numbers of the rows, from the top. A number is never used
+    /// again, so it is the row's key.
+    rows: Vec<usize>,
+    /// The number of the next row that is added.
+    next: usize,
+    /// The row removed last.
+    removed: Option<usize>,
 }
 
 impl List {
     pub fn new() -> List {
-        List { selected: None }
+        List {
+            rows: (0..ROWS).collect(),
+            next: ROWS,
+            removed: None,
+        }
     }
 }
 
@@ -59,47 +84,77 @@ fn row_color(index: usize) -> Color {
     rgba(mute(r), mute(g), mute(b), 1.0)
 }
 
-fn title_text(selected: Option<usize>) -> String {
-    match selected {
-        Some(row) => format!("Row {}", row + 1),
-        None => "Tap a row, or scroll".to_owned(),
+fn title_text(removed: Option<usize>) -> String {
+    match removed {
+        Some(row) => format!("Removed row {}", row + 1),
+        None => "Tap a row to remove it".to_owned(),
     }
 }
 
 impl App for List {
-    type Message = Tapped;
+    type Message = Msg;
 
-    fn update(&mut self, Tapped(row): Tapped, _: &mut Commands<Tapped>) {
-        self.selected = Some(row);
+    fn update(&mut self, message: Msg, _: &mut Commands<Msg>) {
+        match message {
+            Msg::Remove(row) => {
+                self.rows.retain(|&other| other != row);
+                self.removed = Some(row);
+            }
+            Msg::Add => {
+                self.rows.insert(0, self.next);
+                self.next += 1;
+            }
+        }
     }
 
-    fn view(&self) -> impl View<Tapped> + use<> {
+    fn view(&self) -> impl View<Msg> + use<> {
         let font = Font {
             size: 22.0,
             weight: 600,
             ..Font::default()
         };
-        let title = Label::new(&title_text(self.selected))
+        let title = Label::new(&title_text(self.removed))
             .font(font)
-            .color(hex(TEXT_COLOR));
+            .color(hex(TEXT_COLOR))
+            .sizing(Sizing::new(Length::Fill, Length::Fit));
+        let add_style = ButtonStyle {
+            background: hex(0x2f6fed),
+            pressed_background: hex(0x1f4fb5),
+            text: hex(0xffffff),
+        };
+        let add = Button::new("Add", add_style)
+            .on_tap(Msg::Add)
+            .sizing(Sizing::fixed(ADD_WIDTH, ADD_HEIGHT));
+        let header = Row::new()
+            .gap(GAP)
+            .sizing(Sizing::new(Length::Fill, Length::Fit))
+            .children((title, add));
 
-        let buttons: Vec<_> = (0..ROWS)
-            .map(|index| {
-                let style = ButtonStyle {
-                    background: row_color(index),
-                    pressed_background: hex(0x2a3140),
-                    text: hex(0xffffff),
-                };
-                Button::new(&format!("Row {}", index + 1), style)
-                    .on_tap(Tapped(index))
-                    .sizing(Sizing::new(Length::Fill, Length::Fixed(ROW_HEIGHT)))
-            })
-            .collect();
+        let buttons = self.rows.iter().map(|&index| {
+            let style = ButtonStyle {
+                // The colors go around again for the rows added later.
+                background: row_color(index % ROWS),
+                pressed_background: hex(0x2a3140),
+                text: hex(0xffffff),
+            };
+            let button = Button::new(&format!("Row {}", index + 1), style)
+                .on_tap(Msg::Remove(index))
+                .sizing(Sizing::new(Length::Fill, Length::Fixed(ROW_HEIGHT)));
+            (index, button)
+        });
+        // The column owns its rows' frames: it slides them when one comes
+        // or goes, and the rows have keys, so each keeps its widget.
+        let small = Style::new()
+            .opacity(0.0)
+            .transform(Transform::new().scale(SMALL, SMALL));
         let rows = Column::new()
             .gap(GAP)
             .padding(Insets::all(PADDING))
             .sizing(Sizing::new(Length::Fill, Length::Fit))
-            .children(buttons);
+            .animate(SLIDE)
+            .items_enter_from(small.clone())
+            .items_exit_to(small)
+            .children(Keyed::new(buttons));
         let view = ScrollView::vertical()
             .sizing(Sizing::FILL)
             .style(
@@ -113,7 +168,7 @@ impl App for List {
             .gap(16.0)
             .align(Align::Center, Align::Start)
             .sizing(Sizing::new(Length::Fixed(PANEL_WIDTH), Length::Fill))
-            .children((title, view));
+            .children((header, view));
         Stack::new()
             .padding(Insets::all(24.0))
             .style(Style::new().background_color(hex(0x0e1116)))
@@ -202,8 +257,23 @@ mod tests {
 
         fn title(&self) -> String {
             let widgets = self.app.widgets();
-            let title = widgets.cast::<Label>(self.page()[0]);
+            let header = widgets.children(self.page()[0]);
+            let title = widgets.cast::<Label>(header[0]);
             widgets.widget(title).text().to_owned()
+        }
+
+        /// The text of each row's button, from the top.
+        fn rows(&self) -> Vec<String> {
+            let widgets = self.app.widgets();
+            let column = widgets.children(self.view())[0];
+            (widgets.children(column).iter())
+                .map(|&row| {
+                    widgets
+                        .widget(widgets.cast::<Button<Msg>>(row))
+                        .text()
+                        .to_owned()
+                })
+                .collect()
         }
 
         fn view(&self) -> WidgetRef<ScrollView> {
@@ -212,7 +282,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tap_selects_a_row_and_a_drag_scrolls() {
+    fn a_tap_removes_a_row_and_a_drag_scrolls() {
         let mut harness = Harness::new();
         let view = harness.view();
         let frame = harness.app.widgets().frame_in_viewport(view);
@@ -223,10 +293,12 @@ mod tests {
             (PointerPhase::Down, x, y, 0.0),
             (PointerPhase::Up, x, y, 10.0),
         ]);
-        assert_eq!(harness.title(), "Row 1");
+        assert_eq!(harness.title(), "Removed row 1");
+        assert_eq!(harness.rows().len(), ROWS - 1);
+        assert_eq!(harness.rows()[0], "Row 2");
 
         // Dragging up by two rows, then holding still, scrolls by as much
-        // and selects nothing.
+        // and removes nothing.
         let rows = 2.0 * (ROW_HEIGHT + GAP);
         harness.pointer(&[
             (PointerPhase::Down, x, y + rows, 100.0),
@@ -234,16 +306,65 @@ mod tests {
             (PointerPhase::Move, x, y, 120.0),
             (PointerPhase::Up, x, y, 600.0),
         ]);
-        assert_eq!(harness.title(), "Row 1");
+        assert_eq!(harness.title(), "Removed row 1");
         let offset = harness.app.widgets().widget(view).offset();
         assert!((offset - rows).abs() < 1e-3, "{offset}");
-        // The third row is where the first was.
+        // The third of the rows that are left, row 4, is where the first
+        // was.
         harness.pointer(&[
             (PointerPhase::Down, x, y, 700.0),
             (PointerPhase::Up, x, y, 710.0),
         ]);
-        assert_eq!(harness.title(), "Row 3");
-        // Showing the new title left the rows where they were.
+        assert_eq!(harness.title(), "Removed row 4");
+        // Removing it left the list scrolled as it was.
         assert_eq!(harness.app.widgets().widget(view).offset(), offset);
+    }
+
+    #[test]
+    fn the_rows_slide_when_one_goes_and_a_new_one_grows_in() {
+        let mut harness = Harness::new();
+        let view = harness.view();
+        let frame = harness.app.widgets().frame_in_viewport(view);
+        let x = frame.x + frame.width / 2.0;
+        let y = frame.y + PADDING + ROW_HEIGHT / 2.0;
+        let layers = harness.ui.layer_count();
+        let top = |harness: &Harness, now: f64| harness.scene.hit_test(x, y, now);
+        let row = |harness: &Harness, index: usize| {
+            let widgets = harness.app.widgets();
+            let column = widgets.children(harness.view())[0];
+            Some(widgets.layer(widgets.children(column)[index]).get())
+        };
+        let second = row(&harness, 1);
+
+        // Row 1 goes: its widget at once, its layers when it has shrunk
+        // away, and row 2 slides up into its place meanwhile.
+        harness.pointer(&[
+            (PointerPhase::Down, x, y, 0.0),
+            (PointerPhase::Up, x, y, 0.0),
+        ]);
+        assert_eq!(row(&harness, 0), second);
+        assert_ne!(top(&harness, 0.0), second);
+        assert_eq!(top(&harness, f64::from(SLIDE.duration_ms)), second);
+        assert_eq!(harness.ui.layer_count(), layers);
+        harness.app.expire_exits();
+        harness.app.tick(&mut harness.ui);
+        harness.sync();
+        assert!(harness.ui.layer_count() < layers);
+        assert_eq!(harness.app.tick_interval(), None);
+
+        // Add puts a new row at the top, which grows in.
+        let add = {
+            let widgets = harness.app.widgets();
+            widgets.frame_in_viewport(widgets.children(harness.page()[0])[1])
+        };
+        let (add_x, add_y) = (add.x + add.width / 2.0, add.y + add.height / 2.0);
+        harness.pointer(&[
+            (PointerPhase::Down, add_x, add_y, 1000.0),
+            (PointerPhase::Up, add_x, add_y, 1000.0),
+        ]);
+        assert_eq!(harness.rows()[..2], ["Row 61", "Row 2"]);
+        assert_eq!(harness.rows().len(), ROWS);
+        let new = row(&harness, 0);
+        assert_eq!(top(&harness, 1000.0 + f64::from(SLIDE.duration_ms)), new);
     }
 }
