@@ -7,9 +7,10 @@
 //! to widgets through [`Widgets::pointer`], and widgets answer with the
 //! app's messages. The widgets so far are [`Stack`], [`Row`], [`Column`],
 //! [`Grid`], [`Spacer`], [`Label`], [`Image`], [`Button`], [`Slider`],
-//! [`Toggle`], [`AppView`], which runs another app, and [`Layers`], the
-//! escape hatch for drawing with layers directly; `docs/widgets.md` has the
-//! design.
+//! [`Toggle`], [`ScrollView`], [`AppView`], which runs another app, and
+//! [`Layers`], the escape hatch for drawing with layers directly;
+//! `docs/widget-reference.md` describes each, and `docs/widgets.md` has
+//! the design.
 //!
 //! An app describes its widgets as a [`View`] of its state, and leaves
 //! changing them to the framework: it implements [`App`], which
