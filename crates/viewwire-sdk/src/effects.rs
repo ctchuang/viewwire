@@ -52,7 +52,7 @@ pub struct Light {
     /// 1 to 1000: higher values give a smaller, sharper highlight.
     pub shininess: f32,
     /// 1 to 16: how bright the highlight gets, as a multiple of SDR white,
-    /// on HDR displays. SDR displays use 1.
+    /// on HDR screens. SDR screens use 1.
     pub highlight_brightness: f32,
 }
 
@@ -94,7 +94,7 @@ impl Light {
     }
 
     /// Lets the highlight get `brightness` times as bright as SDR white on
-    /// HDR displays.
+    /// HDR screens.
     pub fn highlight_brightness(mut self, brightness: f32) -> Light {
         self.highlight_brightness = brightness;
         self

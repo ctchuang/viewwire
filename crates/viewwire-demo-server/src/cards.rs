@@ -64,7 +64,7 @@ const BACKGROUND_COLOR: u32 = 0x2b3140;
 /// channel is clipped. The tight highlight flashes across a card as it turns
 /// through the angle that reflects the light toward the eye: when a card
 /// comes forward from the right, or the back of a flipped card settles. On
-/// HDR displays it flashes brighter than white.
+/// HDR screens it flashes brighter than white.
 fn light() -> Light {
     Light::new(-1.0, -0.2, 1.4)
         .diffuse(0.8)
@@ -73,7 +73,7 @@ fn light() -> Light {
         .highlight_brightness(HIGHLIGHT_BRIGHTNESS)
 }
 
-/// How much brighter than SDR white the highlight gets on HDR displays.
+/// How much brighter than SDR white the highlight gets on HDR screens.
 const HIGHLIGHT_BRIGHTNESS: f32 = 4.0;
 
 /// A soft shadow below each face, in the face's own plane.
@@ -519,7 +519,7 @@ mod tests {
             })
             .fold(0.0, f32::max);
         assert!(peak > 0.4, "{peak}");
-        // On HDR displays it flashes brighter than white.
+        // On HDR screens it flashes brighter than white.
         let (_, _, highlight) = face(&out, 4);
         assert_eq!(
             highlight.expect("the card faces the light").brightness,

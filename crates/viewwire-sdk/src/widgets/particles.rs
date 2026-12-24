@@ -20,8 +20,8 @@ use crate::{
 const DEFAULT_GATHER_MS: u32 = 400;
 /// Diameter of a particle's bright core, in logical pixels.
 const CORE_SIZE: (f32, f32) = (6.0, 16.0);
-/// How much brighter than SDR white the center of a glow is. HDR displays
-/// show it; SDR displays clip it to white.
+/// How much brighter than SDR white the center of a glow is. HDR screens
+/// show it; SDR screens clip it to white.
 const CORE_INTENSITY: f32 = 3.0;
 /// How much larger the halo is than the core.
 const HALO_SCALE: f32 = 8.0;

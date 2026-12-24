@@ -59,9 +59,9 @@ From another machine, a plain `http://` address is not a secure context,
 so the browser offers no WebGPU and the viewer draws with WebGL 2; see
 [Troubleshooting](docs/troubleshooting.md#not-webgpu-insecure-context).
 
-The demos look best on an HDR display, in a browser that shows HDR
+The demos look best on an HDR screen, in a browser that shows HDR
 through WebGPU, such as Chrome: highlights and glows can then be brighter
-than white. On other displays they are clipped to white; see
+than white. On other screens they are clipped to white; see
 [Troubleshooting](docs/troubleshooting.md#hdr-off) if HDR stays off.
 
 ## How an app works

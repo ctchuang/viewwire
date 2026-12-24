@@ -180,7 +180,7 @@ fn tapping_an_icon_opens_the_app_and_home_returns() {
     // The calculator works inside the launcher.
     assert_eq!(harness.find_text("7").len(), 1);
     harness.tap_text("7");
-    assert_eq!(harness.find_text("7").len(), 2, "the display shows 7");
+    assert_eq!(harness.find_text("7").len(), 2, "the readout shows 7");
 
     harness.tap_text("‹ Home");
     assert_eq!(harness.launcher().running(), None);

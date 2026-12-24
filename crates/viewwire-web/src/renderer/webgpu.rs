@@ -427,12 +427,12 @@ impl WebGpu {
     }
 }
 
-/// Configures the canvas, for HDR where the display supports it, and returns
+/// Configures the canvas, for HDR where the screen supports it, and returns
 /// the format to draw in and whether HDR is on.
 ///
 /// For HDR the canvas holds half floats, so that colors can go past 1, and
 /// uses extended tone mapping, so that the browser shows values past 1
-/// brighter than SDR white instead of clipping them. On an SDR display that
+/// brighter than SDR white instead of clipping them. On an SDR screen that
 /// costs memory and shows nothing more, so the canvas is then 8 bits.
 fn configure(
     gpu: &Gpu,
@@ -449,7 +449,7 @@ fn configure(
     if !display_is_hdr() {
         let format = gpu.get_preferred_canvas_format();
         context.configure(&configuration(format))?;
-        return Ok((format, Err("the display is not HDR")));
+        return Ok((format, Err("the screen is not HDR")));
     }
     let format = GpuTextureFormat::Rgba16float;
     let hdr_configuration = configuration(format);
@@ -471,7 +471,7 @@ fn configure(
     Ok((format, hdr))
 }
 
-/// Whether the display can show high dynamic range, as the browser reports
+/// Whether the screen can show high dynamic range, as the browser reports
 /// it.
 fn display_is_hdr() -> bool {
     web_sys::window()

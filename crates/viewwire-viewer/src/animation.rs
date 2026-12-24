@@ -93,7 +93,7 @@ impl<T: Lerp> Animation<T> {
         self.end().is_none_or(|end| now < end)
     }
 
-    /// The value to display at `now`, or `None` once the animation has ended
+    /// The value to show at `now`, or `None` once the animation has ended
     /// and the layer's own value should be displayed.
     pub fn value_at(&self, now: f64) -> Option<T> {
         if !self.is_running(now) {
@@ -121,7 +121,7 @@ impl<T: Lerp> Animation<T> {
     }
 }
 
-/// The value to display for a property that may be animating.
+/// The value to show for a property that may be animating.
 pub(crate) fn displayed<T: Lerp>(value: T, animation: &Option<Animation<T>>, now: f64) -> T {
     animation
         .as_ref()

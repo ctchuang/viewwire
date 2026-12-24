@@ -22,7 +22,7 @@ use super::text::canvas_2d;
 
 /// The largest picture, in pixels on each side; larger ones are not drawn.
 /// It is the largest texture WebGPU guarantees, and enough to cover a 6K or
-/// 8K display at its native resolution. On a device that cannot make a
+/// 8K screen at its native resolution. On a device that cannot make a
 /// texture this large, the renderer refuses to upload the picture, which is
 /// then not drawn.
 pub const MAX_PICTURE_SIZE: u32 = 8192;

@@ -224,7 +224,7 @@ with `Fit` width needs that width. In the first version:
 - A label's height is known: one line of its font size.
 - A label's `Fit` width is an estimate from the font size and the number
   of characters, which the viewer's alignment hides when the estimate is
-  close. Labels whose width matters, such as the calculator's display,
+  close. Labels whose width matters, such as the calculator's readout,
   take `Fill` or `Fixed` width instead.
 
 This is the first of the [open questions](#open-questions) below.
@@ -328,7 +328,7 @@ fn update(&mut self, msg: Msg, _: &mut Commands<Msg>) {
 }
 ```
 
-The app's `view` then shows the new display. Messages are plain values,
+The app's `view` then shows the new readout. Messages are plain values,
 which need no shared ownership and nothing specific to Rust
 (principle 8). A widget that reports a value, such as a slider, is given
 a function that turns the value into a message, such as

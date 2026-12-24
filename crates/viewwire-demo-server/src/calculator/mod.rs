@@ -32,8 +32,8 @@ fn key_font() -> Font {
     Font::new("sans-serif", KEY_FONT_SIZE).weight(500)
 }
 
-/// The display font, shrunk so that `text` fits in the screen.
-fn display_font(text: &str) -> Font {
+/// The readout font, shrunk so that `text` fits in the screen.
+fn readout_font(text: &str) -> Font {
     let available = GRID_WIDTH - 2.0 * SCREEN_INSET;
     let estimated = text.chars().count() as f32 * DIGIT_WIDTH * DISPLAY_FONT_SIZE;
     let size = if estimated > available {
@@ -142,9 +142,9 @@ impl App for Calculator {
     }
 
     fn view(&self) -> impl View<Key> + use<> {
-        let text = self.engine.display();
-        let display = Label::new(text)
-            .font(display_font(text))
+        let text = self.engine.readout();
+        let readout = Label::new(text)
+            .font(readout_font(text))
             .align(HorizontalAlignment::Right)
             .color(hex(DISPLAY_COLOR))
             .sizing(Sizing::FILL);
@@ -156,7 +156,7 @@ impl App for Calculator {
                     .background_color(hex(0x0b0e13))
                     .corner_radius(SCREEN_CORNER_RADIUS),
             )
-            .children(display);
+            .children(readout);
 
         let selected = self.engine.selected_operator();
         let keys = KEYS.map(|(key, text, cell)| {
@@ -261,12 +261,12 @@ mod tests {
             }
         }
 
-        /// The text the display shows.
-        fn display(&self) -> String {
+        /// The text the readout shows.
+        fn readout(&self) -> String {
             let widgets = self.calculator.widgets();
-            let display = widgets.children(self.body()[0])[0];
-            let display = widgets.cast::<Label>(display);
-            widgets.widget(display).text().to_owned()
+            let readout = widgets.children(self.body()[0])[0];
+            let readout = widgets.cast::<Label>(readout);
+            widgets.widget(readout).text().to_owned()
         }
     }
 
@@ -281,7 +281,7 @@ mod tests {
         ] {
             harness.press(key);
         }
-        assert_eq!(harness.display(), "42");
+        assert_eq!(harness.readout(), "42");
     }
 
     #[test]
@@ -289,7 +289,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.press(Key::Digit(5));
         harness.press(Key::Digit(0));
-        assert_eq!(harness.display(), "50");
+        assert_eq!(harness.readout(), "50");
     }
 
     #[test]
@@ -306,8 +306,8 @@ mod tests {
 
     #[test]
     fn shrinks_long_numbers() {
-        assert_eq!(display_font("42").size, DISPLAY_FONT_SIZE);
-        let long = display_font("-123456789");
+        assert_eq!(readout_font("42").size, DISPLAY_FONT_SIZE);
+        let long = readout_font("-123456789");
         assert!(long.size < DISPLAY_FONT_SIZE);
         assert!(10.0 * DIGIT_WIDTH * long.size <= GRID_WIDTH - 2.0 * SCREEN_INSET);
     }

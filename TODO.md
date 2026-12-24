@@ -52,17 +52,17 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   the backdrop. (P3)
 - [x] WebGPU renderer, with WebGL 2 where WebGPU is not available. (P2)
 - [x] HDR: colors brighter than SDR white, shown by the WebGPU renderer on
-  HDR displays. (P2)
+  HDR screens. (P2)
 - [x] Recover from a lost WebGPU device or WebGL context (for example
   after a GPU driver restart) by setting up the renderer again. (P2)
 - [ ] Wide-gamut color (Display P3) in the web viewer; depends on open
   question 3. (P2)
 - [ ] Switch the WebGPU canvas between HDR and SDR when the window moves to
-  a display with a different range, without a reload. (P2)
+  a screen with a different range, without a reload. (P2)
 - [x] Draw at a fixed two device pixels per logical pixel, whatever the
   browser's zoom, and keep the browser from zooming the page. (P1)
-- [ ] Choose the web viewer's scale for the display instead of always two
-  device pixels per logical pixel, so that a low-density display does not
+- [ ] Choose the web viewer's scale for the screen instead of always two
+  device pixels per logical pixel, so that a low-density screen does not
   show everything at half size; the protocol does not report pixel
   density to the app yet. (P2)
 

@@ -25,7 +25,7 @@ direction `ViewerToApp`.
 
 Every change the app makes is sent inside a `Transaction`, which holds an
 ordered list of operations. The viewer applies the operations in order and
-then shows the result. It never displays a state in which only some of the
+then shows the result. It never shows a state in which only some of the
 operations have been applied.
 
 There are six operations:
@@ -74,13 +74,13 @@ created and keeps its current value when the layer is updated.
 ### Coordinates and color
 
 Coordinates are in logical pixels, which the viewer scales by the pixel
-density of the display. The origin is the top-left corner of the parent, with
+density of the screen. The origin is the top-left corner of the parent, with
 x increasing to the right and y increasing downward.
 
 Colors are in the sRGB color space with straight (non-premultiplied) alpha.
 Alpha is from 0 to 1. Red, green, and blue are from 0 to 16: up to 1 is the
 standard dynamic range (SDR), with 1 being SDR white, and above 1 is
-brighter, for high dynamic range (HDR) displays. This is extended-range
+brighter, for high dynamic range (HDR) screens. This is extended-range
 sRGB: the values above 1 continue the sRGB curve. A viewer that cannot show
 a component above 1 shows 1 instead, after blending.
 
@@ -88,7 +88,7 @@ a component above 1 shows 1 instead, after blending.
 
 - **HDR is brightness past 1, not a separate color type.** An app makes a
   glow or a highlight brighter than white by going past 1, and the same
-  color still means something on an SDR display: it is clipped to 1 there.
+  color still means something on an SDR screen: it is clipped to 1 there.
   Interpolation, opacity, and additive blending work on extended values as
   on any other. See [design decision 5](design-decisions.md). Colors more
   saturated than sRGB (wide gamut) are not expressible yet; that part of
@@ -256,7 +256,7 @@ highlight smaller and sharper. A layer the light does not reach
 green, and blue components after the factor, before the same clamping.
 
 `highlight_brightness` (1 to 16, default 1) makes the highlight brighter
-than SDR white on HDR displays: the highlight is multiplied by it, and the
+than SDR white on HDR screens: the highlight is multiplied by it, and the
 clamping is to it instead of to 1:
 
 ```
@@ -265,7 +265,7 @@ color = min(color + highlight * highlight_brightness,
 ```
 
 A viewer that cannot show colors brighter than SDR white uses 1, so on an
-SDR display the highlight looks exactly as without it. Clipping the brighter
+SDR screen the highlight looks exactly as without it. Clipping the brighter
 highlight there would instead turn a larger spot white.
 
 #### Design notes
@@ -373,7 +373,7 @@ cropped, and clipped to the frame's rounded corners. Its colors are lit and
 take the layer's opacity like any other color. Until it has loaded, and if
 it cannot be loaded or decoded, nothing is drawn for it: the background
 color shows. Viewers decode at least PNG and JPEG, and draw images up to
-8192 pixels on a side, enough to cover a 6K or 8K display at its native
+8192 pixels on a side, enough to cover a 6K or 8K screen at its native
 resolution; they may refuse larger images, and images that the device
 cannot hold. The image cannot be animated, and setting it again to the same
 path does not download it again.
@@ -401,7 +401,7 @@ path does not download it again.
 `blend_mode` is `normal` (the default) or `add`. With `add`, the red, green,
 and blue of the layer's content, premultiplied by its alpha, are added to
 what is already drawn beneath it, as light adds up, and the sum is clamped
-to what the display can show (1 on SDR displays): black
+to what the screen can show (1 on SDR screens): black
 or transparent content changes nothing, and overlapping glows get brighter.
 It applies to the layer's own content (shadow, background color, image,
 gradient, and text), not to its children, and it cannot be animated.
@@ -506,8 +506,8 @@ The rules:
 1. **The layer's value changes immediately.** When the transaction is applied,
    the layer's value for each animated property becomes the value the
    animation ends at: the value in `to`, or with `autoreverse` the start
-   value. While the animation runs the viewer displays an interpolated value
-   instead, and when it ends it displays the layer's value. The app sends
+   value. While the animation runs the viewer shows an interpolated value
+   instead, and when it ends it shows the layer's value. The app sends
    nothing when an animation finishes.
 2. **The default start value is what is on screen.** If `from` does not give a
    start value for a property, the animation starts from the value the viewer
@@ -629,7 +629,7 @@ The rules:
    the area that hits it.
 5. **The app is not told.** It still receives every pointer event, and
    decides on its own what a press means. The viewer only changes what it
-   displays.
+   shows.
 6. **Each `SetLooks` replaces both looks** of the layer; a look that is
    absent removes it at once, and a look replaced while it is shown shows
    its new values at once.
@@ -845,7 +845,7 @@ end a hover effect.
 
 A mouse reports movement far more often than a screen shows frames, and each
 report crosses the network. So the viewer sends at most one movement per
-pointer for each frame it displays, carrying the latest position, and it may
+pointer for each frame it shows, carrying the latest position, and it may
 skip movements while earlier messages are still waiting to be sent. The app
 sees where the pointer is now, not every point along the way. Presses are
 never coalesced, and are never reordered with movement: any movement that

@@ -153,7 +153,7 @@ a layer refer to such content, and what may a viewer download?
 
 Colors in the protocol are sRGB, so nothing can be more saturated than
 sRGB, though many displays can show wider gamuts such as Display P3. How
-should colors carry that, and what should a viewer on an sRGB display do
+should colors carry that, and what should a viewer on an sRGB screen do
 with it?
 
 Brightness above SDR white (HDR), which this question first covered too,
@@ -173,7 +173,7 @@ an older viewer must still show something reasonable.
   uses, also expresses colors outside the sRGB gamut, with components below
   0. That would need no new field, but such values are hard to write by
   hand.
-- **Narrow displays.** A viewer on an sRGB display must map such colors
+- **Narrow screens.** A viewer on an sRGB screen must map such colors
   into its gamut: by clipping, or by a gamut mapping that keeps hue.
 - **Interpolation and blending.** Animations and gradients interpolate
   color components, so the color space they work in affects how everything
@@ -277,7 +277,7 @@ knowing how wide the text is ([widgets.md](widgets.md#open-questions)).
   later. Facts that nearly every app needs could come unasked when the
   connection opens, as the viewport does now.
 - **Answers are untrusted input (principle 6).** The app must check and
-  bound every answer. A viewer that lies can spoil only its own display.
+  bound every answer. A viewer that lies can spoil only its own screen.
 - **Privacy.** A list of installed fonts helps identify a device, which is
   why browsers limit font enumeration. Asking whether the viewer has a
   given font reveals less than asking for all of them, and the viewer may
@@ -309,7 +309,7 @@ knowing how wide the text is ([widgets.md](widgets.md#open-questions)).
 ### Related questions
 
 - Should the viewer tell the app when a fact changes, such as when the
-  window moves to a display without HDR?
+  window moves to a screen without HDR?
 - Should the app be able to send fonts after all (open question 2), so
   that a font it needs is one the viewer has?
 

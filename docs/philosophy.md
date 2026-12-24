@@ -71,7 +71,7 @@ The viewer runs on the user's device: a web browser, a Mac, a mobile OS. It has 
 2. Forward user input back to the app.
 
 The viewer holds no application logic and no application data beyond what is
-needed to draw the current UI. One viewer can display any ViewWire app.
+needed to draw the current UI. One viewer can show any ViewWire app.
 
 The web viewer comes first. It renders with WebGPU, or WebGL where WebGPU
 is not available, and is the reference implementation. Native viewers for other platforms follow later.
@@ -114,7 +114,7 @@ viewer draws it.
 ## 5. Animations run on the viewer
 
 The app declares an animation once. The viewer evaluates it every frame
-against its own clock and display refresh rate.
+against its own clock and screen refresh rate.
 
 The app does not send per-frame updates, and animation smoothness does not
 depend on network latency or jitter. A 300 ms fade costs one message whether
@@ -127,7 +127,7 @@ app-side convenience.
 
 ViewWire exists so that the application can live in a secure, locked-down
 environment, while the device, whose security is much harder to guarantee, is
-reduced to a display and input terminal.
+reduced to a screen and input terminal.
 
 - Application code, business logic, credentials, and data stay on the server.
   Only what is visible on screen reaches the device.

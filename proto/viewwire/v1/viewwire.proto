@@ -41,7 +41,7 @@ message ViewerToApp {
 // A group of operations applied atomically.
 //
 // The viewer applies the operations in order and then shows the result. It
-// never displays a state in which only some of the operations have been
+// never shows a state in which only some of the operations have been
 // applied.
 message Transaction {
   repeated Operation operations = 1;
@@ -388,7 +388,7 @@ message Light {
   optional float shininess = 7;
 
   // How bright the highlight gets, as a multiple of SDR white, for HDR
-  // displays. From 1 to 16. Default: 1. A viewer that cannot show colors
+  // screens. From 1 to 16. Default: 1. A viewer that cannot show colors
   // brighter than SDR white uses 1, so that the highlight looks the same as
   // without it instead of being clipped into a larger spot.
   optional float highlight_brightness = 8;
@@ -549,13 +549,13 @@ message SetRoot {
 // the app: while a pointer that is not down is over the layer or one of its
 // descendants (hover), and while a pointer that went down on the layer or
 // one of its descendants is down and still over them (pressed). Each look is
-// a set of property values that the viewer displays on top of the layer's
+// a set of property values that the viewer shows on top of the layer's
 // own, fading to them when the state begins and back when it ends. The
 // pressed look is applied after the hover look, so it wins where both set a
 // property.
 //
 // The app is not told when a look begins or ends: it still receives every
-// pointer event, and the viewer only changes what it displays. A look does
+// pointer event, and the viewer only changes what it shows. A look does
 // not change the layer's own values, so properties the app sets or animates
 // while a look is shown are displayed under it.
 //
@@ -702,8 +702,8 @@ message GestureBinding {
 // Each property present in `to` is animated. When the transaction is applied,
 // the layer's value for that property becomes the value at which the
 // animation ends: the value in `to`, or with `autoreverse` the start value.
-// The viewer displays a value interpolated from the start value to the
-// target over the duration. Once the animation ends the viewer displays the
+// The viewer shows a value interpolated from the start value to the
+// target over the duration. Once the animation ends the viewer shows the
 // layer's value, so nothing has to be sent when an animation finishes.
 //
 // The start value of a property is the value in `from` if it is present
@@ -740,7 +740,7 @@ message Animate {
   uint32 duration_ms = 4;
 
   // Time to wait before the animation starts, in milliseconds. During the
-  // delay the viewer displays the start value.
+  // delay the viewer shows the start value.
   uint32 delay_ms = 5;
 
   // Maps elapsed time to progress. If absent, progress is linear.
@@ -841,7 +841,7 @@ message GestureEvent {
 //
 // Movement is reported both while a pointer is down (dragging) and while it
 // is not (hovering, for a mouse or a pen that can hover). The viewer reports
-// at most one movement per pointer for each frame it displays, with the
+// at most one movement per pointer for each frame it shows, with the
 // latest position, and may skip movements while earlier messages are still
 // waiting to be sent, so the app must not rely on seeing every position.
 // Movements are never reordered with presses: a down, up, or cancel comes
@@ -897,7 +897,7 @@ message PointerEvent {
 // values from overflowing.
 
 // A rectangle. Units are logical pixels: the viewer scales them by the pixel
-// density of the display. The origin is the top-left corner of the parent,
+// density of the screen. The origin is the top-left corner of the parent,
 // with x increasing to the right and y increasing downward.
 //
 // A negative width or height is invalid.
@@ -911,7 +911,7 @@ message Rect {
 // A color in the sRGB color space with straight (non-premultiplied) alpha.
 // Alpha is from 0 to 1. Red, green, and blue are from 0 to 16: up to 1 is
 // the standard (SDR) range, with 1 being SDR white, and above 1 is brighter
-// (extended-range sRGB, for HDR displays). A viewer that cannot show a
+// (extended-range sRGB, for HDR screens). A viewer that cannot show a
 // component above 1 shows 1 instead. Values outside these ranges are
 // invalid.
 message Color {

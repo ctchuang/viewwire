@@ -35,7 +35,7 @@ pub struct RemoteImage {
 
 /// "Andromeda galaxy 2023" by Taavi Niittee, released under CC0, from
 /// <https://commons.wikimedia.org/wiki/File:Andromeda_galaxy_2023.jpg>.
-/// The original is 9363 by 6162 pixels; 6016 wide covers a 6K display.
+/// The original is 9363 by 6162 pixels; 6016 wide covers a 6K screen.
 pub const ANDROMEDA: RemoteImage = RemoteImage {
     path: "/images/andromeda.jpg",
     source: "https://upload.wikimedia.org/wikipedia/commons/1/10/Andromeda_galaxy_2023.jpg",

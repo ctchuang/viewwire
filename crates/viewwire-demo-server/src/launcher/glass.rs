@@ -16,7 +16,7 @@ pub(super) const SHINE_STAGGER_MS: u32 = 80;
 const SHINE_ENTER: f32 = -0.3;
 const SHINE_EXIT: f32 = 1.3;
 /// How bright the band's middle is, as a multiple of SDR white, for HDR
-/// displays; others show it as white.
+/// screens; others show it as white.
 const SHINE_INTENSITY: f32 = 2.5;
 /// How high above the icon the pointer's light is, in icon sizes: the lower,
 /// the lower the angle its light comes in at near the edges, and the further
@@ -172,7 +172,7 @@ pub(super) fn glass_tile(
 /// The glass dome's reflection of the light: a small, sharp highlight at
 /// `light`, in fractions of the icon's size, with a faint halo, and a darker
 /// far rim. Only under the pointer's light, if `lit`, is there a highlight,
-/// brighter than white on HDR displays. A broad, soft
+/// brighter than white on HDR screens. A broad, soft
 /// highlight would look like plastic; glass reflects the light source
 /// itself.
 fn dome_gradient(light: [f32; 2], lit: bool) -> Gradient {

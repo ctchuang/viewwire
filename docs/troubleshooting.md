@@ -129,9 +129,9 @@ are shown. They need all of:
 
 - **The WebGPU renderer.** WebGL cannot show HDR (`WebGL cannot show HDR`).
   See the sections above for why WebGPU may not be used.
-- **An HDR display, as the browser reports it** (`the display is not HDR`).
+- **An HDR screen, as the browser reports it** (`the screen is not HDR`).
   The viewer asks with the CSS media query `(dynamic-range: high)`. On
-  macOS, a built-in Liquid Retina XDR display, or an external HDR display
+  macOS, a built-in Liquid Retina XDR screen, or an external HDR screen
   with HDR turned on, qualifies. On Windows, turn on **Use HDR** in the
   display settings.
 - **Extended tone mapping in the browser** (`the browser has no extended
@@ -139,4 +139,4 @@ are shown. They need all of:
   yet.
 
 The viewer checks when the page loads: after moving the window to another
-display, or turning HDR on or off, reload the page.
+screen, or turning HDR on or off, reload the page.

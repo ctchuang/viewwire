@@ -4,7 +4,7 @@
 //! they are entered, with no precedence, and pressing an operator shows the
 //! running result.
 
-/// The most digits the display shows.
+/// The most digits the readout shows.
 const MAX_DIGITS: usize = 9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,11 +28,11 @@ pub enum Key {
 
 #[derive(Debug)]
 pub struct Engine {
-    display: String,
+    readout: String,
     /// The left operand of the pending operator.
     stored: f64,
     pending: Option<Operator>,
-    /// The next digit starts a new number instead of extending the display.
+    /// The next digit starts a new number instead of extending the readout.
     replace_on_digit: bool,
     /// A number was entered since the last operator, so the next operator
     /// or equals has a right operand.
@@ -49,7 +49,7 @@ impl Default for Engine {
 impl Engine {
     pub fn new() -> Self {
         Engine {
-            display: "0".to_owned(),
+            readout: "0".to_owned(),
             stored: 0.0,
             pending: None,
             replace_on_digit: true,
@@ -59,8 +59,8 @@ impl Engine {
     }
 
     /// The text to show.
-    pub fn display(&self) -> &str {
-        &self.display
+    pub fn readout(&self) -> &str {
+        &self.readout
     }
 
     /// The operator waiting for its right operand, to highlight its key.
@@ -95,27 +95,27 @@ impl Engine {
     fn digit(&mut self, digit: u8) {
         assert!(digit < 10, "not a digit: {digit}");
         self.begin_entry();
-        if digit_count(&self.display) >= MAX_DIGITS {
+        if digit_count(&self.readout) >= MAX_DIGITS {
             return;
         }
         let c = char::from(b'0' + digit);
-        match self.display.as_str() {
-            "0" => self.display = c.to_string(),
-            "-0" => self.display = format!("-{c}"),
-            _ => self.display.push(c),
+        match self.readout.as_str() {
+            "0" => self.readout = c.to_string(),
+            "-0" => self.readout = format!("-{c}"),
+            _ => self.readout.push(c),
         }
     }
 
     fn point(&mut self) {
         self.begin_entry();
-        if !self.display.contains('.') && digit_count(&self.display) < MAX_DIGITS {
-            self.display.push('.');
+        if !self.readout.contains('.') && digit_count(&self.readout) < MAX_DIGITS {
+            self.readout.push('.');
         }
     }
 
     fn begin_entry(&mut self) {
         if self.replace_on_digit {
-            self.display = "0".to_owned();
+            self.readout = "0".to_owned();
             self.replace_on_digit = false;
         }
         self.has_operand = true;
@@ -150,21 +150,21 @@ impl Engine {
 
     fn negate(&mut self) {
         let awaiting_operand = self.pending.is_some() && !self.has_operand;
-        if self.replace_on_digit && (awaiting_operand || self.display == "0") {
+        if self.replace_on_digit && (awaiting_operand || self.readout == "0") {
             // Starts entering a negative number: a right operand, or a first
-            // number on a fresh or cleared display, which the next digit
+            // number on a fresh or cleared readout, which the next digit
             // must not replace.
-            self.display = "-0".to_owned();
+            self.readout = "-0".to_owned();
             self.replace_on_digit = false;
-        } else if let Some(positive) = self.display.strip_prefix('-') {
-            self.display = positive.to_owned();
+        } else if let Some(positive) = self.readout.strip_prefix('-') {
+            self.readout = positive.to_owned();
         } else {
-            self.display.insert(0, '-');
+            self.readout.insert(0, '-');
         }
         self.has_operand = true;
     }
 
-    /// Applies `operator` to the stored value and the display, shows the
+    /// Applies `operator` to the stored value and the readout, shows the
     /// result, and returns it, or shows an error and returns `None`.
     fn calculate(&mut self, operator: Operator) -> Option<f64> {
         let (left, right) = (self.stored, self.value());
@@ -181,17 +181,17 @@ impl Engine {
 
     fn show(&mut self, value: f64) {
         match format_number(value) {
-            Some(text) => self.display = text,
+            Some(text) => self.readout = text,
             None => {
                 *self = Engine::new();
-                self.display = "Error".to_owned();
+                self.readout = "Error".to_owned();
                 self.error = true;
             }
         }
     }
 
     fn value(&self) -> f64 {
-        self.display.parse().unwrap_or(0.0)
+        self.readout.parse().unwrap_or(0.0)
     }
 }
 
@@ -229,7 +229,7 @@ fn format_number(value: f64) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// Presses keys written as characters and returns the display.
+    /// Presses keys written as characters and returns the readout.
     fn run(keys: &str) -> String {
         let mut engine = Engine::new();
         for c in keys.chars() {
@@ -249,7 +249,7 @@ mod tests {
             };
             engine.press(key);
         }
-        engine.display().to_owned()
+        engine.readout().to_owned()
     }
 
     #[test]
@@ -283,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn equals_without_operand_uses_display() {
+    fn equals_without_operand_uses_readout() {
         assert_eq!(run("5+="), "10");
     }
 
@@ -295,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    fn rounds_to_display_width() {
+    fn rounds_to_readout_width() {
         assert_eq!(run("2/3="), "0.66666667");
         assert_eq!(run("1/3*3="), "1");
     }
@@ -374,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn percent_of_the_display_can_be_the_right_operand() {
+    fn percent_of_the_readout_can_be_the_right_operand() {
         assert_eq!(run("200+%="), "202");
     }
 
@@ -398,7 +398,7 @@ mod tests {
     }
 
     #[test]
-    fn formats_numbers_at_the_edges_of_the_display() {
+    fn formats_numbers_at_the_edges_of_the_readout() {
         assert_eq!(format_number(0.9999999999).as_deref(), Some("1"));
         assert_eq!(format_number(999999999.4).as_deref(), Some("999999999"));
         assert_eq!(format_number(-0.000000001).as_deref(), Some("0"));

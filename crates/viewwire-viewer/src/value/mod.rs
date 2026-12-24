@@ -80,7 +80,7 @@ impl TryFrom<&v1::Rect> for Rect {
 }
 
 /// The largest red, green, or blue component: 1 is SDR white, and above 1
-/// is brighter, for HDR displays.
+/// is brighter, for HDR screens.
 pub const MAX_COLOR_COMPONENT: f32 = 16.0;
 
 fn color_component(value: f32, what: &'static str) -> Result<f32, Error> {

@@ -151,10 +151,10 @@ happen on the viewer: only the viewer knows where a moving layer is.
 The viewer draws a frame only when something changed: a transaction
 arrived, an animation is running, the window was resized, or an image
 finished downloading. In pseudo code, the web viewer's frame, run on every
-display refresh, is:
+screen refresh, is:
 
 ```
-on every display refresh:
+on every screen refresh:
     if nothing changed and nothing is animating:
         return                                  # the last frame stays
     now = viewer clock

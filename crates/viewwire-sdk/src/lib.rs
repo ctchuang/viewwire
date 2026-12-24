@@ -158,7 +158,7 @@ pub const fn hex(rgb: u32) -> Color {
 
 /// Builds a color from straight-alpha components. Alpha is from 0 to 1; red,
 /// green, and blue are from 0 to 1 for SDR colors, and up to 16 for colors
-/// brighter than SDR white on HDR displays.
+/// brighter than SDR white on HDR screens.
 pub const fn rgba(red: f32, green: f32, blue: f32, alpha: f32) -> Color {
     Color {
         red,
@@ -169,8 +169,8 @@ pub const fn rgba(red: f32, green: f32, blue: f32, alpha: f32) -> Color {
 }
 
 /// `color` made `intensity` times as bright, keeping its alpha. Above 1, the
-/// result is brighter than SDR: an HDR display shows it brighter, and an SDR
-/// display clips each component to 1, so a white or gray stays neutral there
+/// result is brighter than SDR: an HDR screen shows it brighter, and an SDR
+/// screen clips each component to 1, so a white or gray stays neutral there
 /// while a saturated color shifts toward white.
 pub const fn brighter(color: Color, intensity: f32) -> Color {
     Color {

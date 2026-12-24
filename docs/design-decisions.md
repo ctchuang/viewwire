@@ -21,7 +21,7 @@ put them on the wire.
 
 The choice is constrained by the philosophy:
 
-- One generic viewer displays any ViewWire app, so the two ends will routinely
+- One generic viewer shows any ViewWire app, so the two ends will routinely
   be built from different versions of the protocol.
 - The wire protocol must be specified independently of any implementation
   language (principle 8).
@@ -238,8 +238,8 @@ not available in every browser yet.
 ### Context
 
 [Open question 3](open-questions.md) asked how colors express brightness
-above the display's standard (SDR) white, for HDR displays, and wider
-gamuts. Glows and highlights look much better on HDR displays, and the web
+above the screen's standard (SDR) white, for HDR screens, and wider
+gamuts. Glows and highlights look much better on HDR screens, and the web
 viewer's WebGPU renderer can show HDR in browsers with extended tone
 mapping.
 
@@ -254,9 +254,9 @@ mapping.
 - A light's `highlight_brightness` (1 to 16, default 1) lets its highlight
   get brighter than SDR white. A viewer that cannot show HDR uses 1 for it,
   instead of clipping, because a highlight scaled up and then clipped would
-  turn a larger spot white: on SDR displays highlights look as before.
+  turn a larger spot white: on SDR screens highlights look as before.
 - The web viewer shows HDR with WebGPU when the browser reports an HDR
-  display: a half-float canvas with extended tone mapping. Otherwise it
+  screen: a half-float canvas with extended tone mapping. Otherwise it
   draws as before and clips.
 - Wide-gamut color is not decided; open question 3 keeps that part.
 
@@ -266,12 +266,12 @@ mapping.
   going past 1, and every existing color keeps its meaning.
 - The same scene works on every viewer. On SDR, clipping a white or gray
   keeps it neutral, so the HDR parts of a design degrade to what SDR
-  displays showed before.
+  screens showed before.
 - It is how platforms already express HDR: extended-range sRGB on macOS and
   in the web's extended tone mapping.
-- Light clamped to SDR white keeps the look of lit layers on SDR displays
+- Light clamped to SDR white keeps the look of lit layers on SDR screens
   exactly as before, and does not dim HDR colors.
-- 16 is far above what displays show today (a few times SDR white) and well
+- 16 is far above what screens show today (a few times SDR white) and well
   within half floats.
 
 ### Alternatives considered
@@ -280,15 +280,15 @@ mapping.
 |---|---|
 | A brightness field next to each color | Two values to animate and interpolate for one color |
 | A color space per color or per session | More than HDR needs; left to the wide-gamut question |
-| Tone mapping on SDR displays instead of clipping | Changes every SDR color near white; clipping leaves SDR colors exact |
+| Tone mapping on SDR screens instead of clipping | Changes every SDR color near white; clipping leaves SDR colors exact |
 
 ### Consequences
 
-- A saturated color above 1 shifts toward white on SDR displays, as its
+- A saturated color above 1 shifts toward white on SDR screens, as its
   components clip one by one. Apps should make neutral parts, such as the
   core of a glow, brighter than 1, rather than saturated ones.
 - An HDR canvas uses twice the memory of an 8-bit one, so the web viewer
-  uses it only on HDR displays. A window moved to a display with a
+  uses it only on HDR screens. A window moved to a screen with a
   different range keeps its canvas until the page is reloaded.
 
 ## 6. Effects that read pixels apply to a layer's subtree, rendered offscreen
@@ -356,7 +356,7 @@ report crosses the network to the app.
   or not, and `PHASE_LEAVE`, when a pointer that is not down leaves the
   drawing area.
 - The viewer sends at most one movement per pointer for each frame it
-  displays, with the latest position, and may skip movements while earlier
+  shows, with the latest position, and may skip movements while earlier
   messages are still waiting to be sent.
 - Movement is never reordered with presses.
 - Every viewer reports movement to every app; there is no subscription.
@@ -490,7 +490,7 @@ large content without carrying it in the session.
 
 The viewer validated each value against its range, but a review found
 three ways an app could still get past that. An easing curve may overshoot
-and keyframes take any valid values, so an animation could display an
+and keyframes take any valid values, so an animation could show an
 opacity of 19.5 or a lens stronger than 0.9. Numbers only had to be finite,
 so interpolating between two near the float limit overflowed to infinity.
 Nothing limited the number of layers, and one transaction that built a
@@ -878,15 +878,15 @@ up to date by hand after each key:
 ```rust
 pub struct Calculator {
     engine: Engine,
-    display: Option<WidgetRef<Label>>,
+    readout: Option<WidgetRef<Label>>,
     keys: Vec<(Key, WidgetRef<Button<Key>>)>,
 }
 
 fn refresh(&mut self, cx: &mut Cx<'_, Key>) {
-    let text = self.engine.display().to_owned();
-    let mut display = cx.get(self.display.expect("started"));
-    display.set_text(&text);
-    display.set_font(display_font(&text));
+    let text = self.engine.readout().to_owned();
+    let mut readout = cx.get(self.readout.expect("started"));
+    readout.set_text(&text);
+    readout.set_font(readout_font(&text));
 
     let selected = self.engine.selected_operator();
     for &(key, button) in &self.keys {
@@ -908,7 +908,7 @@ fn update(&mut self, cx: &mut Cx<'_, Key>, key: Key) {
 ```
 
 As a view, its state is the engine alone, `update` only changes it, and
-what `refresh` did is part of describing the display and each key:
+what `refresh` did is part of describing the readout and each key:
 
 ```rust
 pub struct Calculator {
@@ -920,8 +920,8 @@ fn update(&mut self, key: Key, _: &mut Commands<Key>) {
 }
 
 fn view(&self) -> impl View<Key> + use<> {
-    let text = self.engine.display();
-    let display = Label::new(text).font(display_font(text));
+    let text = self.engine.readout();
+    let readout = Label::new(text).font(readout_font(text));
     let selected = self.engine.selected_operator();
     let keys = KEYS.map(|(key, text, cell)| {
         cell.with(Button::new(text, style_for(key, selected)).on_tap(key))
@@ -1115,7 +1115,7 @@ platform's name, such as "home screen widget", and not this one.
   years later, and are a product feature for users, not a word for
   writing UIs.
 - X11 is a remote UI as well, and its split is close to ViewWire's: the
-  display keeps the windows, which the app changes by ID over the
+  X display keeps the windows, which the app changes by ID over the
   network, as the viewer keeps the layers; and a toolkit's widgets live
   in the app and are drawn with windows, as ViewWire's widgets are drawn
   with layers. Motif's **gadgets**, widgets without a window of their
