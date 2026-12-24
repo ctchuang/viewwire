@@ -372,9 +372,12 @@ flowchart TD
 - **Animated layout.** Layout widgets slide their children to new
   frames, and let them enter and leave on item layers of their own
   ([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)).
-  The layers a widget makes inside its root layer are still placed at
-  once, so a widget whose size animates draws at its new size from the
-  start.
+  A widget that places layers of its own inside its root layer keeps
+  them in step with a frame that animates by setting their frames with
+  `LayoutCx::set_frame`. What a gesture value moves cannot follow: a
+  slider's track and knob are placed at once, so a slider whose width
+  animates draws at its new width from the start. So does an embedded
+  app, which is told its new viewport at once.
 - **Positions through transforms.** Widgets receive positions translated
   through frames only. A widget turned in 3D that needs to know where on
   itself a press landed has to map the position itself.

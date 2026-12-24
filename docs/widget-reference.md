@@ -221,3 +221,9 @@ changes it to match a newer one; see
 [making a widget a view](widgets.md#making-a-widget-a-view). The demo
 apps' own widgets, such as the cards and the launcher's icons, are
 examples.
+
+A widget that makes layers of its own inside its root layer gives them
+their frames in `place` with `cx.set_frame(layer, frame)`: when the
+widget's own frame slides or grows with its parent's layout transition,
+its layers change with it, and otherwise at once. `cx.transition()` is
+that transition, for what `set_frame` does not cover.

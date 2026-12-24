@@ -580,6 +580,63 @@ fn a_removed_child_leaves_before_its_layers_go() {
     assert_eq!(harness.widgets.tick_interval(), None);
 }
 
+/// Fills itself with a layer of its own, and is as wide as it is told.
+struct Framed {
+    width: f32,
+    inner: Option<LayerId>,
+}
+
+impl Widget<()> for Framed {
+    fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
+        let inner = ui.create_layer(Props::new().background_color(hex(0xff0000)));
+        ui.set_children(layer, &[inner]);
+        self.inner = Some(inner);
+    }
+
+    fn measure(&mut self, _cx: &mut LayoutCx<'_, ()>, _constraints: Constraints) -> Size {
+        Size::new(self.width, 10.0)
+    }
+
+    fn place(&mut self, cx: &mut LayoutCx<'_, ()>, size: Size) {
+        let inner = self.inner.expect("mounted");
+        cx.set_frame(inner, rect(0.0, 0.0, size.width, size.height));
+    }
+}
+
+#[test]
+fn a_widgets_own_layers_keep_up_with_its_frame() {
+    let mut harness = Harness::new();
+    let (pile, _) = harness.pile(&[]);
+    harness.widgets.set_layout_transition(pile, Some(A_SECOND));
+    let framed = harness.add(Framed {
+        width: 100.0,
+        inner: None,
+    });
+    harness
+        .widgets
+        .set_children(&mut harness.ui, pile, &[framed.id()]);
+    harness.sync();
+    // Its first frame is set at once, inside too.
+    let inner = harness.widgets.widget(framed).inner.map(LayerId::get);
+    assert_eq!(harness.at(99.0, 0.0), inner);
+
+    let mut widget = harness.widgets.get(&mut harness.ui, framed);
+    widget.widget().width = 200.0;
+    widget.request_layout();
+    harness.sync();
+    assert_eq!(harness.at(149.0, 500.0), inner);
+    assert_ne!(harness.at(151.0, 500.0), inner);
+    assert_eq!(harness.at(199.0, 1000.0), inner);
+
+    // A new viewport changes everything at once.
+    let mut widget = harness.widgets.get(&mut harness.ui, framed);
+    widget.widget().width = 300.0;
+    widget.request_layout();
+    harness.widgets.layout_at_once(&mut harness.ui);
+    harness.sync();
+    assert_eq!(harness.at(299.0, 0.0), inner);
+}
+
 /// The colors drawn, bottom first, as hex digits: 0xf00 is red.
 fn drawn(harness: &Harness) -> Vec<u32> {
     let mut commands = Vec::new();

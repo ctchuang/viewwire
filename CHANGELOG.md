@@ -33,6 +33,10 @@ a one-line summary.
   move the content there. The command names the view by a `ScrollId`
   that the app made and gave it with `ScrollView::id`. The widget has
   `glide_to` too, and `Widgets::find` finds a widget by what it holds.
+- A widget's own layers can keep up with its frame when a layout widget
+  animates it: `LayoutCx::set_frame` changes a layer's frame the way the
+  widget's own frame changes in the layout pass, and
+  `LayoutCx::transition` tells how.
 - The List demo shows animated layout: a tap removes a row, which
   shrinks away while the rows below slide up, and Add puts a new row at
   the top, which grows in, and glides the list back to the top to show

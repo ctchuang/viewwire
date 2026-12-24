@@ -144,6 +144,9 @@ struct Node<M> {
     /// Whether the widget has been given a frame since it joined its
     /// parent. Its first frame is set at once.
     placed: bool,
+    /// How the widget's own frame changes in the current layout pass, if
+    /// not at once.
+    moving: Option<Transition>,
     /// How the frames of the children this widget places change, if not at
     /// once; see [`Widgets::set_layout_transition`].
     layout_transition: Option<Transition>,
@@ -249,6 +252,7 @@ impl<M: 'static> Widgets<M> {
                 measured: None,
                 frame: Rect::default(),
                 placed: false,
+                moving: None,
                 layout_transition: None,
                 item: None,
                 enter: None,
@@ -801,6 +805,7 @@ impl<M: 'static> Widgets<M> {
             .expect("a widget is placed after it is measured");
         let resized = (node.frame.width, node.frame.height) != (size.width, size.height);
         let frame = rect(x, y, size.width, size.height);
+        node.moving = transition.filter(|_| node.placed);
         if frame != node.frame || !node.placed {
             node.frame = frame;
             // With an item layer, the item is placed, and the root layer
@@ -812,9 +817,9 @@ impl<M: 'static> Widgets<M> {
             };
             for (layer, frame) in layers.into_iter().flatten() {
                 let props = Props::new().frame(frame);
-                match transition {
-                    Some(transition) if node.placed => ui.animate(layer, props, transition),
-                    _ => ui.set(layer, props),
+                match node.moving {
+                    Some(transition) => ui.animate(layer, props, transition),
+                    None => ui.set(layer, props),
                 }
             }
             node.placed = true;
@@ -907,6 +912,27 @@ impl<M: 'static> LayoutCx<'_, M> {
     /// The widget's root layer.
     pub fn layer(&self) -> LayerId {
         self.tree.node(self.id).layer
+    }
+
+    /// The transition the widget's own frame changes with in this layout
+    /// pass, or `None` if it changes at once: its first frame, a pass for a
+    /// new viewport, or a parent without a layout transition. A widget
+    /// that places layers of its own inside its root layer moves them the
+    /// same way, with [`LayoutCx::set_frame`], so that they keep up with
+    /// a frame that slides or grows.
+    pub fn transition(&self) -> Option<Transition> {
+        self.tree.node(self.id).moving
+    }
+
+    /// Gives one of the widget's own layers its frame, in the widget's
+    /// coordinates, changing it as the widget's own frame changes: see
+    /// [`LayoutCx::transition`].
+    pub fn set_frame(&mut self, layer: LayerId, frame: Rect) {
+        let props = Props::new().frame(frame);
+        match self.transition() {
+            Some(transition) => self.ui.animate(layer, props, transition),
+            None => self.ui.set(layer, props),
+        }
     }
 
     /// A child's root layer, for a widget that binds it to a gesture
