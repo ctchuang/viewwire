@@ -163,8 +163,10 @@ measures and places its children its own way.
 - **3D cards.** A `Stack` with perspective and a light for its children
   holds a custom `Card` widget per card, which lays two `Label` faces with
   hidden backs over each other. The cover flow is each card's transform,
-  which layout ignores, animated with `cx.animate`. Tapping a card sends
-  `Msg::Tap(index)`.
+  which layout ignores. The app is a view of which card is in front and
+  which are flipped: each card's transform animates with `.animate`, and
+  the cards are `Keyed`, since they are reordered back to front. Tapping
+  a card sends `Msg::Tap(index)`.
 - **Launcher.** Custom widgets of the launcher's own lay out the screen:
   the bar across the top, an `AppView` for apps below it, and over the
   whole screen the icons in rows above `Particles`, with the photo as the

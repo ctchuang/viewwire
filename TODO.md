@@ -98,8 +98,8 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   the app's, such as `part.view().map(Msg::Part)`, as Elm's `Html.map`
   does. `update` is already a reducer and needs nothing new
   ([widgets](docs/widgets.md#compared-with-reducers)). (P2)
-- [ ] Write the launcher as views; the calculator, Controls, and List
-  apps are. (P2)
+- [ ] Write the launcher as views; the calculator, 3D cards, Controls,
+  and List apps are. (P2)
 - [ ] Drop property sets that repeat what was sent, and stop layout
   changes at widgets whose size is fixed (widget roadmap, item 3). (P2)
 - [ ] Lazy lists: rows the app supplies as they come into view (widget

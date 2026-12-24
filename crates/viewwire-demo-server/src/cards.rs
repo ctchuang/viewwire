@@ -3,10 +3,15 @@
 //! front; tapping the front card flips it over. Each card has two faces that
 //! hide their backs, so a flip shows the other face. Every other card is
 //! glass: its faces are translucent, so the cards behind show through.
+//!
+//! It is written as a view of its state: which card is in front, and which
+//! are flipped. Each card's transform animates to its place on the viewer,
+//! and the cards are keyed, since they are reordered back to front.
 
 use viewwire_sdk::widgets::{
-    Align, Constraints, Cx, EventCx, Insets, Label, LayoutCx, Length, Press, PressChange, Response,
-    Size, Sizing, Stack, Style, Widget, WidgetApp, WidgetId, WidgetPointer, WidgetRef,
+    Align, Constraints, Element, EventCx, Insets, Keyed, Label, LayoutCx, Length, OneWidget, Press,
+    PressChange, Response, Size, Sizing, Stack, Style, View, ViewApp, ViewExt, Widget, WidgetMut,
+    WidgetPointer, WidgetView,
 };
 use viewwire_sdk::{
     Color, Font, HorizontalAlignment, Light, Shadow, Transform, Transition, easing, hex,
@@ -124,6 +129,23 @@ impl Widget<Msg> for Card {
     }
 }
 
+impl OneWidget for Card {}
+
+impl WidgetView<Msg> for Card {
+    type Widget = Card;
+
+    fn make_widget(&self) -> Card {
+        Card {
+            index: self.index,
+            press: Press::new(),
+        }
+    }
+
+    fn reconcile_widget(&self, _previous: &Card, widget: &mut WidgetMut<'_, Card, Msg>) {
+        widget.widget().index = self.index;
+    }
+}
+
 /// What the cards' widgets send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Msg {
@@ -131,65 +153,26 @@ pub enum Msg {
     Tap(usize),
 }
 
-struct CardState {
-    widget: WidgetRef<Card>,
-    /// Turned half a turn so that it shows when the card is flipped. Only
-    /// the tests look at it.
-    #[cfg_attr(not(test), allow(dead_code))]
-    back: WidgetRef<Label>,
-    flipped: bool,
-}
-
-#[derive(Default)]
 pub struct Cards {
-    /// Holds the cards, under perspective and the light.
-    stage: Option<WidgetRef<Stack>>,
-    cards: Vec<CardState>,
+    /// The card in front.
     selected: usize,
+    /// Which cards show their backs.
+    flipped: [bool; CARD_COUNT],
 }
 
 impl Cards {
     pub fn new() -> Self {
         Cards {
             selected: CARD_COUNT / 2,
-            ..Cards::default()
+            flipped: [false; CARD_COUNT],
         }
-    }
-
-    fn face(
-        cx: &mut Cx<'_, Msg>,
-        background: Color,
-        text: &str,
-        text_color: Color,
-        size: f32,
-    ) -> WidgetRef<Label> {
-        let face = cx.add(
-            Label::new(text)
-                .font(Font::new("sans-serif", size).weight(700))
-                .align(HorizontalAlignment::Center)
-                .color(text_color),
-        );
-        cx.set_sizing(face, Sizing::FILL);
-        cx.set_style(
-            face,
-            Style::new()
-                .background_color(background)
-                .corner_radius(CARD_CORNER_RADIUS)
-                .shadow(shadow())
-                .backface_visible(false),
-        );
-        face
     }
 
     /// Where card `index` goes when card `self.selected` is in front.
     fn transform(&self, index: usize) -> Transform {
         let offset = index as f32 - self.selected as f32;
         let distance = offset.abs();
-        let flip = if self.cards[index].flipped {
-            180.0
-        } else {
-            0.0
-        };
+        let flip = if self.flipped[index] { 180.0 } else { 0.0 };
         if distance == 0.0 {
             return Transform::new()
                 .translate(0.0, 0.0, FRONT_DEPTH)
@@ -204,119 +187,122 @@ impl Cards {
             .rotate_y(angle + flip)
     }
 
-    /// Moves every card to its place, animated or not, and orders them back
-    /// to front, since layers are drawn in tree order.
-    fn arrange(&mut self, cx: &mut Cx<'_, Msg>, animated: bool) {
-        for index in 0..self.cards.len() {
-            let style = Style::new().transform(self.transform(index));
-            if animated {
-                cx.animate(self.cards[index].widget, style, MOVE);
-            } else {
-                cx.set_style(self.cards[index].widget, style);
-            }
+    /// Card `index`: its two faces, back to back, turned and moved to its
+    /// place, with an animation when it changes.
+    fn card(&self, index: usize) -> impl View<Msg> + use<> {
+        let color = FRONT_COLORS[index];
+        let front = face(
+            card_color(index, color),
+            &(index + 1).to_string(),
+            hex(0xffffff),
+            96.0,
+            Style::new(),
+        );
+        let back = face(
+            card_color(index, BACK_COLOR),
+            &format!("Card {}", index + 1),
+            hex(BACK_TEXT_COLOR),
+            32.0,
+            // Turned half a turn so that it shows when the card is flipped.
+            Style::new().transform(Transform::new().rotate_y(180.0)),
+        );
+        Card {
+            index,
+            press: Press::new(),
         }
-        let mut order: Vec<usize> = (0..self.cards.len()).collect();
-        order.sort_by_key(|&index| std::cmp::Reverse(index.abs_diff(self.selected)));
-        let cards: Vec<WidgetId> = order
-            .iter()
-            .map(|&index| self.cards[index].widget.id())
-            .collect();
-        cx.set_children(self.stage.expect("started"), &cards);
+        .style(Style::new().transform(self.transform(index)))
+        .animate(MOVE)
+        .children((front, back))
     }
 }
 
-impl WidgetApp for Cards {
+impl Default for Cards {
+    fn default() -> Self {
+        Cards::new()
+    }
+}
+
+/// A face of a card: text on a rounded background, whose back is hidden.
+fn face(
+    background: Color,
+    text: &str,
+    text_color: Color,
+    size: f32,
+    style: Style,
+) -> Element<Label, ()> {
+    Label::new(text)
+        .font(Font::new("sans-serif", size).weight(700))
+        .align(HorizontalAlignment::Center)
+        .color(text_color)
+        .sizing(Sizing::FILL)
+        .style(
+            style
+                .background_color(background)
+                .corner_radius(CARD_CORNER_RADIUS)
+                .shadow(shadow())
+                .backface_visible(false),
+        )
+}
+
+impl ViewApp for Cards {
     type Message = Msg;
 
-    fn start(&mut self, cx: &mut Cx<'_, Msg>) -> WidgetId {
-        // The footer goes to the bottom; the stage fills the background.
-        let background = cx.add(Stack::new().align(Align::Center, Align::End));
-        cx.set_sizing(background, Sizing::FILL);
-        cx.set_style(
-            background,
-            Style::new().background_color(hex(BACKGROUND_COLOR)),
-        );
-        let stage = cx.add(Stack::new());
-        cx.set_sizing(stage, Sizing::FILL);
-        cx.set_style(
-            stage,
-            Style::new()
-                .child_perspective(PERSPECTIVE)
-                .child_light(light()),
-        );
-        let hint = cx.add(
-            Label::new("Tap a card to bring it forward. Tap the front card to flip it.")
-                .font(Font::new("sans-serif", 16.0))
-                .align(HorizontalAlignment::Center)
-                .color(hex(0x8a94a6)),
-        );
-        cx.set_sizing(hint, Sizing::new(Length::Fill, Length::Fixed(HINT_HEIGHT)));
-        // As tall as the hint and its margin only, so that it does not cover
-        // the cards and catch their presses.
-        let footer = cx.add(Stack::new().padding(Insets {
-            bottom: HINT_MARGIN,
-            ..Insets::default()
-        }));
-        cx.set_sizing(footer, Sizing::new(Length::Fill, Length::Fit));
-        cx.set_children(footer, &[hint.id()]);
-
-        for (index, &color) in FRONT_COLORS.iter().enumerate() {
-            let front = Self::face(
-                cx,
-                card_color(index, color),
-                &(index + 1).to_string(),
-                hex(0xffffff),
-                96.0,
-            );
-            let back = Self::face(
-                cx,
-                card_color(index, BACK_COLOR),
-                &format!("Card {}", index + 1),
-                hex(BACK_TEXT_COLOR),
-                32.0,
-            );
-            cx.set_style(
-                back,
-                Style::new().transform(Transform::new().rotate_y(180.0)),
-            );
-            let widget = cx.add(Card {
-                index,
-                press: Press::new(),
-            });
-            cx.set_children(widget, &[front.id(), back.id()]);
-            self.cards.push(CardState {
-                widget,
-                back,
-                flipped: false,
-            });
-        }
-        cx.set_children(background, &[stage.id(), footer.id()]);
-        self.stage = Some(stage);
-        self.arrange(cx, false);
-        background.id()
-    }
-
-    fn update(&mut self, cx: &mut Cx<'_, Msg>, message: Msg) {
-        let Msg::Tap(index) = message;
+    fn update(&mut self, Msg::Tap(index): Msg) {
         if index == self.selected {
-            self.cards[index].flipped = !self.cards[index].flipped;
+            self.flipped[index] = !self.flipped[index];
         } else {
             self.selected = index;
         }
-        self.arrange(cx, true);
+    }
+
+    fn view(&self) -> impl View<Msg> + use<> {
+        // Layers are drawn in tree order, so the cards go back to front.
+        let mut order: Vec<usize> = (0..CARD_COUNT).collect();
+        order.sort_by_key(|&index| std::cmp::Reverse(index.abs_diff(self.selected)));
+        let cards = Keyed::new(order.into_iter().map(|index| (index, self.card(index))));
+        let stage = Stack::new()
+            .sizing(Sizing::FILL)
+            .style(
+                Style::new()
+                    .child_perspective(PERSPECTIVE)
+                    .child_light(light()),
+            )
+            .children(cards);
+
+        let hint = Label::new("Tap a card to bring it forward. Tap the front card to flip it.")
+            .font(Font::new("sans-serif", 16.0))
+            .align(HorizontalAlignment::Center)
+            .color(hex(0x8a94a6))
+            .sizing(Sizing::new(Length::Fill, Length::Fixed(HINT_HEIGHT)));
+        // As tall as the hint and its margin only, so that it does not cover
+        // the cards and catch their presses.
+        let footer = Stack::new()
+            .padding(Insets {
+                bottom: HINT_MARGIN,
+                ..Insets::default()
+            })
+            .sizing(Sizing::new(Length::Fill, Length::Fit))
+            .children(hint);
+
+        // The footer goes to the bottom; the stage fills the background.
+        Stack::new()
+            .align(Align::Center, Align::End)
+            .sizing(Sizing::FILL)
+            .style(Style::new().background_color(hex(BACKGROUND_COLOR)))
+            .children((stage, footer))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use viewwire_sdk::widgets::AppAdapter;
+    use viewwire_sdk::widgets::{AppAdapter, ViewAdapter, WidgetId};
     use viewwire_sdk::{App, LayerId, PointerEvent, PointerPhase, SceneProxy};
     use viewwire_viewer::Scene;
 
     use super::*;
 
     struct Harness {
-        app: AppAdapter<Cards>,
+        app: AppAdapter<ViewAdapter<Cards>>,
         ui: SceneProxy,
         scene: Scene,
         now: f64,
@@ -325,7 +311,7 @@ mod tests {
     impl Harness {
         fn new() -> Self {
             let mut harness = Harness {
-                app: AppAdapter::new(Cards::new()),
+                app: AppAdapter::new(ViewAdapter::new(Cards::new())),
                 ui: SceneProxy::new(),
                 scene: Scene::new(),
                 now: 0.0,
@@ -336,7 +322,22 @@ mod tests {
         }
 
         fn cards(&self) -> &Cards {
-            self.app.app()
+            self.app.app().app()
+        }
+
+        /// The widget of card `index`. The stage holds the cards back to
+        /// front, each with its front and back faces.
+        fn card(&self, index: usize) -> WidgetId {
+            let widgets = self.app.widgets();
+            let stage = widgets.children(widgets.root().unwrap())[0];
+            *widgets
+                .children(stage)
+                .iter()
+                .find(|&&card| {
+                    let front = widgets.cast::<Label>(widgets.children(card)[0]);
+                    widgets.widget(front).text() == (index + 1).to_string()
+                })
+                .expect("the card exists")
         }
 
         /// Applies pending changes and lets animations finish.
@@ -359,10 +360,7 @@ mod tests {
         fn card_at(&self, layer: Option<LayerId>) -> Option<usize> {
             let layer = layer?;
             let widgets = self.app.widgets();
-            self.cards()
-                .cards
-                .iter()
-                .position(|card| self.ui.is_within(layer, widgets.layer(card.widget)))
+            (0..CARD_COUNT).find(|&index| self.ui.is_within(layer, widgets.layer(self.card(index))))
         }
 
         /// A point on the middle line of the screen where card `index` is
@@ -411,12 +409,13 @@ mod tests {
         let (width, height) = harness.ui.viewport();
         let center = (width / 2.0, height / 2.0);
         harness.tap_at(center);
-        assert!(harness.cards().cards[3].flipped);
+        assert!(harness.cards().flipped[3]);
         // The back face is now the one facing the viewer and being hit.
-        let back = harness.app.widgets().layer(harness.cards().cards[3].back);
+        let widgets = harness.app.widgets();
+        let back = widgets.layer(widgets.children(harness.card(3))[1]);
         assert_eq!(harness.hit(center.0, center.1), Some(back));
         harness.tap_at(center);
-        assert!(!harness.cards().cards[3].flipped);
+        assert!(!harness.cards().flipped[3]);
     }
 
     /// The fill of the front face of card `index`, found by its hue among
@@ -476,6 +475,20 @@ mod tests {
             out.iter()
                 .any(|command| matches!(command, viewwire_viewer::DrawCommand::Shadow { .. }))
         );
+    }
+
+    #[test]
+    fn cards_keep_their_widgets_as_they_are_reordered() {
+        let mut harness = Harness::new();
+        let before: Vec<WidgetId> = (0..CARD_COUNT).map(|index| harness.card(index)).collect();
+        let point = harness.find(5);
+        harness.tap_at(point);
+        let after: Vec<WidgetId> = (0..CARD_COUNT).map(|index| harness.card(index)).collect();
+        assert_eq!(after, before);
+        // The front card is drawn last.
+        let widgets = harness.app.widgets();
+        let stage = widgets.children(widgets.root().unwrap())[0];
+        assert_eq!(widgets.children(stage).last(), Some(&harness.card(5)));
     }
 
     #[test]

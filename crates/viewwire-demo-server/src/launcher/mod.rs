@@ -116,7 +116,7 @@ const ENTRIES: [Entry; 4] = [
         name: "Cards",
         glyph: "3D",
         color: 0x3d5a80,
-        create: || Box::new(AppAdapter::new(cards::Cards::new())),
+        create: || Box::new(AppAdapter::new(ViewAdapter::new(cards::Cards::new()))),
     },
     Entry {
         name: "Controls",
