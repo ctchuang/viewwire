@@ -385,7 +385,7 @@ impl<M: 'static> WidgetMut<'_, Particles, M> {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_viewer::{DrawCommand, Scene};
+    use viewwire_display::{DrawCommand, Scene};
 
     use super::*;
     use crate::hex;
@@ -439,7 +439,7 @@ mod tests {
                 .into_iter()
                 .filter_map(|command| match command {
                     DrawCommand::Gradient { quad, blend, .. } => {
-                        assert_eq!(blend, viewwire_viewer::BlendMode::Add);
+                        assert_eq!(blend, viewwire_display::BlendMode::Add);
                         let [x, y, _, w] = quad.transform.project(0.0, 0.0);
                         Some((x / w, y / w))
                     }

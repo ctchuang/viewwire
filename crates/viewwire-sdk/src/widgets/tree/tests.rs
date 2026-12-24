@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use viewwire_viewer::{DrawCommand, Scene};
+use viewwire_display::{DrawCommand, Scene};
 
 use super::*;
 use crate::widgets::Length;

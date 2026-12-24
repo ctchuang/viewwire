@@ -67,7 +67,7 @@ impl<M: 'static> WidgetMut<'_, Layers, M> {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_viewer::Scene;
+    use viewwire_display::Scene;
 
     use super::*;
     use crate::widgets::{Align, Stack, Widgets};

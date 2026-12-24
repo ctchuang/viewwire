@@ -263,7 +263,7 @@ impl<M: Send + 'static> WidgetView<M> for Slider<M> {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_viewer::{
+    use viewwire_display::{
         DrawCommand, GesturePhase as ViewerGesturePhase, PointerPhase as ViewerPhase, Scene,
     };
 

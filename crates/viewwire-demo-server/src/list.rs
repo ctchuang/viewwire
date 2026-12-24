@@ -123,9 +123,9 @@ impl App for List {
 
 #[cfg(test)]
 mod tests {
+    use viewwire_display::{GesturePhase as ViewerGesturePhase, PointerPhase, Scene};
     use viewwire_sdk::widgets::{ImperativeAdapter, ViewAdapter, WidgetId, WidgetRef};
     use viewwire_sdk::{GestureEvent, GesturePhase, LayerId, SceneGraphApp, SceneProxy};
-    use viewwire_viewer::{GesturePhase as ViewerGesturePhase, PointerPhase, Scene};
 
     use super::*;
 

@@ -295,9 +295,9 @@ impl App for Cards {
 
 #[cfg(test)]
 mod tests {
+    use viewwire_display::Scene;
     use viewwire_sdk::widgets::{ImperativeAdapter, ViewAdapter, WidgetId};
     use viewwire_sdk::{LayerId, PointerEvent, PointerPhase, SceneGraphApp, SceneProxy};
-    use viewwire_viewer::Scene;
 
     use super::*;
 
@@ -421,17 +421,17 @@ mod tests {
     /// The fill of the front face of card `index`, found by its hue among
     /// the drawn fills: flat lighting scales all three channels alike.
     fn face(
-        out: &[viewwire_viewer::DrawCommand],
+        out: &[viewwire_display::DrawCommand],
         index: usize,
     ) -> (
-        viewwire_viewer::Quad,
-        viewwire_viewer::Color,
-        Option<viewwire_viewer::Highlight>,
+        viewwire_display::Quad,
+        viewwire_display::Color,
+        Option<viewwire_display::Highlight>,
     ) {
         let base = hex(FRONT_COLORS[index]);
         out.iter()
             .find_map(|command| match command {
-                viewwire_viewer::DrawCommand::Fill {
+                viewwire_display::DrawCommand::Fill {
                     quad,
                     color,
                     highlight,
@@ -447,12 +447,12 @@ mod tests {
     }
 
     /// How much the light scaled the front face of card `index`.
-    fn light_factor(out: &[viewwire_viewer::DrawCommand], index: usize) -> f32 {
+    fn light_factor(out: &[viewwire_display::DrawCommand], index: usize) -> f32 {
         face(out, index).1.red / hex(FRONT_COLORS[index]).red
     }
 
     /// The highlight at the center of the front face of card `index`.
-    fn highlight_at_center(out: &[viewwire_viewer::DrawCommand], index: usize) -> f32 {
+    fn highlight_at_center(out: &[viewwire_display::DrawCommand], index: usize) -> f32 {
         let (quad, _, highlight) = face(out, index);
         highlight.map_or(0.0, |highlight| {
             highlight.at(quad.width / 2.0, quad.height / 2.0)
@@ -473,7 +473,7 @@ mod tests {
         assert!(left < 0.4 && right > 0.9, "{left} {right}");
         assert!(
             out.iter()
-                .any(|command| matches!(command, viewwire_viewer::DrawCommand::Shadow { .. }))
+                .any(|command| matches!(command, viewwire_display::DrawCommand::Shadow { .. }))
         );
     }
 
@@ -538,7 +538,7 @@ mod tests {
         let text_alphas: Vec<f32> = out
             .iter()
             .filter_map(|command| match command {
-                viewwire_viewer::DrawCommand::Text { color, .. } => Some(color.alpha),
+                viewwire_display::DrawCommand::Text { color, .. } => Some(color.alpha),
                 _ => None,
             })
             .collect();

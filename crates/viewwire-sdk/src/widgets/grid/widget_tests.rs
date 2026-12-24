@@ -1,4 +1,4 @@
-use viewwire_viewer::Scene;
+use viewwire_display::Scene;
 
 use super::*;
 use crate::SceneProxy;

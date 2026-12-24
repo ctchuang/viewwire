@@ -53,7 +53,7 @@ impl<M: 'static> WidgetMut<'_, Image, M> {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_viewer::{DrawCommand, Scene};
+    use viewwire_display::{DrawCommand, Scene};
 
     use super::*;
     use crate::rect;

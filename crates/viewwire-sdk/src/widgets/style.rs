@@ -153,7 +153,7 @@ impl From<Style> for Props {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_viewer::Scene;
+    use viewwire_display::Scene;
 
     use super::*;
     use crate::{SceneProxy, hex, rect};

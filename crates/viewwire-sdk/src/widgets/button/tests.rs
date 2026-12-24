@@ -1,4 +1,4 @@
-use viewwire_viewer::{DrawCommand, PointerPhase as ViewerPhase, Scene};
+use viewwire_display::{DrawCommand, PointerPhase as ViewerPhase, Scene};
 
 use super::*;
 use crate::widgets::{Stack, WidgetRef, Widgets};

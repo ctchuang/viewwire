@@ -199,9 +199,9 @@ impl App for Controls {
 
 #[cfg(test)]
 mod tests {
+    use viewwire_display::{GesturePhase as ViewerGesturePhase, PointerPhase, Scene};
     use viewwire_sdk::widgets::{ImperativeAdapter, KNOB_SIZE, ViewAdapter, WidgetId};
     use viewwire_sdk::{GestureEvent, GesturePhase, LayerId, SceneGraphApp, SceneProxy};
-    use viewwire_viewer::{GesturePhase as ViewerGesturePhase, PointerPhase, Scene};
 
     use super::*;
 
@@ -367,7 +367,7 @@ mod tests {
             commands
                 .iter()
                 .filter_map(|command| match command {
-                    viewwire_viewer::DrawCommand::Fill { quad, color, .. }
+                    viewwire_display::DrawCommand::Fill { quad, color, .. }
                         if color.red == 1.0 && color.green == 1.0 && color.blue == 1.0 =>
                     {
                         let [x, y, _, _] = quad.transform.apply(0.0, 0.0, 0.0);

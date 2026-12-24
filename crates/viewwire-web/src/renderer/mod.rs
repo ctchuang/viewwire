@@ -22,7 +22,7 @@ mod webgpu;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use viewwire_viewer::DrawCommand;
+use viewwire_display::DrawCommand;
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Event, HtmlCanvasElement};

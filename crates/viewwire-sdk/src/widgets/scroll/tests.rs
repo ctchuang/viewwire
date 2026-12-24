@@ -1,4 +1,4 @@
-use viewwire_viewer::{GesturePhase as ViewerGesturePhase, PointerPhase as ViewerPhase, Scene};
+use viewwire_display::{GesturePhase as ViewerGesturePhase, PointerPhase as ViewerPhase, Scene};
 
 use super::*;
 use crate::widgets::{

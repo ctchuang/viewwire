@@ -12,7 +12,7 @@
 //! draw calls. The WebGPU renderer's shader does the same in WGSL; keep the
 //! two in step.
 
-use viewwire_viewer::{BlendMode, DrawCommand};
+use viewwire_display::{BlendMode, DrawCommand};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
     HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlBuffer, WebGlFramebuffer, WebGlProgram,

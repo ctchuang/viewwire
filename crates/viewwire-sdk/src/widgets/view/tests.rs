@@ -1,4 +1,4 @@
-use viewwire_viewer::Scene;
+use viewwire_display::Scene;
 
 use super::*;
 use crate::widgets::{
@@ -499,7 +499,7 @@ fn keyed_views_keep_their_widgets_and_style_changes_animate() {
         commands
             .iter()
             .filter_map(|command| match command {
-                viewwire_viewer::DrawCommand::Fill { color, .. } => Some(color.alpha),
+                viewwire_display::DrawCommand::Fill { color, .. } => Some(color.alpha),
                 _ => None,
             })
             .fold(0.0, f32::max)
@@ -628,7 +628,7 @@ fn a_widget_enters_from_the_style_it_is_given() {
         commands
             .iter()
             .find_map(|command| match command {
-                viewwire_viewer::DrawCommand::Fill { color, .. } => Some(color.alpha),
+                viewwire_display::DrawCommand::Fill { color, .. } => Some(color.alpha),
                 _ => None,
             })
             .unwrap_or(0.0)
@@ -683,8 +683,8 @@ fn draws_purple(scene: &Scene, now: f64) -> bool {
     scene.draw(now, &mut commands);
     commands.iter().any(|command| {
         let color = match command {
-            viewwire_viewer::DrawCommand::Fill { color, .. }
-            | viewwire_viewer::DrawCommand::Text { color, .. } => color,
+            viewwire_display::DrawCommand::Fill { color, .. }
+            | viewwire_display::DrawCommand::Text { color, .. } => color,
             _ => return false,
         };
         (color.red - 0.5).abs() < 0.01 && color.green == 0.0 && (color.blue - 0.5).abs() < 0.01
@@ -734,7 +734,7 @@ fn an_animated_toggle_slides_with_the_views_transition() {
         commands
             .iter()
             .find_map(|command| match command {
-                viewwire_viewer::DrawCommand::Fill { quad, color, .. } if color.red == 1.0 => {
+                viewwire_display::DrawCommand::Fill { quad, color, .. } if color.red == 1.0 => {
                     Some(quad.transform.apply(0.0, 0.0, 0.0)[0])
                 }
                 _ => None,

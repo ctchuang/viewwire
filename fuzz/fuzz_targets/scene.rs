@@ -9,9 +9,9 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
+use viewwire_display::{DrawCommand, Scene};
 use viewwire_protocol::Message;
 use viewwire_protocol::v1::{AppToViewer, app_to_viewer};
-use viewwire_viewer::{DrawCommand, Scene};
 
 fuzz_target!(|data: &[u8]| {
     let mut scene = Scene::new();

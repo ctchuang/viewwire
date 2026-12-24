@@ -17,7 +17,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use js_sys::Number;
-use viewwire_viewer::{BlendMode, DrawCommand};
+use viewwire_display::{BlendMode, DrawCommand};
 use wasm_bindgen::prelude::*;
 use web_sys::{
     CanvasRenderingContext2d, Gpu, GpuAdapter, GpuBindGroup, GpuBindGroupDescriptor,
@@ -632,7 +632,7 @@ fn upload_text(
 
 #[cfg(test)]
 mod tests {
-    use viewwire_viewer::MAX_GRADIENT_STOPS;
+    use viewwire_display::MAX_GRADIENT_STOPS;
 
     use super::super::frame::GRADIENT_TEXELS;
     use super::*;

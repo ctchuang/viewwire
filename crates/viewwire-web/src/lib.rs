@@ -23,11 +23,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use prost::Message;
+use viewwire_display::{DrawCommand, GesturePhase, PointerPhase, Scene};
 use viewwire_protocol::v1::{
     AppToViewer, GestureEvent as GestureMessage, PointerEvent as PointerMessage, ViewerToApp,
     Viewport, app_to_viewer, gesture_event, pointer_event::Phase, viewer_to_app,
 };
-use viewwire_viewer::{DrawCommand, GesturePhase, PointerPhase, Scene};
 use wasm_bindgen::prelude::*;
 use web_sys::{
     AddEventListenerOptions, BinaryType, CloseEvent, HtmlCanvasElement, MessageEvent, PointerEvent,

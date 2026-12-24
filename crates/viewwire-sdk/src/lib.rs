@@ -230,7 +230,7 @@ mod tests {
                 .background_color(brighter(hex(0xffffff), 4.0)),
         );
         ui.set_root(layer);
-        let mut scene = viewwire_viewer::Scene::new();
+        let mut scene = viewwire_display::Scene::new();
         scene
             .apply(&ui.take_transaction().expect("changes"), 0.0)
             .expect("valid");

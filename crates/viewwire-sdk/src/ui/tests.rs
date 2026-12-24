@@ -1,4 +1,4 @@
-use viewwire_viewer::Scene;
+use viewwire_display::Scene;
 
 use super::*;
 use crate::{hex, rect};
@@ -224,7 +224,7 @@ fn viewer_accepts_keyframes() {
     let width = commands
         .iter()
         .find_map(|command| match command {
-            viewwire_viewer::DrawCommand::Fill { quad, .. } => {
+            viewwire_display::DrawCommand::Fill { quad, .. } => {
                 let left = quad.transform.project(0.0, 0.0);
                 let right = quad.transform.project(quad.width, 0.0);
                 Some(right[0] / right[3] - left[0] / left[3])
@@ -273,11 +273,10 @@ fn viewer_accepts_subtree_effects() {
     apply(&mut ui, &mut scene);
     let mut commands = Vec::new();
     scene.draw(0.0, &mut commands);
-    assert!(
-        commands
-            .iter()
-            .any(|command| matches!(command, viewwire_viewer::DrawCommand::BeginOffscreen { .. }))
-    );
+    assert!(commands.iter().any(|command| matches!(
+        command,
+        viewwire_display::DrawCommand::BeginOffscreen { .. }
+    )));
     ui.set(
         glass,
         Props::new().subtree_effect(crate::SubtreeEffect::None),
@@ -285,11 +284,10 @@ fn viewer_accepts_subtree_effects() {
     apply(&mut ui, &mut scene);
     commands.clear();
     scene.draw(0.0, &mut commands);
-    assert!(
-        !commands
-            .iter()
-            .any(|command| matches!(command, viewwire_viewer::DrawCommand::BeginOffscreen { .. }))
-    );
+    assert!(!commands.iter().any(|command| matches!(
+        command,
+        viewwire_display::DrawCommand::BeginOffscreen { .. }
+    )));
 }
 
 #[test]
@@ -307,7 +305,7 @@ fn viewer_draws_background_images() {
     scene.draw(0.0, &mut commands);
     assert!(commands.iter().any(|command| matches!(
         command,
-        viewwire_viewer::DrawCommand::Image { url, .. } if &**url == "/images/background.jpg"
+        viewwire_display::DrawCommand::Image { url, .. } if &**url == "/images/background.jpg"
     )));
 }
 

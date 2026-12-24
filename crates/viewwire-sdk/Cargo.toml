@@ -14,4 +14,4 @@ prost.workspace = true
 viewwire-protocol.workspace = true
 
 [dev-dependencies]
-viewwire-viewer.workspace = true
+viewwire-display.workspace = true

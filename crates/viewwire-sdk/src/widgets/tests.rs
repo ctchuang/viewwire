@@ -1,6 +1,6 @@
 //! Tests of the basic widgets together, against a real viewer scene.
 
-use viewwire_viewer::{DrawCommand, Scene};
+use viewwire_display::{DrawCommand, Scene};
 
 use super::*;
 use crate::{Font, HorizontalAlignment, SceneProxy, Transition, easing, hex, rect};

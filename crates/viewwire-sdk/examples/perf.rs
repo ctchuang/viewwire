@@ -14,9 +14,9 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use prost::Message;
+use viewwire_display::Scene;
 use viewwire_protocol::v1::{AppToViewer, Transaction, app_to_viewer};
 use viewwire_sdk::{LayerId, Props, SceneProxy, Text, Transform, Transition, easing, hex, rect};
-use viewwire_viewer::Scene;
 
 /// Tiles in a group, which is how many layers share a parent.
 const GROUP: usize = 10;

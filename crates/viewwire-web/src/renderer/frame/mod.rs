@@ -20,7 +20,7 @@
 
 use std::rc::Rc;
 
-use viewwire_viewer::{
+use viewwire_display::{
     BlendMode, Color, DrawCommand, Font, Gradient, GradientShape, Highlight, HorizontalAlignment,
     MAX_CLIPS, MAX_GRADIENT_STOPS, Quad, Rect, SubtreeEffect, Text, VerticalAlignment,
 };

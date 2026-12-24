@@ -10,7 +10,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 viewwire-protocol = { path = "../crates/viewwire-protocol" }
-viewwire-viewer = { path = "../crates/viewwire-viewer" }
+viewwire-display = { path = "../crates/viewwire-display" }
 
 # Not a member of the main workspace, which builds on stable Rust; fuzzing
 # needs nightly.

@@ -1,6 +1,6 @@
+use viewwire_display::{DrawCommand, Scene};
 use viewwire_sdk::PointerEvent;
 use viewwire_sdk::widgets::{ImperativeAdapter, ViewAdapter, WidgetRef};
-use viewwire_viewer::{DrawCommand, Scene};
 
 use super::*;
 
@@ -402,7 +402,7 @@ fn icons_are_under_glass_that_shines_every_half_minute() {
         .iter()
         .filter_map(|command| match command {
             DrawCommand::EndOffscreen {
-                effect: viewwire_viewer::SubtreeEffect::Lens(lens),
+                effect: viewwire_display::SubtreeEffect::Lens(lens),
                 ..
             } => Some(lens.strength),
             _ => None,
@@ -417,7 +417,7 @@ fn icons_are_under_glass_that_shines_every_half_minute() {
             .find_map(|command| match command {
                 DrawCommand::Gradient {
                     gradient,
-                    blend: viewwire_viewer::BlendMode::Add,
+                    blend: viewwire_display::BlendMode::Add,
                     ..
                 } if gradient.stops().len() == 5 => Some(gradient.shape),
                 _ => None,
@@ -428,10 +428,10 @@ fn icons_are_under_glass_that_shines_every_half_minute() {
     let period = f64::from(SHINE_PERIOD_MS);
     assert_ne!(shine(start), shine(start + 100.0), "the band moves");
     // And comes back each period.
-    let close = |a: viewwire_viewer::GradientShape, b: viewwire_viewer::GradientShape| {
+    let close = |a: viewwire_display::GradientShape, b: viewwire_display::GradientShape| {
         let (
-            viewwire_viewer::GradientShape::Linear { start: a, .. },
-            viewwire_viewer::GradientShape::Linear { start: b, .. },
+            viewwire_display::GradientShape::Linear { start: a, .. },
+            viewwire_display::GradientShape::Linear { start: b, .. },
         ) = (a, b)
         else {
             panic!("linear");
@@ -457,7 +457,7 @@ fn the_pointer_lights_the_icon_under_it_more_strongly() {
         out.iter()
             .find_map(|command| match command {
                 DrawCommand::Gradient { gradient, .. } => match gradient.shape {
-                    viewwire_viewer::GradientShape::Radial {
+                    viewwire_display::GradientShape::Radial {
                         center,
                         radius: [0.95, 0.95],
                     } => Some((center, gradient.stops()[0].color)),
@@ -492,7 +492,7 @@ fn the_pointer_lights_the_icon_under_it_more_strongly() {
         .iter()
         .find_map(|command| match command {
             DrawCommand::Gradient { gradient, .. } => match gradient.shape {
-                viewwire_viewer::GradientShape::Radial {
+                viewwire_display::GradientShape::Radial {
                     center,
                     radius: [0.45, 0.45],
                 } => Some(center),

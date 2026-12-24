@@ -44,7 +44,7 @@ backend. To refer to the tree of layers, usually say **scene graph**.
 | Path | Contents |
 |---|---|
 | `crates/viewwire-protocol` | Rust types generated from the `.proto` file at build time (`prost` with `protox`, no system `protoc`) |
-| `crates/viewwire-viewer` | Platform-independent viewer core: scene graph, transaction validation, animation; no GPU or network code |
+| `crates/viewwire-display` | Platform-independent viewer core: scene graph, transaction validation, animation; no GPU or network code |
 | `crates/viewwire-web` | Web viewer, compiled to WebAssembly: WebGPU and WebGL 2 renderers sharing vertex building (text rasterized by a 2D canvas), background images downloaded over HTTP, WebSocket connection, pointer input, debug overlay |
 | `crates/viewwire-sdk` | App-side framework: `SceneProxy`, transport-independent `Session`, the `App` trait for apps written as views reconciled with the widget tree, `ImperativeApp` for apps that change widgets themselves, `SceneGraphApp` for apps written with layers, embedding apps in apps (`Embedded`), commands, text and fonts, and widgets: a widget tree with layout and input, and stacks, rows, columns, grids, spacers, labels, images, buttons, sliders, toggles, scroll views, particles, app views, and layers |
 | `crates/viewwire-demo-server` | Test server: serves `web/` and runs a launcher with the example apps (calculator, 3D cards, controls, list) over WebSocket at `/ws` on the same port; downloads, scales, and serves the launcher's background photo |
@@ -74,7 +74,7 @@ on known vulnerabilities in the dependencies
 pass before committing.
 
 New code needs tests. Widgets and apps can be tested against a real
-`viewwire_viewer::Scene`, which validates transactions exactly as the viewer
+`viewwire_display::Scene`, which validates transactions exactly as the viewer
 does and can hit-test presses.
 
 `./scripts/screenshots.py` draws a few scenes of the demo in headless

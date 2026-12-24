@@ -18,4 +18,4 @@ tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
 viewwire-sdk.workspace = true
 
 [dev-dependencies]
-viewwire-viewer.workspace = true
+viewwire-display.workspace = true

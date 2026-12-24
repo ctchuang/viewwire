@@ -189,9 +189,9 @@ impl App for Calculator {
 
 #[cfg(test)]
 mod tests {
+    use viewwire_display::Scene;
     use viewwire_sdk::widgets::{ImperativeAdapter, ViewAdapter, WidgetId};
     use viewwire_sdk::{LayerId, PointerEvent, PointerPhase, SceneGraphApp, SceneProxy, Session};
-    use viewwire_viewer::Scene;
 
     use super::*;
 

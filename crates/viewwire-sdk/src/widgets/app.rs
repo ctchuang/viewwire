@@ -193,7 +193,7 @@ impl<A: ImperativeApp> SceneGraphApp for ImperativeAdapter<A> {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_viewer::Scene;
+    use viewwire_display::Scene;
 
     use super::*;
     use crate::widgets::{Button, ButtonStyle, Label, Stack};

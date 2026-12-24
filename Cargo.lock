@@ -2065,8 +2065,15 @@ dependencies = [
  "reqwest",
  "tokio",
  "tower-http 0.7.1",
+ "viewwire-display",
  "viewwire-sdk",
- "viewwire-viewer",
+]
+
+[[package]]
+name = "viewwire-display"
+version = "0.2.1"
+dependencies = [
+ "viewwire-protocol",
 ]
 
 [[package]]
@@ -2083,14 +2090,7 @@ name = "viewwire-sdk"
 version = "0.2.1"
 dependencies = [
  "prost",
- "viewwire-protocol",
- "viewwire-viewer",
-]
-
-[[package]]
-name = "viewwire-viewer"
-version = "0.2.1"
-dependencies = [
+ "viewwire-display",
  "viewwire-protocol",
 ]
 
@@ -2102,8 +2102,8 @@ dependencies = [
  "js-sys",
  "naga",
  "prost",
+ "viewwire-display",
  "viewwire-protocol",
- "viewwire-viewer",
  "wasm-bindgen",
  "web-sys",
 ]

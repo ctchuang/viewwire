@@ -114,7 +114,7 @@ impl Embedded {
 
 #[cfg(test)]
 mod tests {
-    use viewwire_viewer::Scene;
+    use viewwire_display::Scene;
 
     use super::*;
     use crate::{PointerPhase, Props, hex, rect};

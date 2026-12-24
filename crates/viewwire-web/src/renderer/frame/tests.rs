@@ -1,5 +1,5 @@
+use viewwire_display::Scene;
 use viewwire_protocol::v1;
-use viewwire_viewer::Scene;
 
 use super::*;
 
@@ -369,7 +369,7 @@ fn picture(url: &str) -> v1::LayerProperties {
 #[test]
 fn a_picture_covers_its_frame_and_is_cropped_on_the_overflowing_sides() {
     let quad = |width, height| Quad {
-        transform: viewwire_viewer::Mat4::IDENTITY,
+        transform: viewwire_display::Mat4::IDENTITY,
         width,
         height,
         corner_radius: 0.0,

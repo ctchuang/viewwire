@@ -516,28 +516,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af"
 
 [[package]]
+name = "viewwire-display"
+version = "0.2.1"
+dependencies = [
+ "viewwire-protocol",
+]
+
+[[package]]
 name = "viewwire-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
+ "viewwire-display",
  "viewwire-protocol",
- "viewwire-viewer",
 ]
 
 [[package]]
 name = "viewwire-protocol"
-version = "0.1.7"
+version = "0.2.1"
 dependencies = [
  "prost",
  "prost-build",
  "protox",
-]
-
-[[package]]
-name = "viewwire-viewer"
-version = "0.1.7"
-dependencies = [
- "viewwire-protocol",
 ]
 
 [[package]]

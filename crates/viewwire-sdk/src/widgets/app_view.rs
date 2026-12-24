@@ -207,7 +207,7 @@ impl<M: 'static> WidgetMut<'_, AppView, M> {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use viewwire_viewer::Scene;
+    use viewwire_display::Scene;
 
     use super::*;
     use crate::SceneGraphApp;
