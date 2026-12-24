@@ -9,6 +9,11 @@ a one-line summary.
 
 ## [Unreleased]
 
+### Changed
+
+- The demo's launcher runs each app as a child process, started from the
+  server's own program with `--app`, instead of inside its own process.
+
 ### Added
 
 - `viewwire_sdk::stream` carries the protocol over a byte stream, such as

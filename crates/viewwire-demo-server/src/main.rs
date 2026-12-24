@@ -11,6 +11,7 @@ mod controls;
 mod launcher;
 mod list;
 mod origin;
+mod process;
 mod remote_images;
 
 use std::net::SocketAddr;
@@ -76,8 +77,23 @@ impl Config {
     }
 }
 
+fn main() {
+    // The launcher starts this program again for each app it opens.
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some("--app") {
+        let id = args.next().unwrap_or_default();
+        match launcher::serve(&id) {
+            Some(Ok(())) => return,
+            Some(Err(error)) => eprintln!("{id}: {error}"),
+            None => eprintln!("no app is called {id:?}"),
+        }
+        std::process::exit(1);
+    }
+    serve();
+}
+
 #[tokio::main]
-async fn main() {
+async fn serve() {
     let config = match Config::from_args() {
         Ok(config) => config,
         Err(message) => {
@@ -128,7 +144,9 @@ async fn upgrade(headers: HeaderMap, socket: WebSocketUpgrade) -> Response {
     if !origin::allowed(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    socket.on_upgrade(|socket| run_session(socket, Session::new(launcher::Launcher::new())))
+    socket.on_upgrade(|socket| {
+        run_session(socket, Session::new(launcher::Launcher::with_processes()))
+    })
 }
 
 /// Runs one session until the display disconnects.

@@ -69,6 +69,11 @@ impl Frames {
         self.pending.extend_from_slice(bytes);
     }
 
+    /// How many bytes have arrived that are not returned yet.
+    pub fn pending_len(&self) -> usize {
+        self.pending.len()
+    }
+
     /// The next whole message, or `None` until more bytes arrive. After an
     /// error, close the stream.
     pub fn next_message(&mut self) -> Result<Option<Vec<u8>>, MessageTooLong> {

@@ -40,10 +40,11 @@ use viewwire_sdk::widgets::{
 };
 use viewwire_sdk::{
     App, BlendMode, Color, CubicBezier, Font, Gradient, HorizontalAlignment, IntoSceneGraphApp,
-    Keyframes, LayerId, PointerPhase, Props, Rect, SceneGraphApp, SceneProxy, SubtreeEffect, Text,
-    Transform, Transition, brighter, easing, hex, rect, rgba,
+    Keyframes, LayerId, PointerPhase, Props, Rect, RemoteApp, SceneGraphApp, SceneProxy,
+    SubtreeEffect, Text, Transform, Transition, brighter, easing, hex, rect, rgba,
 };
 
+use crate::process::ProcessLink;
 use crate::{calculator, cards, controls, list};
 
 mod glass;
@@ -114,7 +115,43 @@ struct Entry {
     /// What the icon shows.
     face: Face,
     color: u32,
+    /// What the app is called on the command line: `--app` with this name
+    /// runs it as a process of its own.
+    id: &'static str,
     create: fn() -> Box<dyn SceneGraphApp>,
+}
+
+/// Runs the app called `id` in this process, for a host at the other end
+/// of standard input. Returns `None` if there is no such app.
+pub fn serve(id: &str) -> Option<std::io::Result<()>> {
+    let entry = ENTRIES.iter().find(|entry| entry.id == id)?;
+    Some(viewwire_sdk::serve::serve_on_stdin((entry.create)()))
+}
+
+/// The app at `index` of [`ENTRIES`], running in a process of its own if
+/// `processes`. An app that cannot be started shows nothing.
+fn start(index: usize, processes: bool) -> Box<dyn SceneGraphApp> {
+    let entry = &ENTRIES[index];
+    if !processes {
+        return (entry.create)();
+    }
+    let link = std::env::current_exe().and_then(|program| {
+        ProcessLink::spawn(std::process::Command::new(program).args(["--app", entry.id]))
+    });
+    match link {
+        Ok(link) => Box::new(RemoteApp::new(link)),
+        Err(error) => {
+            eprintln!("cannot start {}: {error}", entry.name);
+            Box::new(Nothing)
+        }
+    }
+}
+
+/// What is shown for an app that could not be started.
+struct Nothing;
+
+impl SceneGraphApp for Nothing {
+    fn start(&mut self, _ui: &mut SceneProxy) {}
 }
 
 const ENTRIES: [Entry; 4] = [
@@ -122,24 +159,28 @@ const ENTRIES: [Entry; 4] = [
         name: "Calculator",
         face: Face::Quad(["+", "\u{2212}", "\u{d7}", "\u{f7}"]),
         color: 0xff9f0a,
+        id: "calculator",
         create: || calculator::Calculator::new().into_scene_graph_app(),
     },
     Entry {
         name: "Cards",
         face: Face::Glyph("3D"),
         color: 0x3d5a80,
+        id: "cards",
         create: || cards::Cards::new().into_scene_graph_app(),
     },
     Entry {
         name: "Controls",
         face: Face::Glyph("\u{2261}"),
         color: 0x5e5ce6,
+        id: "controls",
         create: || controls::Controls::new().into_scene_graph_app(),
     },
     Entry {
         name: "List",
         face: Face::Glyph("\u{2195}"),
         color: 0x30a2c7,
+        id: "list",
         create: || list::List::new().into_scene_graph_app(),
     },
 ];
@@ -252,11 +293,24 @@ pub struct Launcher {
     /// Whether the folder is open. It stays open under an app opened from
     /// it, so that Home returns to it.
     folder_open: bool,
+    /// Whether each app runs as a process of its own, instead of inside
+    /// this one.
+    processes: bool,
 }
 
 impl Launcher {
+    /// A launcher that runs its apps inside its own process.
+    #[cfg(test)]
     pub fn new() -> Self {
         Launcher::default()
+    }
+
+    /// A launcher that runs each app as a child process.
+    pub fn with_processes() -> Self {
+        Launcher {
+            processes: true,
+            ..Launcher::default()
+        }
     }
 
     /// The name of the running app, if any.
@@ -430,7 +484,8 @@ impl Launcher {
                 Transition::new(OPEN_MS / 2, easing::EASE_OUT).delay(OPEN_MS / 6),
             )
         };
-        let app = AppView::running(ENTRIES[slot.index].create)
+        let (index, processes) = (slot.index, self.processes);
+        let app = AppView::running(move || start(index, processes))
             .sizing(Sizing::FILL)
             .style(Style::new().transform(transform))
             .animate(zoom)
