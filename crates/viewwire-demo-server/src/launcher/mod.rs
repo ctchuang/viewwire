@@ -65,6 +65,10 @@ const TILE_SIZE: f32 = 88.0;
 const LABEL_HEIGHT: f32 = 0.32 * TILE_SIZE;
 const LABEL_FONT_SIZE: f32 = 0.16 * TILE_SIZE;
 const GLYPH_FONT_SIZE: f32 = 0.42 * TILE_SIZE;
+/// The size of each of four glyphs on a tile, and the space around the
+/// four.
+const QUAD_FONT_SIZE: f32 = 0.27 * TILE_SIZE;
+const QUAD_INSET: f32 = 0.21 * TILE_SIZE;
 /// About the proportion of a tablet's app icons.
 const TILE_CORNER_RADIUS: f32 = 0.225 * TILE_SIZE;
 /// Space left of the grid and above the first row.
@@ -90,11 +94,20 @@ const ZOOM_EASING: CubicBezier = CubicBezier {
 /// How much the home screen grows toward the display as an app opens.
 const HOME_ZOOM: f32 = 1.15;
 
+/// What an icon shows on its tile.
+#[derive(Clone, Copy)]
+enum Face {
+    /// One glyph, large.
+    Glyph(&'static str),
+    /// Four glyphs, in two rows of two.
+    Quad([&'static str; 4]),
+}
+
 /// An app the launcher offers.
 struct Entry {
     name: &'static str,
-    /// Shown large on the icon.
-    glyph: &'static str,
+    /// What the icon shows.
+    face: Face,
     color: u32,
     create: fn() -> Box<dyn SceneGraphApp>,
 }
@@ -102,25 +115,25 @@ struct Entry {
 const ENTRIES: [Entry; 4] = [
     Entry {
         name: "Calculator",
-        glyph: "=",
+        face: Face::Quad(["+", "\u{2212}", "\u{d7}", "\u{f7}"]),
         color: 0xff9f0a,
         create: || calculator::Calculator::new().into_scene_graph_app(),
     },
     Entry {
         name: "Cards",
-        glyph: "3D",
+        face: Face::Glyph("3D"),
         color: 0x3d5a80,
         create: || cards::Cards::new().into_scene_graph_app(),
     },
     Entry {
         name: "Controls",
-        glyph: "\u{2261}",
+        face: Face::Glyph("\u{2261}"),
         color: 0x5e5ce6,
         create: || controls::Controls::new().into_scene_graph_app(),
     },
     Entry {
         name: "List",
-        glyph: "\u{2195}",
+        face: Face::Glyph("\u{2195}"),
         color: 0x30a2c7,
         create: || list::List::new().into_scene_graph_app(),
     },
@@ -382,10 +395,46 @@ fn home_transform((width, height): (f32, f32), tile: Rect, scale: f32) -> Transf
     )
 }
 
-fn glyph_text(glyph: &str) -> Text {
-    Text::new(glyph)
-        .font(Font::new("sans-serif", GLYPH_FONT_SIZE).weight(700))
-        .align(HorizontalAlignment::Center)
+/// The layers of a face's glyphs, white, within a square the size of a
+/// tile at the origin of the layer they are put in.
+fn glyph_layers(ui: &mut SceneProxy, face: Face) -> Vec<LayerId> {
+    let mut glyph = |text: &str, size: f32, frame: Rect| {
+        ui.create_layer(
+            Props::new()
+                .frame(frame)
+                .text(
+                    Text::new(text)
+                        .font(Font::new("sans-serif", size).weight(700))
+                        .align(HorizontalAlignment::Center),
+                )
+                .text_color(hex(0xffffff))
+                .pointer_transparent(true),
+        )
+    };
+    match face {
+        Face::Glyph(text) => vec![glyph(
+            text,
+            GLYPH_FONT_SIZE,
+            rect(0.0, 0.0, TILE_SIZE, TILE_SIZE),
+        )],
+        Face::Quad(texts) => {
+            let cell = (TILE_SIZE - 2.0 * QUAD_INSET) / 2.0;
+            texts
+                .iter()
+                .enumerate()
+                .map(|(index, text)| {
+                    let (row, column) = ((index / 2) as f32, (index % 2) as f32);
+                    let frame = rect(
+                        QUAD_INSET + column * cell,
+                        QUAD_INSET + row * cell,
+                        cell,
+                        cell,
+                    );
+                    glyph(text, QUAD_FONT_SIZE, frame)
+                })
+                .collect()
+        }
+    }
 }
 
 impl App for Launcher {

@@ -244,7 +244,10 @@ impl CopyMotion {
         }
     }
 
-    fn show(&self, ui: &mut SceneProxy, copy: LayerId) {
+    /// Moves the `copy`, and with it its `glyphs`, a layer the size of a
+    /// tile that stays in the middle of the copy and holds the layers in
+    /// `old`, which are replaced by the glyphs of the icon copied.
+    fn show(&self, ui: &mut SceneProxy, copy: LayerId, glyphs: LayerId, old: &mut Vec<LayerId>) {
         let CopyMotion::Moving {
             index,
             closing,
@@ -254,14 +257,37 @@ impl CopyMotion {
         } = *self
         else {
             ui.set(copy, Props::new().opacity(0.0));
+            for layer in old.drain(..) {
+                ui.remove(layer);
+            }
             return;
         };
         let entry = &ENTRIES[index];
-        ui.set(
-            copy,
-            Props::new()
-                .background_color(hex(entry.color))
-                .text(glyph_text(entry.glyph)),
+        ui.set(copy, Props::new().background_color(hex(entry.color)));
+        let new = glyph_layers(ui, entry.face);
+        ui.set_children(glyphs, &new);
+        for layer in std::mem::replace(old, new) {
+            ui.remove(layer);
+        }
+        // The glyphs keep their size in the middle of the copy.
+        let middle = |of: Rect| {
+            Props::new().frame(rect(
+                (of.width - TILE_SIZE) / 2.0,
+                (of.height - TILE_SIZE) / 2.0,
+                TILE_SIZE,
+                TILE_SIZE,
+            ))
+        };
+        let (from, to, ms) = if closing {
+            (slot, tile, CLOSE_MS)
+        } else {
+            (tile, slot, OPEN_MS)
+        };
+        ui.animate_from(
+            glyphs,
+            middle(from),
+            middle(to),
+            Transition::new(ms, ZOOM_EASING),
         );
         if closing {
             // The copy is the icon again by the time the app is gone, and
@@ -301,7 +327,10 @@ impl CopyMotion {
 /// the widget's own layer lets presses through. A press on the copy sends
 /// [`Msg::Reopen`].
 pub(super) struct Zoom {
-    copy: Option<LayerId>,
+    /// The copy, and the layer in it that holds its glyphs.
+    copy: Option<(LayerId, LayerId)>,
+    /// The glyphs' layers.
+    glyphs: Vec<LayerId>,
     motion: CopyMotion,
     press: Press,
 }
@@ -310,6 +339,7 @@ impl Zoom {
     pub(super) fn new(motion: CopyMotion) -> Zoom {
         Zoom {
             copy: None,
+            glyphs: Vec::new(),
             motion,
             press: Press::new(),
         }
@@ -329,8 +359,8 @@ impl WidgetView<Msg> for Zoom {
         if self.motion.key() != previous.motion.key() {
             let (zoom, ui) = widget.widget_and_ui();
             zoom.motion = self.motion;
-            if let Some(copy) = zoom.copy {
-                self.motion.show(ui, copy);
+            if let Some((copy, glyphs)) = zoom.copy {
+                self.motion.show(ui, copy, glyphs, &mut zoom.glyphs);
             }
         }
     }
@@ -338,12 +368,14 @@ impl WidgetView<Msg> for Zoom {
 
 impl Widget<Msg> for Zoom {
     fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
-        let copy = ui.create_layer(Props::new().text_color(hex(0xffffff)).opacity(0.0));
+        let copy = ui.create_layer(Props::new().opacity(0.0));
+        let glyphs = ui.create_layer(Props::new().pointer_transparent(true));
         ui.set(layer, Props::new().pointer_transparent(true));
         ui.set_children(layer, &[copy]);
-        self.copy = Some(copy);
+        ui.set_children(copy, &[glyphs]);
+        self.copy = Some((copy, glyphs));
         if self.motion != CopyMotion::Hidden {
-            self.motion.show(ui, copy);
+            self.motion.show(ui, copy, glyphs, &mut self.glyphs);
         }
     }
 

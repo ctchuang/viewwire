@@ -168,10 +168,29 @@ fn home_shows_an_icon_per_app() {
 }
 
 #[test]
+fn the_calculators_icon_shows_the_four_operators() {
+    let harness = Harness::new();
+    let tile = tile_rect(harness.ui.viewport(), 0);
+    let center = |glyph: &str| {
+        let found = harness.find_text(glyph);
+        assert_eq!(found.len(), 1, "{glyph}");
+        found[0]
+    };
+    let (plus, minus) = (center("+"), center("\u{2212}"));
+    let (times, divide) = (center("\u{d7}"), center("\u{f7}"));
+    // Two rows of two, around the middle of the tile.
+    let (middle_x, middle_y) = (tile.x + tile.width / 2.0, tile.y + tile.height / 2.0);
+    assert!(plus.0 < middle_x && minus.0 > middle_x);
+    assert!(plus.1 < middle_y && times.1 > middle_y);
+    assert_eq!((plus.0, minus.0), (times.0, divide.0));
+    assert_eq!((plus.1, times.1), (minus.1, divide.1));
+}
+
+#[test]
 fn tapping_an_icon_opens_the_app_and_home_returns() {
     let mut harness = Harness::new();
     let home_layers = harness.ui.layer_count();
-    harness.tap_text("=");
+    harness.tap_text("Calculator");
     assert_eq!(harness.launcher().running(), Some("Calculator"));
     // The icons are hidden; the bar shows the app's name.
     assert!(harness.find_text("Cards").is_empty());
@@ -195,7 +214,7 @@ fn apps_can_be_opened_one_after_another() {
     harness.tap_text("3D");
     assert_eq!(harness.launcher().running(), Some("Cards"));
     harness.tap_text("‹ Home");
-    harness.tap_text("=");
+    harness.tap_text("Calculator");
     assert_eq!(harness.launcher().running(), Some("Calculator"));
     assert_eq!(harness.scene.layer_count(), harness.ui.layer_count());
 }
@@ -203,7 +222,7 @@ fn apps_can_be_opened_one_after_another() {
 #[test]
 fn a_press_released_elsewhere_opens_nothing() {
     let mut harness = Harness::new();
-    let icon = harness.find_text("=")[0];
+    let icon = harness.find_text("Calculator")[0];
     let layer = harness
         .scene
         .hit_test(icon.0, icon.1, harness.now)
@@ -239,7 +258,7 @@ fn the_app_grows_out_of_its_icon() {
     let tile = tile_rect(harness.ui.viewport(), 0);
     let slot = slot_frame(harness.ui.viewport());
     let icon_color = ENTRIES[0].color;
-    harness.press(harness.find_text("=")[0]);
+    harness.press(harness.find_text("Calculator")[0]);
     harness.apply();
     let start = harness.now;
     // A copy of the icon covers it, and the app is not visible yet.
@@ -265,7 +284,7 @@ fn the_app_shrinks_into_its_icon_before_it_is_removed() {
     harness.finish_closing = false;
     let home_layers = harness.ui.layer_count();
     let tile = tile_rect(harness.ui.viewport(), 0);
-    harness.tap_text("=");
+    harness.tap_text("Calculator");
     harness.press(harness.find_text("‹ Home")[0]);
     harness.apply();
     // The app stays while it shrinks, and is a tile again at the end.
@@ -282,7 +301,8 @@ fn the_app_shrinks_into_its_icon_before_it_is_removed() {
     assert_eq!(harness.ui.layer_count(), home_layers);
     assert_eq!(harness.scene.layer_count(), home_layers);
     assert_eq!(harness.app.tick_interval(), None);
-    assert_eq!(harness.find_text("=").len(), 1, "only the icon's glyph");
+    assert!(harness.find_text("=").is_empty(), "the app's keys are gone");
+    assert_eq!(harness.find_text("\u{f7}").len(), 1, "only the icon's");
 }
 
 #[test]
@@ -290,7 +310,7 @@ fn opening_an_app_removes_one_still_closing() {
     let mut harness = Harness::new();
     harness.finish_closing = false;
     let home_layers = harness.ui.layer_count();
-    harness.tap_text("=");
+    harness.tap_text("Calculator");
     harness.tap_text("‹ Home");
     assert!(harness.launcher().closing());
     harness.tap_text("3D");
@@ -311,7 +331,7 @@ fn opening_an_app_removes_one_still_closing() {
 fn an_icon_still_covered_by_its_closing_app_opens_it_again() {
     let mut harness = Harness::new();
     harness.finish_closing = false;
-    harness.tap_text("=");
+    harness.tap_text("Calculator");
     harness.tap_text("‹ Home");
     // The animations are over, but the launcher has not removed the app
     // yet: its copy of the icon still lies over the icon.
@@ -384,11 +404,11 @@ fn particles_move_on_the_home_screen_and_rest_while_an_app_runs() {
         .iter()
         .position(|command| matches!(command, DrawCommand::Gradient { .. }));
     let first_icon = out.iter().position(
-        |command| matches!(command, DrawCommand::Text { text, .. } if text.content == "="),
+        |command| matches!(command, DrawCommand::Text { text, .. } if text.content == "3D"),
     );
     assert!(first_glow < first_icon);
 
-    harness.tap_text("=");
+    harness.tap_text("Calculator");
     // Once the app is open, nothing animates, so the display can rest.
     assert!(!harness.scene.draw(harness.now, &mut Vec::new()));
 }
@@ -645,7 +665,7 @@ fn each_finger_presses_its_own_icon() {
             .hit_test(x, y, harness.now)
             .and_then(LayerId::from_wire),
     };
-    let calculator = harness.find_text("=")[0];
+    let calculator = harness.find_text("Calculator")[0];
     let cards = harness.find_text("3D")[0];
     let down_1 = event(&harness, PointerPhase::Down, 1, calculator);
     let down_2 = event(&harness, PointerPhase::Down, 2, cards);
@@ -673,7 +693,7 @@ fn each_finger_presses_its_own_icon() {
 fn the_pointer_can_move_over_a_closing_app() {
     let mut harness = Harness::new();
     harness.finish_closing = false;
-    harness.tap_text("=");
+    harness.tap_text("Calculator");
     harness.tap_text("‹ Home");
     assert!(harness.launcher().closing());
     let tile = tile_rect(harness.ui.viewport(), 0);
@@ -690,7 +710,7 @@ fn the_pointer_can_move_over_a_closing_app() {
 fn an_app_opened_again_while_closing_stays_when_the_first_closing_ends() {
     let mut harness = Harness::new();
     harness.finish_closing = false;
-    harness.tap_text("=");
+    harness.tap_text("Calculator");
     harness.tap_text("‹ Home");
     assert!(harness.launcher().closing());
     let tile = tile_rect(harness.ui.viewport(), 0);
@@ -707,7 +727,7 @@ fn an_app_opened_again_while_closing_stays_when_the_first_closing_ends() {
 #[test]
 fn a_running_app_follows_the_viewport_without_moving_the_copy_again() {
     let mut harness = Harness::new();
-    harness.tap_text("=");
+    harness.tap_text("Calculator");
     let (width, height) = harness.ui.viewport();
     harness.ui.set_viewport(width + 200.0, height + 100.0);
     harness.app.viewport_changed(&mut harness.ui);
@@ -721,5 +741,6 @@ fn a_running_app_follows_the_viewport_without_moving_the_copy_again() {
     let (x, y) = harness.find_text("7")[0];
     assert!(x < slot.x + slot.width && y > slot.y);
     harness.tap_text("‹ Home");
-    assert_eq!(harness.find_text("=").len(), 1);
+    assert!(harness.find_text("=").is_empty());
+    assert_eq!(harness.find_text("\u{f7}").len(), 1);
 }

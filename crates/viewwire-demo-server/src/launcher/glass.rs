@@ -137,10 +137,10 @@ pub(super) fn glass_tile(
     let face = ui.create_layer(
         layer(Props::new())
             .background_color(hex(entry.color))
-            .text(glyph_text(entry.glyph))
-            .text_color(hex(0xffffff))
             .subtree_effect(SubtreeEffect::lens(LENS_STRENGTH)),
     );
+    let glyphs = glyph_layers(ui, entry.face);
+    ui.set_children(face, &glyphs);
     let rim = ui.create_layer(layer(Props::new()).background_gradient(rim_gradient()));
     let caustic = ui.create_layer(
         layer(Props::new())
