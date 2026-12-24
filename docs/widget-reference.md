@@ -1,0 +1,198 @@
+# Widget reference
+
+The widgets of `viewwire-sdk`, from the most general to the most
+specialized, and how an app uses each one in its view. For why they are
+designed as they are, see [Widgets](widgets.md); for every method, run
+`cargo doc -p viewwire-sdk`.
+
+## What every widget can be given
+
+A widget in a view is its own description, such as `Label::new("Hi")`.
+[`ViewExt`](widgets.md#views) gives any of them more:
+
+| Call | Effect |
+|---|---|
+| `.children(views)` | The widget's children: one view, a tuple, a `Vec`, an `Option`, `Keyed`, or `AnyView` |
+| `.sizing(Sizing)` | How large the widget is along each axis: `Length::Fit` its content, `Length::Fill` the space it is given, or `Length::Fixed(pixels)`; `Sizing::FIT` and `Sizing::FILL` for both |
+| `.style(Style)` | Its root layer's look: opacity, background color, gradient, or image, corner radius, shadow, transform, and more. A property a later view no longer names keeps its value |
+| `.animate(Transition)` | Changes to its style, and to its own colors and values listed below, animate on the viewer instead of happening at once |
+| `.enter_from(Style)` | When the widget is built, its style starts from this and animates to its own; give the view a new key to make it enter again |
+
+Lists of views: a `Vec` matches its views to the widgets by position, and
+`Keyed::new([(key, view)])` by key, so that a row keeps its widget, and
+its state, when rows are inserted or reordered. `Cell::with` puts a view
+in a cell of a grid.
+
+## Layout
+
+Widgets that place their children. A layout widget owns its children's
+frames: it will slide them to new places with its view's transition, and
+let them enter and leave on layers of its own
+([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them),
+not built yet). Until then, frames change at once.
+
+### Stack
+
+Shows its children on top of each other, the last on top, each aligned
+within its padding. It fits the largest child. With a background in its
+style, a stack is also a panel.
+
+| | |
+|---|---|
+| View | `Stack::new().padding(Insets).align(horizontal, vertical)` |
+| Defaults | No padding; children centered (`Align::Center`) |
+
+### Row and Column
+
+Line their children up, left to right or top to bottom, with a gap
+between them, centered across unless aligned otherwise. A child that
+fills along the axis, or a `Spacer`, takes an equal share of the space
+left over. A row or column fits its children, or fills along its axis if
+one of them does.
+
+| | |
+|---|---|
+| View | `Row::new().gap(pixels).padding(Insets).align(horizontal, vertical)`, and the same for `Column` |
+
+### Spacer
+
+Empty space that takes a share of what is left over in a row or a
+column, pushing its neighbors apart.
+
+| | |
+|---|---|
+| View | `Spacer::new()` |
+
+### Grid
+
+Places its children in cells of equal rows and columns, each centered in
+its cell. Children fill the cells in order, a row at a time, unless a
+view asks for a cell with `Cell::at(row, column).span(rows, columns).with(view)`.
+A grid that fills its space divides it; one that fits its content makes
+every row as high, and every column as wide, as the largest child.
+
+| | |
+|---|---|
+| View | `Grid::new(rows, columns, gap).padding(Insets)` |
+
+## Content
+
+### Label
+
+One line of text.
+
+| | |
+|---|---|
+| View | `Label::new(text).font(Font).align(HorizontalAlignment).color(Color)` |
+| `.animate` | The text color changes gradually; text, font, and alignment change at once |
+
+Its size is estimated from the font, since the viewer measures text with
+its own fonts ([widgets](widgets.md#text-has-no-measured-size-yet)).
+
+### Image
+
+A picture that the viewer downloads over HTTP from the server the
+session came from, and stretches over the widget. It fills the space it
+is given unless its sizing says otherwise, since the app does not know
+the picture's size.
+
+| | |
+|---|---|
+| Use | `cx.add(Image::new("/images/photo.jpg"))`, changed with `set_path`; not a view yet |
+
+## Controls
+
+Widgets that the user presses or drags. The viewer shows the pressed
+look, and moves a knob with the finger, by itself, without waiting for
+the app ([design decisions 11 to 13](design-decisions.md#11-the-viewer-shows-hover-and-pressed-looks-by-itself)).
+
+### Button
+
+A label on a background, which sends a message when tapped.
+
+| | |
+|---|---|
+| View | `Button::new(text, ButtonStyle { background, pressed_background, text }).font(Font).padding(Insets).on_tap(message)` |
+| Sends | The `on_tap` message, when a press is released over it |
+| `.animate` | New colors change with the view's transition; without it, with the button's own short one |
+
+### Slider
+
+Chooses a value from 0 to 1 by dragging a knob along a track, or by
+pressing the track where the value should be.
+
+| | |
+|---|---|
+| View | `Slider::new(value, SliderStyle { track, fill, knob }).on_change(\|value\| message)` |
+| Sends | `on_change(value)` each time the value changes |
+| `.animate` | The knob glides to a value the app sets, and new colors change gradually; a drag still moves the knob at once |
+
+The view always takes the value in the app's state, which follows the
+viewer with each message.
+
+### Toggle
+
+A switch that is on or off, which flips when tapped, and whose knob can
+be dragged across.
+
+| | |
+|---|---|
+| View | `Toggle::new(on, ToggleStyle { off, on, knob }).on_change(\|on\| message)` |
+| Sends | `on_change(on)` each time it flips |
+| `.animate` | The knob slides with the view's transition instead of the toggle's own 200 ms, for taps as well as values the app sets, and the knob's color changes gradually; the track's colors change at once |
+
+## Containers with behavior
+
+### ScrollView
+
+Shows a part of its one child, which a finger, a mouse, or a wheel
+scrolls along one axis, with momentum after a fling. It clips the child
+to its frame.
+
+| | |
+|---|---|
+| View | `ScrollView::vertical()` or `ScrollView::horizontal()`, with one child |
+| Notes | The view describes only the axis. Where it is scrolled is the viewer's, not the app's state: an app that changes its widgets by hand scrolls with `scroll_to`, and a command for views is planned ([design decision 18](design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)) |
+
+## Specialized
+
+### Particles
+
+Glowing particles that drift and breathe over the widget's area, for a
+background; presses pass through them. They can burst off the area and
+gather back.
+
+| | |
+|---|---|
+| View | `Particles::new(count, &palette, seed).scattered(bool).gather_ms(ms)` |
+| Notes | They burst when `scattered` becomes true, and gather back over `gather_ms` when it becomes false |
+
+### AppView
+
+Runs another app inside it, as if that app had a viewer the widget's
+size. It has no widget children, since the app's layers take their
+place.
+
+| | |
+|---|---|
+| View | `AppView::running(\|\| MyApp::new())` runs the app from when its widget is built until it is removed; a new key starts another |
+| Notes | The app gets the pointer events on the widget, its ticks, and a new viewport when the widget's size changes |
+
+### Layers
+
+The escape hatch: a widget whose layers the app makes itself, for what
+no widget offers. It has no widget children.
+
+| | |
+|---|---|
+| Use | `cx.add(Layers::new())`, then `add_layer(props)` or `set_layers`; not a view yet |
+
+## Writing a widget
+
+A new widget implements `Widget`, which measures and places it and
+handles its input, and `WidgetView`, which makes it from a view and
+changes it to match a newer one; see
+[the widget trait](widgets.md#widget-trait) and
+[making a widget a view](widgets.md#making-a-widget-a-view). The demo
+apps' own widgets, such as the cards and the launcher's icons, are
+examples.
