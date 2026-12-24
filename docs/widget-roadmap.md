@@ -9,14 +9,17 @@ is.
 
 ## Where the widgets stand
 
-An app builds a retained tree of widgets once, in `ImperativeApp::start`,
-with `cx.add`, `set_sizing`, `set_style`, and `set_children`, keeps
-`WidgetRef` handles to the widgets it changes, and changes them in
-`update`, one message at a time. Layout measures within constraints and
+Most apps describe their widgets as views of their state, in
+`App::view`; after each message, the new view is reconciled with the
+last, and only what differs changes in a retained tree of widgets
+([design decision 16](design-decisions.md#16-apps-describe-their-widgets-as-views-reconciled-with-the-widget-tree)).
+An app can still build and change that tree itself, as an
+`ImperativeApp`. Layout measures within constraints and
 places children, as Flutter and Compose do. Looks and gesture values let
 the viewer respond to presses, drags, flings, and the wheel by itself.
 
-Its weaknesses, roughly by how much they cost app authors and users:
+Its weaknesses, roughly by how much they cost app authors and users, as
+the survey found them before views; the first is now mostly solved:
 
 1. **Building a screen is verbose, and keeping it in step is manual.** The
    Controls app spends about 70 lines on one panel, and the tree's shape

@@ -9,7 +9,8 @@ Read these in order to understand ViewWire:
 - [Widgets, layers, and the scene graph](scene-graph.md): how a UI is
   built, drawn, and pressed, from widgets down to draw commands
 - [Widgets](widgets.md): the design of the widget tree, its layout, and
-  its input
+  its input; the three levels an app can be written at; and views, with
+  which most apps describe their widgets for their state
 - [Protocol](protocol.md), defined in
   [`proto/viewwire/v1/viewwire.proto`](../proto/viewwire/v1/viewwire.proto)
 - [Design decisions](design-decisions.md), with their rationale, and
