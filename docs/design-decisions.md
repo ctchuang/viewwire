@@ -1129,3 +1129,68 @@ platform's name, such as "home screen widget", and not this one.
 - Renaming would touch the `widgets` module, `Widgets`, `WidgetId`,
   `WidgetRef`, `WidgetMut`, `WidgetView`, and most of the documents,
   for a confusion that the context of an SDK already clears up.
+
+## 20. Layout changes animate with the nearest animated view
+
+**Status:** Accepted\
+**Date:** 2026-12-24
+
+### Context
+
+Layout sets frames: after each message the app handles, one layout pass
+places the widgets that changed, and each frame that moved is set at
+once. So when a row is inserted in a column, the rows below it jump to
+make room, and when a stack's padding changes, its children jump.
+[Widgets](widgets.md#layout) planned a call, `cx.animate_layout`, that
+would animate every frame of one pass, as `UIView.animate` does around a
+layout change in UIKit. It is a command given by hand, and an app made
+of views changes no widget by hand; `.animate` on a view already says
+that the widget's changes animate.
+
+### Decision
+
+- A widget's frame, when a layout pass moves or resizes it, animates
+  with the transition of the nearest widget, itself or an ancestor,
+  whose view is given `.animate(transition)`. A column whose view is
+  animated slides its rows to their new places, and the rows inside
+  them follow with the same transition. A widget with no animated view
+  around it moves at once, as now.
+- `Widgets::set_layout_transition` sets the transition of a widget for
+  an app that changes its widgets by hand; a view's `.animate` sets it,
+  and a view without one clears it. It replaces `cx.animate_layout`,
+  which was never built.
+- A widget that is placed for the first time takes its frame at once,
+  so a new row appears where it belongs, and `.enter_from` can fade or
+  grow it in. A removed widget goes at once; its neighbors slide into
+  its place.
+- A pass that the viewport caused moves every frame at once, so that
+  resizing a window is not followed by animations chasing it.
+- To make rows slide when they are reordered, give their views keys:
+  in a `Vec`, a view takes over the widget in its place, so the rows'
+  contents change instead and nothing moves.
+
+### Rationale
+
+- It reads as `.animate` already does: changes to this widget, and to
+  what is inside it, animate. Where a widget is is one of its changes.
+- Taking the transition from the nearest animated ancestor keeps a
+  subtree in step: when a card grows, what is inside it moves with it,
+  instead of jumping while the card slides.
+- The viewer animates frames already, and a new animation starts from
+  where the old one is shown, so a list changed twice in quick
+  succession moves smoothly; the app sends one operation per moved
+  frame, as before, an animation instead of a set.
+- New widgets appearing in place, and removed ones going at once, need
+  nothing from the viewer and no estimate of when an animation ends.
+  Removal transitions stay a later step
+  ([design decision 18](#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)).
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| `cx.animate_layout(transition)` for one pass, as `UIView.animate` | A command given by hand, which views avoid; and it animates every frame on the screen, not the part that changed |
+| A command that animates everything one `update` changes, as SwiftUI's `withAnimation` | Would compete with each view's own transition; it may come later, for changes that span the screen |
+| Animating layout with transforms instead of frames, as the web's FLIP technique does | The style owns the transform, and an app animates it, as the cards do; a frame animation needs no inverse transform |
+| Animating viewport changes too | A window being resized would be followed by animations that lag behind it |
+| Letting the viewer lay out and animate widgets | [Open question 9](open-questions.md#9-should-the-viewer-lay-out-widgets); not needed for this |
