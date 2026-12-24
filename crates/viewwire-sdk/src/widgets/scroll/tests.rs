@@ -1,7 +1,9 @@
 use viewwire_viewer::{GesturePhase as ViewerGesturePhase, PointerPhase as ViewerPhase, Scene};
 
 use super::*;
-use crate::widgets::{Button, ButtonStyle, Column, Sizing, WidgetId, WidgetRef, Widgets};
+use crate::widgets::{
+    Button, ButtonStyle, Column, Sizing, WidgetId, WidgetRef, WidgetView, Widgets,
+};
 use crate::{GesturePhase, PointerEvent, hex};
 
 const STYLE: ButtonStyle = ButtonStyle {
@@ -182,4 +184,29 @@ fn the_app_can_scroll_the_content() {
     harness.sync(0.0);
     assert_eq!(harness.offset(), 300.0);
     assert_eq!(harness.button_at(25.0, 0.0), Some(6));
+}
+
+#[test]
+fn reconciling_keeps_the_offset_unless_the_axis_changes() {
+    let mut harness = Harness::new();
+    harness.pointer(PointerPhase::Down, (50.0, 150.0), 0.0);
+    harness.pointer(PointerPhase::Move, (50.0, 50.0), 10.0);
+    harness.pointer(PointerPhase::Up, (50.0, 50.0), 500.0);
+    let offset = harness.offset();
+    assert!((offset - 100.0).abs() < 1e-3, "{offset}");
+
+    let vertical = ScrollView::vertical();
+    let mut view = harness.widgets.get(&mut harness.ui, harness.view);
+    vertical.reconcile_widget(&ScrollView::vertical(), &mut view);
+    harness.sync(600.0);
+    assert_eq!(harness.offset(), offset);
+    assert_eq!(harness.button_at(25.0, 600.0), Some(2));
+
+    let mut view = harness.widgets.get(&mut harness.ui, harness.view);
+    ScrollView::horizontal().reconcile_widget(&vertical, &mut view);
+    harness.sync(700.0);
+    assert_eq!(harness.offset(), 0.0);
+    // The content no longer scrolls along its length.
+    assert_eq!(harness.widgets.widget(harness.view).range(), 0.0);
+    assert_eq!(harness.button_at(25.0, 700.0), Some(0));
 }

@@ -14,8 +14,8 @@ a one-line summary.
 - Views: an app that implements `ViewApp` describes its widgets for its
   state in `view`, and after every message the widgets are reconciled
   with the new description, changing only what differs (design decision
-  16). Labels, buttons, sliders, toggles, stacks, rows, columns, grids,
-  and spacers are views; tuples, `Vec`, `Option`, and `AnyView` combine
+  16). Labels, buttons, sliders, toggles, scroll views, stacks, rows,
+  columns, grids, and spacers are views; tuples, `Vec`, `Option`, and `AnyView` combine
   them, and `Cell::with` puts a view in a cell of a grid.
 - Relative gesture values, snap points, and taps: a value that moves with
   the pointer from where it is, settles on the nearest snap point when

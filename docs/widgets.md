@@ -405,6 +405,11 @@ is not disturbed.
 | `AnyView` | A view of any type; when the type changes, the widgets are replaced |
 | `Cell::at(row, column).with(view)` | The view's widget, in that cell of the grid it is a child of |
 
+What the viewer moves by itself stays the widget's. A slider takes the
+value in the app's state, which follows the viewer with each message; a
+scroll view sends no messages, so its view describes only its axis, and
+where it is scrolled stays as the viewer left it.
+
 ### The loop
 
 An app made of views is a loop, as in Elm or React, cut in two by the
@@ -486,7 +491,7 @@ tree, which stays available.
 
 Not yet: keys, so that a list keeps each row's widget when rows are
 inserted or reordered; skipping views whose inputs did not change; and
-views for images, scroll views, particles, app views, and layers.
+views for images, particles, app views, and layers.
 
 ## Widget trait
 

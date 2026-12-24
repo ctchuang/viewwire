@@ -84,8 +84,8 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [x] Views: an app describes its widgets for its state, and the widgets
   are reconciled with the description
   ([design decision 16](docs/design-decisions.md#16-apps-describe-their-widgets-as-views-reconciled-with-the-widget-tree)). (P1)
-- [ ] Views for the remaining widgets: images, scroll views, particles,
-  app views, and layers. (P1)
+- [ ] Views for the remaining widgets: images, particles, app views, and
+  layers. (P1)
 - [ ] Keys for lists of views, so that a row keeps its widget when rows
   are inserted or reordered. (P1)
 - [ ] Skip reconciling a view whose inputs did not change. (P2)

@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
 use super::{
-    Constraints, DRAG_SLOP, EventCx, LayoutCx, Response, Size, Widget, WidgetMut, WidgetPointer,
+    Constraints, DRAG_SLOP, EventCx, LayoutCx, OneWidget, Response, Size, Widget, WidgetMut,
+    WidgetPointer, WidgetView,
 };
 use crate::{
     Deceleration, GestureEvent, GestureValue, LayerId, PointerPhase, Props, SceneProxy, Transform,
@@ -20,6 +21,10 @@ use crate::{
 /// own transform is not shown. A press on the content goes to it as usual,
 /// unless the pointer moves beyond [`DRAG_SLOP`] along the axis, which
 /// makes it a scroll: the content's widgets then get a cancellation.
+///
+/// As a view, it describes only the axis: where the content is scrolled
+/// is the widget's, moved by the viewer, and stays when the view is
+/// reconciled.
 pub struct ScrollView {
     vertical: bool,
     /// How far the content is scrolled, in logical pixels.
@@ -195,6 +200,29 @@ impl<M: 'static> Widget<M> for ScrollView {
         if let Some((content, range, _)) = self.sent {
             // What the viewer has already: no need to send it back.
             self.sent = Some((content, range, self.offset));
+        }
+    }
+}
+
+impl OneWidget for ScrollView {}
+
+impl<M: 'static> WidgetView<M> for ScrollView {
+    type Widget = ScrollView;
+
+    fn make_widget(&self) -> ScrollView {
+        ScrollView::new(self.vertical)
+    }
+
+    /// Keeps the offset, unless the axis changed, which scrolls back to
+    /// the start.
+    fn reconcile_widget(&self, _previous: &ScrollView, widget: &mut WidgetMut<'_, ScrollView, M>) {
+        let view = widget.widget();
+        if view.vertical != self.vertical {
+            view.vertical = self.vertical;
+            view.offset = 0.0;
+            view.sent = None;
+            view.presses.clear();
+            widget.request_layout();
         }
     }
 }
