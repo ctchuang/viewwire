@@ -866,6 +866,21 @@ An app as `update` and `view`, with messages as plain values, follows
 [Elm](https://guide.elm-lang.org/architecture/). The word "reconcile" is
 [React](https://react.dev/learn/preserving-and-resetting-state)'s.
 
+### Compared with Elm
+
+What an app author writes is close to the Elm architecture, which reached
+ViewWire through iced; what happens beneath is not.
+
+| | Elm | Here |
+|---|---|---|
+| Messages | Plain values | The same; widgets already sent messages before this decision |
+| `update` | A pure function from a message and the model to a new model | Changes the app in place (`&mut self`), as iced does |
+| `view` | A pure function from the model to a description | The same: it only reads the app |
+| Data flow | One way: state, view, message, state | The same |
+| How the screen follows | A virtual DOM is built whole and compared by a general algorithm | Typed views, each compared with the view that had its place, change a retained widget tree, as in Xilem |
+| State of a component | None: everything is in the model | Widgets keep state, such as a press, a scroll offset, or a gesture value, and the viewer moves some of it before the app hears. This is the opposite of Elm, and what a remote viewer needs |
+| Effects and subscriptions | `Cmd` and `Sub` | Not designed; an app has only `tick` |
+
 ### Alternatives considered
 
 | Alternative | Why not |
