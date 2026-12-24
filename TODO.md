@@ -125,6 +125,15 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [ ] Launcher: grow an app out of its rounded icon with clipping, instead
   of over a copy of the icon. (P2)
 
+## Languages
+
+- [ ] Let apps be written in languages other than Rust. Python is the
+  likely first one, since Node is not wanted in the system yet; TypeScript
+  on Node is the likely long-term choice, for its tools and its fit with
+  AI applications. The protocol is ready for it, being Protocol Buffers;
+  the widgets, layout, and views exist only in Rust, so each language
+  needs them written again or bound to the Rust ones. (P1)
+
 ## Protocol, before public release
 
 - [ ] Version negotiation: both ends exchange the protocol version and the
@@ -146,7 +155,13 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   behind a reverse proxy that terminates TLS, documented in
   [troubleshooting.md](docs/troubleshooting.md#serving-the-demo-over-https).
   (P2)
-- [ ] Move the demo server to a repository of its own. (P2)
+- [ ] Move the demo server and its launcher to the
+  [wireos](https://github.com/wireos-dev/wireos) repository, and the
+  example apps to `builtin-apps` and `demo-apps`, each app running as a
+  process of its own. (P1)
+- [ ] Carry the protocol over a byte stream, such as a Unix domain socket,
+  with a length before each message. (P1)
+- [ ] Embed an app that runs in another process. (P1)
 
 ## Native displays and bundled apps
 
