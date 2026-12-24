@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     Color, GestureEvent, GesturePhase, GestureValue, LayerId, PointerPhase, Props, SceneProxy,
-    Shadow, Transform, rect, rgba,
+    Shadow, Transform, Transition, rect, rgba,
 };
 
 /// Colors of a slider.
@@ -41,6 +41,8 @@ pub struct Slider<M> {
     on_change: Option<OnChange<M>>,
     dragging: bool,
     width: f32,
+    /// How the knob moves to a value the app sets, if it glides.
+    transition: Option<Transition>,
     layers: Option<Parts>,
 }
 
@@ -61,6 +63,7 @@ impl<M> Slider<M> {
             on_change: None,
             dragging: false,
             width: 0.0,
+            transition: None,
             layers: None,
         }
     }
@@ -102,9 +105,12 @@ impl<M> Slider<M> {
         // The knob's center follows the pointer. A slider too narrow to
         // move still needs two different ends.
         let start = KNOB_SIZE / 2.0;
-        let gesture = GestureValue::horizontal(start, start + travel.max(1.0), self.value)
+        let mut gesture = GestureValue::horizontal(start, start + travel.max(1.0), self.value)
             .bind(parts.fill, scale_x(0.0), scale_x(1.0))
             .bind(parts.knob, move_x(0.0), move_x(travel));
+        if let Some(transition) = self.transition {
+            gesture = gesture.transition(transition);
+        }
         ui.set_gesture_value(parts.root, gesture);
     }
 
@@ -172,10 +178,26 @@ impl<M: Send + 'static> WidgetMut<'_, Slider<M>, M> {
     /// Moves the knob to `value`, from 0 to 1, without sending a message.
     /// While the slider is being dragged, the knob stays under the finger.
     pub fn set_value(&mut self, value: f32) {
+        self.move_to(value, None);
+    }
+
+    /// Glides the knob to `value` with `transition`, without sending a
+    /// message. Only the transition's duration and easing are used.
+    pub fn animate_value(&mut self, value: f32, transition: Transition) {
+        let glide = Transition {
+            duration_ms: transition.duration_ms,
+            easing: transition.easing,
+            ..Transition::new(0, crate::easing::LINEAR)
+        };
+        self.move_to(value, Some(glide));
+    }
+
+    fn move_to(&mut self, value: f32, transition: Option<Transition>) {
         let value = value.clamp(0.0, 1.0);
         let (slider, ui) = self.widget_and_ui();
         if slider.value != value {
             slider.value = value;
+            slider.transition = transition;
             slider.arrange(ui);
         }
     }
@@ -207,6 +229,17 @@ impl<M: Send + 'static> WidgetView<M> for Slider<M> {
             widget.set_style(self.style);
         }
         widget.widget().on_change = self.on_change.clone();
+    }
+
+    /// The knob glides to a value the app chose.
+    fn reconcile_widget_animated(
+        &self,
+        previous: &Slider<M>,
+        widget: &mut WidgetMut<'_, Slider<M>, M>,
+        transition: Transition,
+    ) {
+        widget.animate_value(self.value, transition);
+        self.reconcile_widget(previous, widget);
     }
 }
 
@@ -404,5 +437,55 @@ mod tests {
         harness.sync();
         assert_eq!(harness.value(), 1.0);
         assert_eq!(harness.knob_x(), 200.0);
+    }
+
+    /// A slider whose value the app sets, gliding to it.
+    struct Gliding(f32);
+
+    impl crate::App for Gliding {
+        type Message = f32;
+
+        fn update(&mut self, value: f32, _: &mut crate::widgets::Commands<f32>) {
+            self.0 = value;
+        }
+
+        fn view(&self) -> impl crate::widgets::View<f32> + use<> {
+            use crate::widgets::ViewExt;
+            Slider::new(self.0, STYLE)
+                .on_change(|value| value)
+                .animate(Transition::new(1000, crate::easing::LINEAR))
+        }
+    }
+
+    #[test]
+    fn an_animated_view_glides_the_knob_to_the_value_the_app_sets() {
+        use crate::SceneGraphApp;
+        use crate::widgets::{ImperativeAdapter, ViewAdapter};
+        let mut ui = SceneProxy::new();
+        let mut scene = Scene::new();
+        let mut app = ImperativeAdapter::new(ViewAdapter::new(Gliding(0.0)));
+        app.start(&mut ui);
+        scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
+        let knob_x = |scene: &Scene, now: f64| {
+            let mut commands = Vec::new();
+            scene.draw(now, &mut commands);
+            commands
+                .iter()
+                .find_map(|command| match command {
+                    DrawCommand::Fill { quad, color, .. } if color.red == 1.0 => {
+                        Some(quad.transform.apply(0.0, 0.0, 0.0)[0])
+                    }
+                    _ => None,
+                })
+                .expect("the knob")
+        };
+        assert_eq!(knob_x(&scene, 0.0), 0.0);
+
+        app.app_mut().app_mut().0 = 1.0;
+        app.tick(&mut ui);
+        scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
+        let end = knob_x(&scene, 1000.0);
+        assert!(end > 0.0);
+        assert!((knob_x(&scene, 500.0) - end / 2.0).abs() < 0.5);
     }
 }

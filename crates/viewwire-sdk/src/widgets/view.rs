@@ -105,6 +105,20 @@ pub trait WidgetView<M>: OneWidget {
     /// description.
     fn reconcile_widget(&self, previous: &Self, widget: &mut WidgetMut<'_, Self::Widget, M>);
 
+    /// Like [`WidgetView::reconcile_widget`], for a view given
+    /// [`.animate(transition)`](Element::animate): a widget with values of
+    /// its own that the viewer can move, such as a slider's, moves them to
+    /// the new description's with `transition`. By default, the same as
+    /// `reconcile_widget`.
+    fn reconcile_widget_animated(
+        &self,
+        previous: &Self,
+        widget: &mut WidgetMut<'_, Self::Widget, M>,
+        _transition: Transition,
+    ) {
+        self.reconcile_widget(previous, widget);
+    }
+
     /// Gives the widget its children and the cell each asks for.
     fn set_cells(
         &self,
@@ -177,7 +191,8 @@ impl<W, C> Element<W, C> {
     }
 
     /// Animates the style's changes with `transition` when the view is
-    /// reconciled, instead of making them at once. Properties that cannot
+    /// reconciled, instead of making them at once, and the values of its
+    /// own that the widget moves on the viewer, such as a slider's value. Properties that cannot
     /// be animated, or animate only between values of the same kind, such
     /// as gradients, are still set at once. The first view's style is set
     /// at once too.
@@ -294,8 +309,16 @@ impl<M: 'static, W: WidgetView<M>, C: View<M>> View<M> for Element<W, C> {
     ) {
         let id = old.next().expect("a view's widget exists");
         let widget = cx.widgets().cast::<W::Widget>(id);
-        self.widget
-            .reconcile_widget(&previous.widget, &mut cx.get(widget));
+        match self.transition {
+            Some(transition) => self.widget.reconcile_widget_animated(
+                &previous.widget,
+                &mut cx.get(widget),
+                transition,
+            ),
+            None => self
+                .widget
+                .reconcile_widget(&previous.widget, &mut cx.get(widget)),
+        }
         if self.sizing != previous.sizing {
             cx.set_sizing(id, self.sizing);
         }
