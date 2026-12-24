@@ -7,7 +7,9 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 
 - [x] Pointer movement events, coalesced to one per frame, and leaving the
   drawing area. (P1)
-- [ ] Dragging, swiping, and scrolling, built on pointer movement. (P1)
+- [x] Dragging and scrolling, built on pointer movement (`Drag`,
+  `ScrollView`). (P1)
+- [ ] Swipes and long presses. (P2)
 - [ ] Keyboard input: key down and up first; text input with an input
   method editor later. (P1)
 - [ ] Editable text fields: decide open question 6 first. (P2)
@@ -18,10 +20,9 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [x] Gesture values that the viewer drags by itself
   (`SetGestureValue`), used by `Slider`. (P1)
 - [x] Snap points and taps on gesture values, used by `Toggle`. (P1)
-- [ ] Respond to more input on the viewer without a round trip, so that
-  scrolling follows the finger: the next steps of the
-  [direct manipulation proposal](docs/direct-manipulation.md). Scroll
-  views depend on it. (P1)
+- [x] Respond to more input on the viewer without a round trip, so that
+  scrolling follows the finger: steps 1 to 4 of the
+  [direct manipulation proposal](docs/direct-manipulation.md). (P1)
 
 ## Rendering
 
@@ -136,8 +137,8 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   be the same exchange. (P1)
 - [ ] Define what happens on reconnection: whether the app starts over or
   resumes the session. (P1)
-- [ ] Decide whether the app should be told when an animation finishes.
-  (P2)
+- [x] Decide whether the app should be told when an animation finishes:
+  it is not (design decision 20). (P2)
 
 ## Transport and deployment
 
