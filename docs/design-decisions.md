@@ -1068,3 +1068,64 @@ time.
 | Removal transitions in the framework, keeping a removed widget until its animation ends | More general, but the framework would need the same estimate of when an animation ends that the launcher makes; it may come later |
 | A transition per property of an element | The launcher fades its app on a stack around the app view instead, which needs nothing new |
 
+
+## 19. The UI objects an app is built from are called widgets
+
+**Status:** Accepted\
+**Date:** 2026-12-24
+
+### Context
+
+"Widget" also names the small panels of a phone's home screen or a
+desktop: iOS's WidgetKit, Android's app widgets, and the widgets of
+macOS and Windows. Since a viewer can run on a phone, the SDK's widgets
+could be taken for those. Other frameworks name their UI objects
+differently, so the name was weighed against theirs.
+
+| Framework | The short-lived description | The retained object, with state, layout, and input |
+|---|---|---|
+| ViewWire | View | Widget |
+| Flutter | `Widget` | `Element`, with a `RenderObject` for layout |
+| SwiftUI, UIKit | `View` | `UIView`, `UIControl` |
+| Jetpack Compose, Android | `@Composable` functions | Layout nodes; `View` in the older Android toolkit |
+| React | Element, component | DOM node |
+| X11 toolkits (Xt, Athena, Motif), Tk, GTK, Qt, egui, iced, Xilem (Masonry) | | Widget |
+| WPF, WinUI | | `Control`, `UIElement` |
+
+### Decision
+
+Keep the name: a **widget** is a UI object that an app's UI is built
+from, kept in the app with its state, its layout, and its input, and
+drawn with layers. A view describes widgets. A feature that shows
+ViewWire on a phone's home screen, if one is ever made, takes the
+platform's name, such as "home screen widget", and not this one.
+
+### Rationale
+
+- The meaning matches the toolkits that use the word. It spread from
+  the X Toolkit Intrinsics (Xt) and MIT's Project Athena in the 1980s,
+  where it stood for "window gadget", and Motif, Tk, GTK, Qt, and the
+  Rust UI libraries kept it. Home screen widgets came more than twenty
+  years later, and are a product feature for users, not a word for
+  writing UIs.
+- X11 is a remote UI as well, and its split is close to ViewWire's: the
+  display keeps the windows, which the app changes by ID over the
+  network, as the viewer keeps the layers; and a toolkit's widgets live
+  in the app and are drawn with windows, as ViewWire's widgets are drawn
+  with layers. Motif's **gadgets**, widgets without a window of their
+  own that draw in their parent's, are a precedent for widgets that cost
+  no layer, a weakness listed in
+  [improving the widgets](widget-roadmap.md).
+- Every other name is taken by something nearby:
+
+| Alternative | Why not |
+|---|---|
+| View | ViewWire's views are the short-lived descriptions of widgets |
+| Element | Flutter's elements are retained objects like widgets, but React's are descriptions, the opposite; HTML has elements too, and `Element` is already a kind of view |
+| Component | In React, a unit of the app's own, with its own state, which is closer to the parts an app may be split into |
+| Control | Suggests something to interact with, which a label or a stack is not |
+| Node | Would be confused with the layers of the scene graph |
+
+- Renaming would touch the `widgets` module, `Widgets`, `WidgetId`,
+  `WidgetRef`, `WidgetMut`, `WidgetView`, and most of the documents,
+  for a confusion that the context of an SDK already clears up.
