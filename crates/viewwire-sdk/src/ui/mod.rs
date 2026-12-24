@@ -665,7 +665,10 @@ impl SceneProxy {
         (result, inner.created)
     }
 
-    pub(crate) fn set_viewport(&mut self, width: f32, height: f32) {
+    /// Sets the size of the viewport. A [`Session`](crate::Session) sets it
+    /// from what the viewer reports; a test sets it to try another size,
+    /// and then tells the app with its `viewport_changed`.
+    pub fn set_viewport(&mut self, width: f32, height: f32) {
         self.viewport = (width, height);
     }
 

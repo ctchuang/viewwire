@@ -54,7 +54,8 @@ a one-line summary.
 - Commands: an `App`'s `update` is given `Commands`, with which it asks
   for work outside its state; `commands.after(delay, message)` sends the
   app a message later (design decision 18). `App::viewport_changed`
-  tells an app its viewport.
+  tells an app its viewport, and a test can set the viewport with
+  `SceneProxy::set_viewport`.
 - The app traits are named after how an app is written (design decision
   17): `App` is now `SceneGraphApp`, the lowest level, written with
   layers; `WidgetApp` is `ImperativeApp`, and `AppAdapter` is

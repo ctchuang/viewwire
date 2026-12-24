@@ -685,3 +685,41 @@ fn the_pointer_can_move_over_a_closing_app() {
     assert!(!harness.launcher().closing());
     assert_eq!(harness.find_text("Cards").len(), 1);
 }
+
+#[test]
+fn an_app_opened_again_while_closing_stays_when_the_first_closing_ends() {
+    let mut harness = Harness::new();
+    harness.finish_closing = false;
+    harness.tap_text("=");
+    harness.tap_text("‹ Home");
+    assert!(harness.launcher().closing());
+    let tile = tile_rect(harness.ui.viewport(), 0);
+    harness.tap_at((tile.x + tile.width / 2.0, tile.y + tile.height / 2.0));
+    assert_eq!(harness.launcher().running(), Some("Calculator"));
+    // The timer of the first closing still fires, and is ignored.
+    harness.app.app_mut().expire_timers();
+    harness.app.tick(&mut harness.ui);
+    harness.sync();
+    assert_eq!(harness.launcher().running(), Some("Calculator"));
+    assert_eq!(harness.find_text("7").len(), 1);
+}
+
+#[test]
+fn a_running_app_follows_the_viewport_without_moving_the_copy_again() {
+    let mut harness = Harness::new();
+    harness.tap_text("=");
+    let (width, height) = harness.ui.viewport();
+    harness.ui.set_viewport(width + 200.0, height + 100.0);
+    harness.app.viewport_changed(&mut harness.ui);
+    harness.apply();
+    assert_eq!(harness.launcher().running(), Some("Calculator"));
+    // The copy of the icon stays hidden, rather than growing again.
+    assert!(harness.fills(ENTRIES[0].color, harness.now).is_empty());
+    harness.now += 1000.0;
+    // The app fills the new slot.
+    let slot = slot_frame(harness.ui.viewport());
+    let (x, y) = harness.find_text("7")[0];
+    assert!(x < slot.x + slot.width && y > slot.y);
+    harness.tap_text("‹ Home");
+    assert_eq!(harness.find_text("=").len(), 1);
+}
