@@ -141,13 +141,21 @@ struct Node<M> {
     measured: Option<(Constraints, Size)>,
     /// The frame last given to the root layer.
     frame: Rect,
+    /// Whether the widget has been given a frame since it joined its
+    /// parent. Its first frame is set at once.
+    placed: bool,
+    /// How the frames of the children this widget places change, if not at
+    /// once; see [`Widgets::set_layout_transition`].
+    layout_transition: Option<Transition>,
 }
 
 /// The widgets of one app, as a tree, and their layout.
 ///
 /// Changes reach the display through the [`SceneProxy`] passed in. Frames are
 /// set only by [`Widgets::layout`], which lays out again only the widgets
-/// that changed, and sends only the frames that moved.
+/// that changed, and sends only the frames that moved. A widget that places
+/// children owns their frames, and decides whether they move at once or
+/// with a transition: see [`Widgets::set_layout_transition`].
 ///
 /// Referring to a widget that does not exist is a bug in the app and panics.
 pub struct Widgets<M> {
@@ -162,6 +170,8 @@ pub struct Widgets<M> {
     hovered: HashMap<u32, Vec<WidgetId>>,
     /// Messages sent while handling the current event.
     messages: Vec<M>,
+    /// Set during a layout pass that moves every frame at once.
+    at_once: bool,
 }
 
 impl<M: 'static> Default for Widgets<M> {
@@ -180,6 +190,7 @@ impl<M: 'static> Widgets<M> {
             captures: HashMap::new(),
             hovered: HashMap::new(),
             messages: Vec::new(),
+            at_once: false,
         }
     }
 
@@ -203,6 +214,8 @@ impl<M: 'static> Widgets<M> {
                 dirty: true,
                 measured: None,
                 frame: Rect::default(),
+                placed: false,
+                layout_transition: None,
             },
         );
         WidgetRef {
@@ -299,7 +312,10 @@ impl<M: 'static> Widgets<M> {
                 }
                 None => {}
             }
-            self.node_mut(child).parent = Some(parent);
+            let node = self.node_mut(child);
+            node.parent = Some(parent);
+            // Its last frame was in another widget's coordinates.
+            node.placed = false;
         }
         self.mark_dirty(parent);
     }
@@ -344,6 +360,37 @@ impl<M: 'static> Widgets<M> {
 
     pub fn sizing(&self, id: impl Into<WidgetId>) -> Sizing {
         self.node(id.into()).sizing
+    }
+
+    /// Makes the frames of the children that the widget places change with
+    /// `transition` when layout moves or resizes them, or at once with
+    /// `None`, as they do at first. A widget without a transition takes that
+    /// of the nearest ancestor that has one, so that what is inside a
+    /// sliding widget moves with it.
+    ///
+    /// A child's first frame is always set at once, so that it appears
+    /// where it belongs, and so is every frame in
+    /// [`Widgets::layout_at_once`].
+    pub fn set_layout_transition(
+        &mut self,
+        id: impl Into<WidgetId>,
+        transition: Option<Transition>,
+    ) {
+        self.node_mut(id.into()).layout_transition = transition;
+    }
+
+    /// The transition the widget moves its children's frames with: its own,
+    /// or that of the nearest ancestor that has one.
+    pub fn layout_transition(&self, id: impl Into<WidgetId>) -> Option<Transition> {
+        let mut current = Some(id.into());
+        while let Some(id) = current {
+            let node = self.node(id);
+            if node.layout_transition.is_some() {
+                return node.layout_transition;
+            }
+            current = node.parent;
+        }
+        None
     }
 
     /// The widget's root layer.
@@ -450,6 +497,15 @@ impl<M: 'static> Widgets<M> {
         std::mem::take(&mut self.messages)
     }
 
+    /// Like [`Widgets::layout`], but every frame changes at once, whatever
+    /// transitions the widgets have: for when the viewport changed, so that
+    /// a window being resized is not followed by animations chasing it.
+    pub fn layout_at_once(&mut self, ui: &mut SceneProxy) {
+        self.at_once = true;
+        self.layout(ui);
+        self.at_once = false;
+    }
+
     /// Lays out the widgets that changed, giving the root exactly the
     /// viewport, and sends the frames that moved.
     pub fn layout(&mut self, ui: &mut SceneProxy) {
@@ -483,15 +539,25 @@ impl<M: 'static> Widgets<M> {
     }
 
     fn place(&mut self, ui: &mut SceneProxy, id: WidgetId, x: f32, y: f32) {
+        // The widget that places this one owns its frame.
+        let transition = match self.node(id).parent {
+            Some(parent) if !self.at_once => self.layout_transition(parent),
+            _ => None,
+        };
         let node = self.node_mut(id);
         let (_, size) = node
             .measured
             .expect("a widget is placed after it is measured");
         let resized = (node.frame.width, node.frame.height) != (size.width, size.height);
         let frame = rect(x, y, size.width, size.height);
-        if frame != node.frame {
+        if frame != node.frame || !node.placed {
             node.frame = frame;
-            ui.set(node.layer, Props::new().frame(frame));
+            let props = Props::new().frame(frame);
+            match transition {
+                Some(transition) if node.placed => ui.animate(node.layer, props, transition),
+                _ => ui.set(node.layer, props),
+            }
+            node.placed = true;
         }
         // The children's places depend only on this widget's size and
         // theirs, and their sizes changed only if one of them is dirty.

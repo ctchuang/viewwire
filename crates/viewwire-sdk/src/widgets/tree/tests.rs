@@ -346,3 +346,119 @@ fn casting_to_another_type_panics() {
     let leaf = harness.widgets.add(&mut harness.ui, Leaf::new(10.0, 10.0));
     harness.widgets.cast::<crate::widgets::Stack>(leaf.id());
 }
+
+const A_SECOND: Transition = Transition::new(1000, easing::LINEAR);
+
+impl Harness {
+    /// The widget whose root layer is at `x` in the top row at `now`.
+    fn at(&self, x: f32, now: f64) -> Option<u32> {
+        self.scene.hit_test(x, 5.0, now)
+    }
+}
+
+#[test]
+fn a_widget_with_a_layout_transition_slides_the_children_it_places() {
+    let mut harness = Harness::new();
+    let (pile, leaves) = harness.pile(&[30.0, 50.0]);
+    harness.widgets.set_layout_transition(pile, Some(A_SECOND));
+    harness.sync();
+    let layer = |harness: &Harness, leaf: usize| Some(harness.widgets.layer(leaves[leaf]).get());
+    // The first frames are set at once.
+    assert_eq!(harness.at(40.0, 0.0), layer(&harness, 1));
+
+    // The first leaf grows to 130 wide, which moves the second from 30 to
+    // 130: halfway there, the first is 80 wide and the second starts at 80.
+    harness
+        .widgets
+        .set_sizing(leaves[0], Sizing::fixed(130.0, 10.0));
+    harness.sync();
+    assert_eq!(harness.widgets.frame(leaves[1]).x, 130.0);
+    assert_eq!(harness.at(40.0, 0.0), layer(&harness, 1));
+    assert_eq!(harness.at(75.0, 500.0), layer(&harness, 0));
+    assert_eq!(harness.at(85.0, 500.0), layer(&harness, 1));
+    assert_eq!(harness.at(125.0, 1000.0), layer(&harness, 0));
+    assert_eq!(harness.at(135.0, 1000.0), layer(&harness, 1));
+}
+
+#[test]
+fn a_new_child_takes_its_first_frame_at_once() {
+    let mut harness = Harness::new();
+    let (pile, leaves) = harness.pile(&[30.0, 50.0]);
+    harness.widgets.set_layout_transition(pile, Some(A_SECOND));
+    harness.sync();
+
+    let new = harness.add(Leaf::new(20.0, 10.0));
+    let children = [leaves[0].id(), new.id(), leaves[1].id()];
+    harness
+        .widgets
+        .set_children(&mut harness.ui, pile, &children);
+    harness.sync();
+    // The new leaf is in its place from the start, under the one after
+    // it, which slides from 30 to 50 to make room: halfway, it is at 40.
+    let new = Some(harness.widgets.layer(new).get());
+    let second = Some(harness.widgets.layer(leaves[1]).get());
+    assert_eq!(harness.at(31.0, 500.0), new);
+    assert_eq!(harness.at(45.0, 500.0), second);
+    assert_eq!(harness.at(45.0, 1000.0), new);
+    assert_eq!(harness.at(55.0, 1000.0), second);
+}
+
+#[test]
+fn a_widget_without_a_transition_takes_its_ancestors() {
+    let mut harness = Harness::new();
+    let outer = harness.add(Pile);
+    let inner = harness.add(Pile);
+    let leaves = [
+        harness.add(Leaf::new(30.0, 10.0)),
+        harness.add(Leaf::new(50.0, 10.0)),
+    ];
+    let ids = [leaves[0].id(), leaves[1].id()];
+    harness.widgets.set_children(&mut harness.ui, inner, &ids);
+    harness
+        .widgets
+        .set_children(&mut harness.ui, outer, &[inner.id()]);
+    harness.widgets.set_root(&mut harness.ui, outer);
+    harness.widgets.set_layout_transition(outer, Some(A_SECOND));
+    assert_eq!(harness.widgets.layout_transition(inner), Some(A_SECOND));
+    assert_eq!(harness.widgets.layout_transition(leaves[0]), Some(A_SECOND));
+    harness.sync();
+
+    harness
+        .widgets
+        .set_sizing(leaves[0], Sizing::fixed(130.0, 10.0));
+    harness.sync();
+    let second = Some(harness.widgets.layer(leaves[1]).get());
+    assert_eq!(harness.at(85.0, 500.0), second);
+
+    // Its own transition comes first, and `None` gives the ancestor's back.
+    let fast = Transition::new(100, easing::LINEAR);
+    harness.widgets.set_layout_transition(inner, Some(fast));
+    assert_eq!(harness.widgets.layout_transition(inner), Some(fast));
+    assert_eq!(harness.widgets.layout_transition(outer), Some(A_SECOND));
+    harness.widgets.set_layout_transition(inner, None);
+    assert_eq!(harness.widgets.layout_transition(inner), Some(A_SECOND));
+}
+
+#[test]
+fn a_layout_at_once_moves_frames_without_their_transition() {
+    let mut harness = Harness::new();
+    let (pile, leaves) = harness.pile(&[30.0, 50.0]);
+    harness.widgets.set_layout_transition(pile, Some(A_SECOND));
+    harness.sync();
+
+    harness
+        .widgets
+        .set_sizing(leaves[0], Sizing::fixed(130.0, 10.0));
+    harness.widgets.layout_at_once(&mut harness.ui);
+    harness.sync();
+    let second = Some(harness.widgets.layer(leaves[1]).get());
+    assert_eq!(harness.at(135.0, 0.0), second);
+    assert_ne!(harness.at(85.0, 0.0), second);
+
+    // The next pass animates again.
+    harness
+        .widgets
+        .set_sizing(leaves[0], Sizing::fixed(30.0, 10.0));
+    harness.sync();
+    assert_eq!(harness.at(85.0, 500.0), second);
+}

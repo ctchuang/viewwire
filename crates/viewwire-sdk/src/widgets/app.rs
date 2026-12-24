@@ -157,7 +157,8 @@ impl<A: ImperativeApp> SceneGraphApp for ImperativeAdapter<A> {
     fn viewport_changed(&mut self, ui: &mut SceneProxy) {
         self.app
             .viewport_changed(&mut Cx::new(&mut self.widgets, ui));
-        self.widgets.layout(ui);
+        // No animation chases a window that is being resized.
+        self.widgets.layout_at_once(ui);
     }
 
     fn pointer(&mut self, ui: &mut SceneProxy, event: &PointerEvent) {
