@@ -23,6 +23,10 @@ pub trait ImperativeApp: Send + 'static {
     /// Handles a message a widget sent.
     fn update(&mut self, cx: &mut Cx<'_, Self::Message>, message: Self::Message);
 
+    /// Called when the viewport changes size, before the widgets are laid
+    /// out again.
+    fn viewport_changed(&mut self, _cx: &mut Cx<'_, Self::Message>) {}
+
     /// How often [`ImperativeApp::tick`] should be called, if at all.
     fn tick_interval(&self) -> Option<Duration> {
         None
@@ -151,6 +155,8 @@ impl<A: ImperativeApp> SceneGraphApp for ImperativeAdapter<A> {
     }
 
     fn viewport_changed(&mut self, ui: &mut SceneProxy) {
+        self.app
+            .viewport_changed(&mut Cx::new(&mut self.widgets, ui));
         self.widgets.layout(ui);
     }
 

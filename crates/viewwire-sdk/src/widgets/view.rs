@@ -645,6 +645,12 @@ pub trait App: Send + 'static {
     /// tick.
     fn view(&self) -> impl View<Self::Message> + use<Self>;
 
+    /// Tells the app the size of its viewport, at the start and whenever it
+    /// changes, before `view` is called. Layout fits the widgets to the
+    /// viewport without it; an app needs it only to place something by
+    /// hand, such as where an animation starts.
+    fn viewport_changed(&mut self, _viewport: (f32, f32)) {}
+
     /// How often [`App::tick`] should be called, if at all.
     fn tick_interval(&self) -> Option<Duration> {
         None
@@ -728,6 +734,7 @@ impl<A: App> ImperativeApp for ViewAdapter<A> {
     type Message = A::Message;
 
     fn start(&mut self, cx: &mut Cx<'_, A::Message>) -> WidgetId {
+        self.app.viewport_changed(cx.viewport());
         let view = AnyView::new(self.app.view());
         let mut widgets = Vec::new();
         view.build(cx, &mut widgets);
@@ -738,6 +745,11 @@ impl<A: App> ImperativeApp for ViewAdapter<A> {
 
     fn update(&mut self, cx: &mut Cx<'_, A::Message>, message: A::Message) {
         self.handle(message);
+        self.reconcile(cx);
+    }
+
+    fn viewport_changed(&mut self, cx: &mut Cx<'_, A::Message>) {
+        self.app.viewport_changed(cx.viewport());
         self.reconcile(cx);
     }
 

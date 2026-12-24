@@ -560,3 +560,38 @@ fn a_timer_sends_its_message_when_it_is_due() {
     let label = widgets.cast::<Label>(widgets.root().expect("root"));
     assert_eq!(widgets.widget(label).text(), "11");
 }
+
+/// Shows the width of its viewport.
+#[derive(Default)]
+struct Measured(f32);
+
+impl App for Measured {
+    type Message = ();
+
+    fn update(&mut self, (): (), _: &mut Commands<()>) {}
+
+    fn view(&self) -> impl View<()> + use<> {
+        Label::new(&self.0.to_string())
+    }
+
+    fn viewport_changed(&mut self, (width, _): (f32, f32)) {
+        self.0 = width;
+    }
+}
+
+#[test]
+fn an_app_learns_its_viewport_before_its_view() {
+    let mut ui = SceneProxy::new();
+    ui.set_viewport(300.0, 200.0);
+    let mut app = ImperativeAdapter::new(ViewAdapter::new(Measured::default()));
+    app.start(&mut ui);
+    let shown = |app: &ImperativeAdapter<ViewAdapter<Measured>>| {
+        let widgets = app.widgets();
+        let label = widgets.cast::<Label>(widgets.root().expect("root"));
+        widgets.widget(label).text().to_owned()
+    };
+    assert_eq!(shown(&app), "300");
+    ui.set_viewport(500.0, 200.0);
+    app.viewport_changed(&mut ui);
+    assert_eq!(shown(&app), "500");
+}
