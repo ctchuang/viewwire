@@ -127,15 +127,6 @@ Messages stay in the app: the viewer receives layers and sends input,
 the same for every app. More in [Widgets](docs/widgets.md#views) and
 [Protocol](docs/protocol.md).
 
-## Keep in mind
-
-ViewWire is not RESTful. An app keeps a live session with each viewer
-connected to it: the scene graph, the app's state, and the connection stay
-in the server's memory for as long as the viewer is open, even when the
-user does nothing. A server therefore needs resources for every open
-viewer, as for a game server or a remote desktop, and does not scale like
-a stateless web service that forgets each request once it has answered.
-
 ## Acknowledgements
 
 ViewWire's widgets learn from other UI frameworks, but use none of their
