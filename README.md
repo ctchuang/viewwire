@@ -49,16 +49,30 @@ comes back.
 
 ```mermaid
 block-beta
-    columns 7
-    app["App state"] space:2 widgets["Widgets"] space:2 scene["Scene graph"]
-    space:7
-    message["Message"] space:2 input["Input"] space:2 viewer["Viewer"]
+    columns 11
+    block:server:7
+        columns 7
+        serverTitle["Server"]:7
+        app["App state"] space:2 widgets["Widgets"] space:2 scene["Scene graph"]
+        space:7
+        message["Message"] space:6
+    end
+    space:2
+    block:device:2
+        columns 1
+        deviceTitle["User's device"]
+        viewer["Viewer"]
+        space
+        input["Input"]
+    end
     app -- "view: build, reconcile" --> widgets
     widgets -- "layers" --> scene
     scene -- "transaction" --> viewer
     viewer -- "the user acts" --> input
     input -- "to its widget" --> message
     message -- "update" --> app
+    classDef title fill:none,stroke:none,font-weight:bold
+    class serverTitle,deviceTitle title
 ```
 
 - **view**: the app describes its widgets for its state.
