@@ -11,6 +11,10 @@ a one-line summary.
 
 ### Added
 
+- The launcher keeps the cards, the controls, and the list in a folder,
+  Demo, as on a tablet: tapping its icon opens a panel with their icons
+  over the dimmed home screen, and a tap outside closes it. The
+  calculator's icon shows the four operators.
 - The web display shows a message over the scene while its connection
   is lost, and dims the scene, which stays on screen but does not
   respond; the message goes when the display has connected again.

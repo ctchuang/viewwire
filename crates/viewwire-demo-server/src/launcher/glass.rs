@@ -87,7 +87,7 @@ impl Icon {
     /// Moves the glass's lighting to a highlight at `highlight`, in fractions
     /// of the icon's size, under the pointer's stronger light if `lit`.
     fn light(&self, ui: &mut SceneProxy, highlight: [f32; 2], lit: bool, transition: Transition) {
-        let color = hex(ENTRIES[self.index].color);
+        let color = hex(self.item.color());
         let layers = self.layers();
         ui.animate(
             layers.dome,
@@ -122,29 +122,29 @@ fn normalize([x, y, z]: [f32; 3]) -> [f32; 3] {
     [x / length, y / length, z / length]
 }
 
-/// An icon's tile for `entry`: its face under a lens, the dome's lighting,
+/// An icon's tile in `color`, with the layers of `content` on it: its face under a lens, the dome's lighting,
 /// the edge that glass reflects more of, the light the dome focuses on the far
 /// side, the dome's reflection of the light, and the band of light, which
 /// sweeps across `delay_ms` after the first icon's. Returns the tile, the
 /// reflection, and the focused light.
 pub(super) fn glass_tile(
     ui: &mut SceneProxy,
-    entry: &Entry,
+    color: u32,
+    content: &[LayerId],
     delay_ms: u32,
 ) -> (LayerId, LayerId, LayerId) {
     let whole = rect(0.0, 0.0, TILE_SIZE, TILE_SIZE);
     let layer = |props: Props| props.frame(whole).corner_radius(TILE_CORNER_RADIUS);
     let face = ui.create_layer(
         layer(Props::new())
-            .background_color(hex(entry.color))
+            .background_color(hex(color))
             .subtree_effect(SubtreeEffect::lens(LENS_STRENGTH)),
     );
-    let glyphs = glyph_layers(ui, entry.face);
-    ui.set_children(face, &glyphs);
+    ui.set_children(face, content);
     let rim = ui.create_layer(layer(Props::new()).background_gradient(rim_gradient()));
     let caustic = ui.create_layer(
         layer(Props::new())
-            .background_gradient(caustic_gradient(DOME_LIGHT, hex(entry.color), false))
+            .background_gradient(caustic_gradient(DOME_LIGHT, hex(color), false))
             .blend_mode(BlendMode::Add),
     );
     let dome =

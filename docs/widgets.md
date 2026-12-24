@@ -180,7 +180,10 @@ measures and places its children its own way.
   whole screen the icons in rows above `Particles`, with the photo as the
   screen's background. Each `Icon` widget makes the layers of its glass,
   and lights up and wobbles under the pointer by itself. The app is a
-  view of which app is in the slot and whether it is closing. The
+  view of which app is in the slot, whether it is closing, and whether
+  the folder of demos is open: the folder's panel is always there, and
+  its style, animated, shrinks it into the folder's icon and hides it
+  while the folder is closed. The
   `AppView` is keyed by each opening, and enters from the tapped icon
   with `.enter_from`, over a copy of the icon that a custom widget moves
   as its view says; the particles burst while an app runs, and a timer

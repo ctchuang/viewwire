@@ -3,6 +3,11 @@
 //! in an `AppView`, inside the launcher's own scene graph, so the launcher
 //! stays in control of the screen.
 //!
+//! The demos are in a folder, as on a tablet: its icon shows a small tile
+//! for each app in it, and tapping it opens a panel with their icons over
+//! the dimmed home screen. A tap outside the panel closes it. The folder
+//! stays open under an app opened from it, so Home returns to it.
+//!
 //! An app grows out of its icon when it opens and shrinks back into it when
 //! it closes. A copy of the icon grows and shrinks with the app beneath it,
 //! so the icon's color fills the space while the app fades in or out.
@@ -139,11 +144,66 @@ const ENTRIES: [Entry; 4] = [
     },
 ];
 
+/// What an icon stands for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Item {
+    /// The app at this index of [`ENTRIES`].
+    App(usize),
+    /// The folder of demos.
+    Folder,
+}
+
+impl Item {
+    fn name(self) -> &'static str {
+        match self {
+            Item::App(index) => ENTRIES[index].name,
+            Item::Folder => FOLDER_NAME,
+        }
+    }
+
+    /// The color of its tile.
+    fn color(self) -> u32 {
+        match self {
+            Item::App(index) => ENTRIES[index].color,
+            Item::Folder => FOLDER_COLOR,
+        }
+    }
+}
+
+/// The icons on the home screen, in order.
+const HOME: [Item; 2] = [Item::App(0), Item::Folder];
+const FOLDER_NAME: &str = "Demo";
+/// The apps in the folder, in order.
+const FOLDER_APPS: [usize; 3] = [1, 2, 3];
+/// A gray glass, as a folder's tile is on a tablet.
+const FOLDER_COLOR: u32 = 0x8a93a3;
+/// The folder's panel when it is open: white glass over the dimmed home
+/// screen.
+const FOLDER_PANEL_COLOR: Color = rgba(1.0, 1.0, 1.0, 0.16);
+const FOLDER_SCRIM_COLOR: Color = rgba(0.0, 0.0, 0.0, 0.45);
+const FOLDER_PANEL_RADIUS: f32 = 0.36 * TILE_SIZE;
+/// Space between the panel's edge and its icons.
+const FOLDER_PADDING: f32 = 0.42 * TILE_SIZE;
+/// At most this many icons in a row of the panel.
+const FOLDER_COLUMNS: usize = 3;
+/// The height of the folder's name above its panel.
+const FOLDER_TITLE_HEIGHT: f32 = 0.7 * TILE_SIZE;
+const FOLDER_TITLE_FONT_SIZE: f32 = 0.34 * TILE_SIZE;
+const FOLDER_MS: u32 = 320;
+/// The small tiles on the folder's icon: their size and the space between
+/// them, two to a row, near the middle, where the glass bends them least.
+const SMALL_TILE_SIZE: f32 = 0.26 * TILE_SIZE;
+const SMALL_TILE_GAP: f32 = 0.08 * TILE_SIZE;
+
 /// What the launcher's widgets and timers send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Msg {
-    /// Icon `index` was tapped.
+    /// The icon of app `index` was tapped.
     Open(usize),
+    /// The folder's icon was tapped.
+    OpenFolder,
+    /// The open folder was tapped outside its panel.
+    CloseFolder,
     /// The Home button was tapped.
     Home,
     /// The copy of a closing app's icon was tapped: it lies over the icon
@@ -173,6 +233,7 @@ struct Slot {
 enum Part {
     Particles,
     Home,
+    Folder,
     Zoom,
     Slot(u64),
     Bar,
@@ -188,6 +249,9 @@ pub struct Launcher {
     /// The last app opened: the bar keeps its name, and the home screen
     /// zooms about its icon, after it closes.
     last: Option<usize>,
+    /// Whether the folder is open. It stays open under an app opened from
+    /// it, so that Home returns to it.
+    folder_open: bool,
 }
 
 impl Launcher {
@@ -231,7 +295,11 @@ impl Launcher {
     /// app runs, centered on the app's icon, as if the display were flying
     /// into it.
     fn home(&self) -> impl View<Msg> + use<> {
-        let icons: Vec<Icon> = (0..ENTRIES.len()).map(Icon::new).collect();
+        let icons: Vec<Icon> = HOME
+            .iter()
+            .enumerate()
+            .map(|(order, &item)| Icon::new(item, order))
+            .collect();
         let running = self.running_index().is_some();
         let style = match self.last {
             None => Style::new(),
@@ -257,6 +325,65 @@ impl Launcher {
             .style(style)
             .animate(transition)
             .children(icons)
+    }
+
+    /// The open folder, over the home screen, which it dims: its name, and
+    /// below it a panel with the icons of its apps, which grows out of the
+    /// folder's icon and shrinks back into it. While an app runs it comes
+    /// toward the display and fades as the home screen does, so that Home
+    /// returns to the open folder.
+    fn folder(&self) -> impl View<Msg> + use<> {
+        let running = self.running_index().is_some();
+        let shown = self.folder_open && !running;
+        let mut style = Style::new()
+            .background_color(FOLDER_SCRIM_COLOR)
+            .opacity(if shown { 1.0 } else { 0.0 });
+        if let Some(index) = self.last.filter(|_| self.folder_open) {
+            let scale = if running { HOME_ZOOM } else { 1.0 };
+            style = style.transform(home_transform(
+                self.viewport,
+                tile_rect(self.viewport, index),
+                scale,
+            ));
+        }
+        let transition = if running {
+            Transition::new(OPEN_MS, ZOOM_EASING)
+        } else if self.slot.is_some() {
+            Transition::new(CLOSE_MS, ZOOM_EASING)
+        } else {
+            Transition::new(FOLDER_MS, ZOOM_EASING)
+        };
+        let closed = fit(
+            folder_panel(self.viewport),
+            home_tile_rect(self.viewport, Item::Folder),
+        );
+        let title = Label::new(FOLDER_NAME)
+            .font(Font::new("sans-serif", FOLDER_TITLE_FONT_SIZE).weight(600))
+            .align(HorizontalAlignment::Center)
+            .color(hex(0xffffff));
+        let icons: Vec<Icon> = FOLDER_APPS
+            .iter()
+            .enumerate()
+            .map(|(order, &index)| Icon::new(Item::App(index), order))
+            .collect();
+        let panel = FolderPanel
+            .style(
+                Style::new()
+                    .background_color(FOLDER_PANEL_COLOR)
+                    .corner_radius(FOLDER_PANEL_RADIUS)
+                    .transform(if self.folder_open {
+                        Transform::IDENTITY
+                    } else {
+                        closed
+                    }),
+            )
+            .animate(Transition::new(FOLDER_MS, ZOOM_EASING))
+            .children(icons);
+        FolderScreen::default()
+            .sizing(Sizing::FILL)
+            .style(style)
+            .animate(transition)
+            .children((title, panel))
     }
 
     /// The copy of the app's icon, which grows with an opening app and
@@ -350,10 +477,88 @@ fn slot_frame((width, height): (f32, f32)) -> Rect {
     rect(0.0, BAR_HEIGHT, width, (height - BAR_HEIGHT).max(0.0))
 }
 
-/// Where the tile of icon `index` is in a viewport `width` wide.
-fn tile_rect((width, _): (f32, f32), index: usize) -> Rect {
-    let (x, y) = grid_positions(width, ENTRIES.len())[index];
+/// Where the tile of app `index`'s icon is in a viewport: on the home
+/// screen, or in the folder's panel.
+fn tile_rect(viewport: (f32, f32), index: usize) -> Rect {
+    match FOLDER_APPS.iter().position(|&app| app == index) {
+        Some(position) => folder_tile_rect(viewport, position),
+        None => home_tile_rect(viewport, Item::App(index)),
+    }
+}
+
+/// Where the tile of `item`'s icon is on the home screen.
+fn home_tile_rect((width, _): (f32, f32), item: Item) -> Rect {
+    let place = HOME
+        .iter()
+        .position(|&other| other == item)
+        .expect("on the home screen");
+    let (x, y) = grid_positions(width, HOME.len())[place];
     rect(x, y, TILE_SIZE, TILE_SIZE)
+}
+
+/// How many icons the folder's panel has in a row, in a viewport `width`
+/// wide: up to [`FOLDER_COLUMNS`], fewer on a narrow screen.
+fn folder_columns(width: f32) -> usize {
+    let available = (width - 2.0 * FOLDER_PADDING).max(0.0);
+    let fit = ((available + COLUMN_GAP) / (TILE_SIZE + COLUMN_GAP)).floor() as usize;
+    fit.clamp(1, FOLDER_COLUMNS.min(FOLDER_APPS.len()))
+}
+
+/// The folder's panel, in the middle of the viewport.
+fn folder_panel((width, height): (f32, f32)) -> Rect {
+    let columns = folder_columns(width);
+    let rows = FOLDER_APPS.len().div_ceil(columns);
+    let panel_width =
+        2.0 * FOLDER_PADDING + columns as f32 * TILE_SIZE + (columns - 1) as f32 * COLUMN_GAP;
+    let panel_height = 2.0 * FOLDER_PADDING
+        + rows as f32 * (TILE_SIZE + LABEL_HEIGHT)
+        + (rows - 1) as f32 * ROW_GAP;
+    rect(
+        ((width - panel_width) / 2.0).max(0.0),
+        ((height - panel_height) / 2.0).max(FOLDER_TITLE_HEIGHT),
+        panel_width,
+        panel_height,
+    )
+}
+
+/// Where the tile of the folder's icon number `position` is in a viewport,
+/// while the folder is open.
+fn folder_tile_rect(viewport: (f32, f32), position: usize) -> Rect {
+    let panel = folder_panel(viewport);
+    let columns = folder_columns(viewport.0);
+    let (row, column) = (position / columns, position % columns);
+    rect(
+        panel.x + FOLDER_PADDING + column as f32 * (TILE_SIZE + COLUMN_GAP),
+        panel.y + FOLDER_PADDING + row as f32 * (TILE_SIZE + LABEL_HEIGHT + ROW_GAP),
+        TILE_SIZE,
+        TILE_SIZE,
+    )
+}
+
+/// The small tiles on the folder's icon, one per app in the folder, in its
+/// color, two to a row.
+fn small_tiles(ui: &mut SceneProxy) -> Vec<LayerId> {
+    let inset = (TILE_SIZE - 2.0 * SMALL_TILE_SIZE - SMALL_TILE_GAP) / 2.0;
+    let pitch = SMALL_TILE_SIZE + SMALL_TILE_GAP;
+    FOLDER_APPS
+        .iter()
+        .enumerate()
+        .map(|(position, &index)| {
+            let (row, column) = ((position / 2) as f32, (position % 2) as f32);
+            ui.create_layer(
+                Props::new()
+                    .frame(rect(
+                        inset + column * pitch,
+                        inset + row * pitch,
+                        SMALL_TILE_SIZE,
+                        SMALL_TILE_SIZE,
+                    ))
+                    .background_color(hex(ENTRIES[index].color))
+                    .corner_radius(0.225 * SMALL_TILE_SIZE)
+                    .pointer_transparent(true),
+            )
+        })
+        .collect()
 }
 
 /// The top-left corners of `count` icons on a screen `width` wide. As on a
@@ -443,6 +648,8 @@ impl App for Launcher {
     fn update(&mut self, message: Msg, commands: &mut Commands<Msg>) {
         match message {
             Msg::Open(index) => self.open(index),
+            Msg::OpenFolder => self.folder_open = true,
+            Msg::CloseFolder => self.folder_open = false,
             Msg::Reopen => {
                 if let Some(slot) = self.slot.filter(|slot| slot.closing) {
                     self.open(slot.index);
@@ -485,6 +692,7 @@ impl App for Launcher {
             .sizing(Sizing::FILL);
         let mut parts: Vec<(Part, AnyView<Msg>)> = vec![
             (Part::Home, AnyView::new(self.home())),
+            (Part::Folder, AnyView::new(self.folder())),
             (Part::Zoom, AnyView::new(self.zoom())),
         ];
         if let Some(slot) = self.slot {

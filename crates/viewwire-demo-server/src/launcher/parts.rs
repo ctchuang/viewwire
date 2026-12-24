@@ -102,6 +102,102 @@ impl WidgetView<Msg> for HomeScreen {
     fn reconcile_widget(&self, _previous: &Self, _widget: &mut WidgetMut<'_, HomeScreen, Msg>) {}
 }
 
+/// Covers the home screen while the folder is open: its children are the
+/// folder's name and its panel, which it places in the middle. A tap
+/// outside the panel sends [`Msg::CloseFolder`].
+#[derive(Default)]
+pub(super) struct FolderScreen {
+    press: Press,
+}
+
+impl Widget<Msg> for FolderScreen {
+    fn measure(&mut self, cx: &mut LayoutCx<'_, Msg>, constraints: Constraints) -> Size {
+        let size = constraints.max;
+        let panel = folder_panel((size.width, size.height));
+        let children = cx.children();
+        cx.measure(
+            children[0],
+            Constraints::tight(Size::new(size.width, FOLDER_TITLE_HEIGHT)),
+        );
+        cx.measure(
+            children[1],
+            Constraints::tight(Size::new(panel.width, panel.height)),
+        );
+        size
+    }
+
+    fn place(&mut self, cx: &mut LayoutCx<'_, Msg>, size: Size) {
+        let panel = folder_panel((size.width, size.height));
+        let children = cx.children();
+        cx.place(children[0], 0.0, panel.y - FOLDER_TITLE_HEIGHT);
+        cx.place(children[1], panel.x, panel.y);
+    }
+
+    fn pointer(&mut self, cx: &mut EventCx<'_, Msg>, event: &WidgetPointer) -> Response {
+        match self.press.pointer(event) {
+            Some(PressChange::Pressed) => Response::Capture,
+            Some(PressChange::Released { tapped }) => {
+                let (width, height) = cx.ui().viewport();
+                let panel = folder_panel((width, height));
+                let inside = (panel.x..panel.x + panel.width).contains(&event.x)
+                    && (panel.y..panel.y + panel.height).contains(&event.y);
+                if tapped && !inside {
+                    cx.send(Msg::CloseFolder);
+                }
+                Response::Handled
+            }
+            None => Response::Ignored,
+        }
+    }
+}
+
+impl OneWidget for FolderScreen {}
+
+impl WidgetView<Msg> for FolderScreen {
+    type Widget = FolderScreen;
+
+    fn make_widget(&self) -> FolderScreen {
+        FolderScreen::default()
+    }
+
+    fn reconcile_widget(&self, _previous: &Self, _widget: &mut WidgetMut<'_, FolderScreen, Msg>) {}
+}
+
+/// The folder's panel: the icons of its apps in rows, as
+/// [`folder_tile_rect`] places them on the screen.
+pub(super) struct FolderPanel;
+
+impl Widget<Msg> for FolderPanel {
+    fn measure(&mut self, cx: &mut LayoutCx<'_, Msg>, constraints: Constraints) -> Size {
+        let size = constraints.max;
+        for child in cx.children() {
+            cx.measure(child, Constraints::loose(size));
+        }
+        size
+    }
+
+    fn place(&mut self, cx: &mut LayoutCx<'_, Msg>, _size: Size) {
+        let viewport = cx.ui().viewport();
+        let panel = folder_panel(viewport);
+        for (position, child) in cx.children().into_iter().enumerate() {
+            let tile = folder_tile_rect(viewport, position);
+            cx.place(child, tile.x - panel.x, tile.y - panel.y);
+        }
+    }
+}
+
+impl OneWidget for FolderPanel {}
+
+impl WidgetView<Msg> for FolderPanel {
+    type Widget = FolderPanel;
+
+    fn make_widget(&self) -> FolderPanel {
+        FolderPanel
+    }
+
+    fn reconcile_widget(&self, _previous: &Self, _widget: &mut WidgetMut<'_, FolderPanel, Msg>) {}
+}
+
 /// The layers of an icon, made when it is mounted.
 pub(super) struct IconLayers {
     /// The glass tile; the label is beneath it.
@@ -112,11 +208,15 @@ pub(super) struct IconLayers {
     pub(super) caustic: LayerId,
 }
 
-/// An app's icon: a glass tile with the app's glyph, and its name below.
-/// It sends [`Msg::Open`] when tapped, and lights up and wobbles under the
-/// pointer (see `glass.rs`).
+/// The icon of an app or of the folder: a glass tile with the app's
+/// glyphs, or small tiles for the apps in the folder, and its name below.
+/// It sends [`Msg::Open`] or [`Msg::OpenFolder`] when tapped, and lights
+/// up and wobbles under the pointer (see `glass.rs`).
 pub(super) struct Icon {
-    pub(super) index: usize,
+    pub(super) item: Item,
+    /// Its place among the icons shown with it, which staggers the band
+    /// of light that sweeps across them.
+    order: usize,
     pub(super) layers: Option<IconLayers>,
     pub(super) press: Press,
     /// Whether the pointer is over the tile, lighting it.
@@ -124,9 +224,10 @@ pub(super) struct Icon {
 }
 
 impl Icon {
-    pub(super) fn new(index: usize) -> Icon {
+    pub(super) fn new(item: Item, order: usize) -> Icon {
         Icon {
-            index,
+            item,
+            order,
             layers: None,
             press: Press::new(),
             hovered: false,
@@ -150,13 +251,17 @@ impl Icon {
 
 impl Widget<Msg> for Icon {
     fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
-        let entry = &ENTRIES[self.index];
-        let (tile, dome, caustic) = glass_tile(ui, entry, self.index as u32 * SHINE_STAGGER_MS);
+        let content = match self.item {
+            Item::App(index) => glyph_layers(ui, ENTRIES[index].face),
+            Item::Folder => small_tiles(ui),
+        };
+        let delay = self.order as u32 * SHINE_STAGGER_MS;
+        let (tile, dome, caustic) = glass_tile(ui, self.item.color(), &content, delay);
         let label = ui.create_layer(
             Props::new()
                 .frame(rect(0.0, TILE_SIZE, TILE_SIZE, LABEL_HEIGHT))
                 .text(
-                    Text::new(entry.name)
+                    Text::new(self.item.name())
                         .font(Font::new("sans-serif", LABEL_FONT_SIZE))
                         .align(HorizontalAlignment::Center),
                 )
@@ -190,7 +295,10 @@ impl Widget<Msg> for Icon {
             Some(PressChange::Released { tapped }) => {
                 self.show_pressed(cx.ui(), false);
                 if tapped {
-                    cx.send(Msg::Open(self.index));
+                    cx.send(match self.item {
+                        Item::App(index) => Msg::Open(index),
+                        Item::Folder => Msg::OpenFolder,
+                    });
                 }
                 Response::Handled
             }
@@ -211,7 +319,7 @@ impl WidgetView<Msg> for Icon {
     type Widget = Icon;
 
     fn make_widget(&self) -> Icon {
-        Icon::new(self.index)
+        Icon::new(self.item, self.order)
     }
 
     fn reconcile_widget(&self, _previous: &Self, _widget: &mut WidgetMut<'_, Icon, Msg>) {}

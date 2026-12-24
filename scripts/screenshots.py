@@ -108,15 +108,17 @@ REVISION_TOLERANCE = 1
 
 # Where the launcher puts things in the viewport above.
 CALCULATOR_ICON = (106, 106)
-CARDS_ICON = (251, 106)
+# The folder of demos, and its apps' icons once it is open.
+FOLDER_ICON = (251, 106)
+CARDS_ICON = (205, 248)
 CALCULATOR_KEYS = {"7": (224, 278), "8": (308, 278), "×": (476, 278), "=": (476, 478)}
 CARD = (350, 300)
-CONTROLS_ICON = (396, 106)
+CONTROLS_ICON = (350, 248)
 # The red slider's knob, and the end of its track.
 RED_KNOB = (308, 253)
 RED_END = (420, 253)
 INVERT_TOGGLE = (480, 393)
-LIST_ICON = (541, 106)
+LIST_ICON = (495, 248)
 # Over the list's rows.
 LIST_ROWS = (350, 500)
 
@@ -174,6 +176,11 @@ class Wheel:
     dy: float
 
 
+def from_folder(icon):
+    """Opens the folder and then the app whose icon is at `icon` in it."""
+    return [Click(*FOLDER_ICON), Wait(800), Click(*icon)]
+
+
 def key(label):
     return Click(*CALCULATOR_KEYS[label])
 
@@ -191,10 +198,11 @@ SCENES = {
         key("="),
         Wait(500),
     ],
-    "cards": [Wait(500), Click(*CARDS_ICON), Wait(1500), Click(*CARD), Wait(1500)],
+    "folder": [Wait(500), Click(*FOLDER_ICON), Wait(800)],
+    "cards": [Wait(500), *from_folder(CARDS_ICON), Wait(1500), Click(*CARD), Wait(1500)],
     "slider": [
         Wait(500),
-        Click(*CONTROLS_ICON),
+        *from_folder(CONTROLS_ICON),
         Wait(1500),
         Press(*RED_KNOB),
         Move((RED_KNOB[0] + RED_END[0]) / 2, RED_KNOB[1]),
@@ -202,11 +210,11 @@ SCENES = {
         Release(),
         Wait(500),
     ],
-    "toggle": [Wait(500), Click(*CONTROLS_ICON), Wait(1500), Click(*INVERT_TOGGLE), Wait(500)],
+    "toggle": [Wait(500), *from_folder(CONTROLS_ICON), Wait(1500), Click(*INVERT_TOGGLE), Wait(500)],
     # The rows scrolled, and clipped to the list's rounded corners.
     "list": [
         Wait(500),
-        Click(*LIST_ICON),
+        *from_folder(LIST_ICON),
         Wait(1500),
         Move(*LIST_ROWS),
         Wheel(0, 250),

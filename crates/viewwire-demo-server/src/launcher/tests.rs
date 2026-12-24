@@ -151,6 +151,13 @@ impl Harness {
             .collect()
     }
 
+    /// Taps the folder's icon on the home screen.
+    fn open_folder(&mut self) {
+        let tile = home_tile_rect(self.ui.viewport(), Item::Folder);
+        self.tap_at((tile.x + tile.width / 2.0, tile.y + tile.height / 2.0));
+        assert!(self.launcher().folder_open);
+    }
+
     fn tap_text(&mut self, content: &str) {
         let found = self.find_text(content);
         assert_eq!(found.len(), 1, "{content}: {found:?}");
@@ -159,10 +166,12 @@ impl Harness {
 }
 
 #[test]
-fn home_shows_an_icon_per_app() {
+fn home_shows_the_calculator_and_the_folder() {
     let harness = Harness::new();
     assert_eq!(harness.find_text("Calculator").len(), 1);
-    assert_eq!(harness.find_text("Cards").len(), 1);
+    assert_eq!(harness.find_text("Demo").len(), 1);
+    // The folder's apps are hidden until it is opened.
+    assert!(harness.find_text("Cards").is_empty());
     // The bar is hidden.
     assert!(harness.find_text("‹ Home").is_empty());
 }
@@ -205,17 +214,18 @@ fn tapping_an_icon_opens_the_app_and_home_returns() {
     assert_eq!(harness.launcher().running(), None);
     assert_eq!(harness.ui.layer_count(), home_layers);
     assert_eq!(harness.scene.layer_count(), home_layers);
-    assert_eq!(harness.find_text("Cards").len(), 1);
+    assert_eq!(harness.find_text("Demo").len(), 1);
 }
 
 #[test]
 fn apps_can_be_opened_one_after_another() {
     let mut harness = Harness::new();
+    harness.open_folder();
     harness.tap_text("3D");
     assert_eq!(harness.launcher().running(), Some("Cards"));
     harness.tap_text("‹ Home");
-    harness.tap_text("Calculator");
-    assert_eq!(harness.launcher().running(), Some("Calculator"));
+    harness.tap_text("\u{2261}");
+    assert_eq!(harness.launcher().running(), Some("Controls"));
     assert_eq!(harness.scene.layer_count(), harness.ui.layer_count());
 }
 
@@ -310,7 +320,8 @@ fn opening_an_app_removes_one_still_closing() {
     let mut harness = Harness::new();
     harness.finish_closing = false;
     let home_layers = harness.ui.layer_count();
-    harness.tap_text("Calculator");
+    harness.open_folder();
+    harness.tap_text("\u{2261}");
     harness.tap_text("‹ Home");
     assert!(harness.launcher().closing());
     harness.tap_text("3D");
@@ -318,6 +329,7 @@ fn opening_an_app_removes_one_still_closing() {
     assert_eq!(harness.launcher().running(), Some("Cards"));
     // Only the cards remain, as if they had been opened first.
     let mut fresh = Harness::new();
+    fresh.open_folder();
     fresh.tap_text("3D");
     assert_eq!(harness.ui.layer_count(), fresh.ui.layer_count());
     assert_eq!(harness.scene.layer_count(), fresh.ui.layer_count());
@@ -398,13 +410,13 @@ fn particles_move_on_the_home_screen_and_rest_while_an_app_runs() {
     // The background's vignette and each icon's rim, reflection, and
     // band of light are gradients too; the light the dome focuses is
     // clear until a mouse lights it, so it is not drawn.
-    assert_eq!(glows, 1 + PARTICLE_COUNT + 3 * ENTRIES.len());
+    assert_eq!(glows, 1 + PARTICLE_COUNT + 3 * HOME.len());
     // The icons are drawn over them.
     let first_glow = out
         .iter()
         .position(|command| matches!(command, DrawCommand::Gradient { .. }));
     let first_icon = out.iter().position(
-        |command| matches!(command, DrawCommand::Text { text, .. } if text.content == "3D"),
+        |command| matches!(command, DrawCommand::Text { text, .. } if text.content == "Calculator"),
     );
     assert!(first_glow < first_icon);
 
@@ -428,7 +440,7 @@ fn icons_are_under_glass_that_shines_every_half_minute() {
             _ => None,
         })
         .collect();
-    assert_eq!(lenses, [LENS_STRENGTH; ENTRIES.len()]);
+    assert_eq!(lenses, [LENS_STRENGTH; HOME.len()]);
     // The first icon's band of light.
     let shine = |time: f64| {
         let mut out = Vec::new();
@@ -590,7 +602,7 @@ fn icons_let_the_background_show_through() {
             })
             .collect::<Vec<f32>>()
     };
-    assert_eq!(opacities(&harness), [ICON_OPACITY; ENTRIES.len()]);
+    assert_eq!(opacities(&harness), [ICON_OPACITY; HOME.len()]);
     // A pressed icon is dimmer still, and comes back when released.
     let tile = tile_rect(harness.ui.viewport(), 0);
     let (x, y) = (tile.x + 10.0, tile.y + 10.0);
@@ -666,9 +678,9 @@ fn each_finger_presses_its_own_icon() {
             .and_then(LayerId::from_wire),
     };
     let calculator = harness.find_text("Calculator")[0];
-    let cards = harness.find_text("3D")[0];
+    let folder = harness.find_text("Demo")[0];
     let down_1 = event(&harness, PointerPhase::Down, 1, calculator);
-    let down_2 = event(&harness, PointerPhase::Down, 2, cards);
+    let down_2 = event(&harness, PointerPhase::Down, 2, folder);
     harness.app.pointer(&mut harness.ui, &down_1);
     harness.app.pointer(&mut harness.ui, &down_2);
     // The second finger is lifted away from its icon, so it opens nothing;
@@ -676,6 +688,7 @@ fn each_finger_presses_its_own_icon() {
     let up_2 = event(&harness, PointerPhase::Up, 2, calculator);
     harness.app.pointer(&mut harness.ui, &up_2);
     assert_eq!(harness.launcher().running(), None);
+    assert!(!harness.launcher().folder_open);
     let up_1 = event(&harness, PointerPhase::Up, 1, calculator);
     harness.app.pointer(&mut harness.ui, &up_1);
     harness.sync();
@@ -703,7 +716,7 @@ fn the_pointer_can_move_over_a_closing_app() {
     harness.end_closing();
     harness.apply();
     assert!(!harness.launcher().closing());
-    assert_eq!(harness.find_text("Cards").len(), 1);
+    assert_eq!(harness.find_text("Demo").len(), 1);
 }
 
 #[test]
@@ -743,4 +756,69 @@ fn a_running_app_follows_the_viewport_without_moving_the_copy_again() {
     harness.tap_text("‹ Home");
     assert!(harness.find_text("=").is_empty());
     assert_eq!(harness.find_text("\u{f7}").len(), 1);
+}
+
+#[test]
+fn the_folder_opens_over_the_home_screen_and_closes_when_tapped_outside() {
+    let mut harness = Harness::new();
+    let viewport = harness.ui.viewport();
+    harness.open_folder();
+    // Its name is above the panel, and its apps' icons are inside.
+    let panel = folder_panel(viewport);
+    assert_eq!(
+        harness.find_text("Demo").len(),
+        2,
+        "the icon's and the folder's"
+    );
+    for name in ["Cards", "Controls", "List"] {
+        let found = harness.find_text(name);
+        assert_eq!(found.len(), 1, "{name}");
+        let (x, y) = found[0];
+        assert!((panel.x..panel.x + panel.width).contains(&x), "{name}");
+        assert!((panel.y..panel.y + panel.height).contains(&y), "{name}");
+    }
+    // The icons under it cannot be pressed: a tap there closes the folder
+    // instead, but a tap on the panel between its icons does nothing.
+    harness.tap_at((panel.x + 4.0, panel.y + 4.0));
+    assert!(harness.launcher().folder_open);
+    harness.tap_text("Calculator");
+    assert!(!harness.launcher().folder_open);
+    assert_eq!(harness.launcher().running(), None);
+    assert!(harness.find_text("Cards").is_empty());
+    harness.tap_text("Calculator");
+    assert_eq!(harness.launcher().running(), Some("Calculator"));
+}
+
+#[test]
+fn an_app_in_the_folder_grows_out_of_its_icon_there_and_home_returns_to_the_folder() {
+    let mut harness = Harness::new();
+    harness.open_folder();
+    let tile = tile_rect(harness.ui.viewport(), 1);
+    assert_eq!(tile, folder_tile_rect(harness.ui.viewport(), 0));
+    let start = harness.now;
+    harness.press(harness.find_text("3D")[0]);
+    harness.apply();
+    assert_eq!(harness.launcher().running(), Some("Cards"));
+    // The copy of the icon starts on the icon in the folder.
+    let fills = harness.fills(ENTRIES[1].color, start);
+    assert!(fills.iter().any(|&fill| close_to(fill, tile)), "{fills:?}");
+    harness.now += 1000.0;
+    // The folder is hidden while the app runs, and is there again after.
+    assert!(harness.find_text("Demo").is_empty());
+    harness.tap_text("‹ Home");
+    assert!(harness.launcher().folder_open);
+    assert_eq!(harness.find_text("Cards").len(), 1);
+}
+
+#[test]
+fn the_folders_panel_fits_a_narrow_screen() {
+    assert_eq!(folder_columns(1000.0), 3);
+    assert_eq!(folder_columns(300.0), 1);
+    for viewport in [(1000.0, 700.0), (300.0, 600.0)] {
+        let panel = folder_panel(viewport);
+        assert!(panel.x >= 0.0 && panel.x + panel.width <= viewport.0);
+        let last = folder_tile_rect(viewport, FOLDER_APPS.len() - 1);
+        assert!(last.x + last.width <= panel.x + panel.width);
+        assert!(last.y + last.height <= panel.y + panel.height);
+    }
 }
