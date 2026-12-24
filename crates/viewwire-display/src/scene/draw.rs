@@ -68,7 +68,7 @@ impl Clip {
     /// layer's, or `None` if it is behind the eye.
     pub fn map(&self, x: f32, y: f32) -> Option<(f32, f32)> {
         let [cx, cy, _, w] = self.transform.project(x, y);
-        (w > 0.0).then(|| (cx / w, cy / w))
+        (w > 0.0).then_some((cx / w, cy / w))
     }
 
     /// Whether the point (`x`, `y`) of the clipping layer's coordinates is
