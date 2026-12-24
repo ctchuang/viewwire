@@ -866,6 +866,72 @@ An app as `update` and `view`, with messages as plain values, follows
 [Elm](https://guide.elm-lang.org/architecture/). The word "reconcile" is
 [React](https://react.dev/learn/preserving-and-resetting-state)'s.
 
+### Before and after
+
+The calculator shows the difference. In
+[version 0.2.0](https://github.com/wireos-dev/viewwire/blob/v0.2.0/crates/viewwire-demo-server/src/calculator/mod.rs)
+it kept a reference to every widget that could change, and brought them
+up to date by hand after each key:
+
+```rust
+pub struct Calculator {
+    engine: Engine,
+    display: Option<WidgetRef<Label>>,
+    keys: Vec<(Key, WidgetRef<Button<Key>>)>,
+}
+
+fn refresh(&mut self, cx: &mut Cx<'_, Key>) {
+    let text = self.engine.display().to_owned();
+    let mut display = cx.get(self.display.expect("started"));
+    display.set_text(&text);
+    display.set_font(display_font(&text));
+
+    let selected = self.engine.selected_operator();
+    for &(key, button) in &self.keys {
+        if let Key::Operator(operator) = key {
+            let style = if selected == Some(operator) {
+                SELECTED_OPERATOR_STYLE
+            } else {
+                OPERATOR_STYLE
+            };
+            cx.get(button).set_style(style);
+        }
+    }
+}
+
+fn update(&mut self, cx: &mut Cx<'_, Key>, key: Key) {
+    self.engine.press(key);
+    self.refresh(cx);
+}
+```
+
+As a view, its state is the engine alone, `update` only changes it, and
+what `refresh` did is part of describing the display and each key:
+
+```rust
+pub struct Calculator {
+    engine: Engine,
+}
+
+fn update(&mut self, key: Key) {
+    self.engine.press(key);
+}
+
+fn view(&self) -> impl View<Key> + use<> {
+    let text = self.engine.display();
+    let display = Label::new(text).font(display_font(text));
+    let selected = self.engine.selected_operator();
+    let keys = KEYS.map(|(key, text, cell)| {
+        cell.with(Button::new(text, style_for(key, selected)).on_tap(key))
+    });
+    // ...the screen, the grid, and the body that hold them.
+}
+```
+
+The code of the app itself, without its constants and tests, went from
+80 lines to 56, and that of the Controls app from 92 to 73. Either way,
+a key or a move of a slider sends the viewer the same few operations.
+
 ### Compared with Elm
 
 What an app author writes is close to the Elm architecture, which reached
