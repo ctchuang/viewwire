@@ -46,6 +46,8 @@ a one-line summary.
 - The functions given to `Slider::on_change` and `Toggle::on_change` must
   be `Sync`, since a slider or a toggle is now also a view, which is
   copied into its widget.
+- `.enter_from(style)` on a view: a widget that is built animates from
+  `style` to its own, so that it can grow or fade in.
 - Commands: an `App`'s `update` is given `Commands`, with which it asks
   for work outside its state; `commands.after(delay, message)` sends the
   app a message later.

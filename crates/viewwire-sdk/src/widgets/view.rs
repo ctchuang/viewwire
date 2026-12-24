@@ -145,6 +145,8 @@ pub struct Element<W, C> {
     style: Style,
     /// How changes to the style animate, if they do.
     transition: Option<Transition>,
+    /// What the style starts from when the widget is built.
+    enter: Option<Style>,
     children: C,
 }
 
@@ -156,6 +158,7 @@ impl<W, C> Element<W, C> {
             sizing: self.sizing,
             style: self.style,
             transition: self.transition,
+            enter: self.enter,
             children,
         }
     }
@@ -182,6 +185,17 @@ impl<W, C> Element<W, C> {
         self.transition = Some(transition);
         self
     }
+
+    /// When the widget is built, the properties that `from` names start
+    /// at its values, and animate to the style's with the transition given
+    /// to [`Element::animate`]: a widget that appears can grow, slide, or
+    /// fade in. Only properties that the style names too animate. To make
+    /// a widget appear again, give its view a new key, so that a new widget
+    /// is built.
+    pub fn enter_from(mut self, from: Style) -> Element<W, C> {
+        self.enter = Some(from);
+        self
+    }
 }
 
 /// What every description of one widget can be given.
@@ -205,6 +219,11 @@ pub trait ViewExt: OneWidget {
         self.element().animate(transition)
     }
 
+    /// See [`Element::enter_from`].
+    fn enter_from(self, from: Style) -> Element<Self, ()> {
+        self.element().enter_from(from)
+    }
+
     #[doc(hidden)]
     fn element(self) -> Element<Self, ()> {
         Element {
@@ -212,6 +231,7 @@ pub trait ViewExt: OneWidget {
             sizing: Sizing::FIT,
             style: Style::new(),
             transition: None,
+            enter: None,
             children: (),
         }
     }
@@ -249,6 +269,12 @@ impl<M: 'static, W: WidgetView<M>, C: View<M>> View<M> for Element<W, C> {
         }
         if self.style != Style::new() {
             cx.set_style(id, self.style.clone());
+        }
+        if let (Some(from), Some(transition)) = (&self.enter, self.transition) {
+            let to = self.style.named_in(from);
+            if to != Style::new() {
+                cx.animate_from(id, from.named_in(&to), to, transition);
+            }
         }
         let mut children = Vec::with_capacity(self.children.count());
         self.children.build(cx, &mut children);

@@ -3,7 +3,7 @@ use viewwire_viewer::Scene;
 use super::*;
 use crate::widgets::{
     Button, ButtonStyle, Column, Commands, Grid, ImperativeAdapter, Label, Length, Row, Slider,
-    SliderStyle, Spacer, Toggle, ToggleStyle, Widgets,
+    SliderStyle, Spacer, Stack, Toggle, ToggleStyle, Widgets,
 };
 use crate::{PointerEvent, PointerPhase, SceneGraphApp, SceneProxy, Transition, hex};
 
@@ -594,4 +594,46 @@ fn an_app_learns_its_viewport_before_its_view() {
     ui.set_viewport(500.0, 200.0);
     app.viewport_changed(&mut ui);
     assert_eq!(shown(&app), "500");
+}
+
+/// A panel that fades in when it appears.
+struct Appearing;
+
+impl App for Appearing {
+    type Message = ();
+
+    fn update(&mut self, (): (), _: &mut Commands<()>) {}
+
+    fn view(&self) -> impl View<()> + use<> {
+        Stack::new()
+            .sizing(Sizing::FILL)
+            .style(Style::new().background_color(hex(0x336699)).opacity(1.0))
+            .animate(Transition::new(1000, crate::easing::LINEAR))
+            .enter_from(Style::new().opacity(0.0).corner_radius(8.0))
+    }
+}
+
+#[test]
+fn a_widget_enters_from_the_style_it_is_given() {
+    let mut ui = SceneProxy::new();
+    let mut scene = Scene::new();
+    ui.set_viewport(100.0, 100.0);
+    ImperativeAdapter::new(ViewAdapter::new(Appearing)).start(&mut ui);
+    scene
+        .apply(&ui.take_transaction().unwrap(), 0.0)
+        .expect("valid");
+    let opacity = |now: f64| {
+        let mut commands = Vec::new();
+        scene.draw(now, &mut commands);
+        commands
+            .iter()
+            .find_map(|command| match command {
+                viewwire_viewer::DrawCommand::Fill { color, .. } => Some(color.alpha),
+                _ => None,
+            })
+            .unwrap_or(0.0)
+    };
+    assert_eq!(opacity(0.0), 0.0);
+    assert!((opacity(500.0) - 0.5).abs() < 1e-3, "{}", opacity(500.0));
+    assert_eq!(opacity(1000.0), 1.0);
 }

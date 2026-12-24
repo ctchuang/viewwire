@@ -110,6 +110,41 @@ impl Style {
     }
 }
 
+impl Style {
+    /// The properties of this style that `other` names too.
+    pub(crate) fn named_in(&self, other: &Style) -> Style {
+        let (this, other) = (&self.0, &other.0);
+        let mut named = Props::new();
+        macro_rules! keep {
+            ($($field:ident),+) => {
+                $(if other.$field.is_some() {
+                    named.$field = this.$field.clone();
+                })+
+            };
+        }
+        keep!(
+            frame,
+            opacity,
+            background_color,
+            text_color,
+            transform,
+            child_perspective,
+            shadow,
+            corner_radius,
+            text,
+            backface_visible,
+            child_light,
+            background_gradient,
+            blend_mode,
+            subtree_effect,
+            background_image,
+            pointer_transparent,
+            clips_children
+        );
+        Style(named)
+    }
+}
+
 impl From<Style> for Props {
     fn from(style: Style) -> Props {
         style.0
