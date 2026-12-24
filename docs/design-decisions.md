@@ -995,8 +995,8 @@ took two adapters and a box.
 - The way most apps should be written gets the shortest name, the one a
   newcomer finds first.
 - `ImperativeApp` names the style, not a use: it is the escape hatch for
-  whatever views cannot describe, not only animations, which is why the
-  launcher uses it today.
+  whatever views cannot describe, not only animations, though animations
+  were why the launcher used it until design decision 18.
 - `SceneGraphApp` is long and plainly low level, so it is not chosen by
   accident, and it uses ViewWire's term for the tree of layers.
 - Taking an `App` directly means an app author never meets the adapters.
@@ -1008,4 +1008,63 @@ took two adapters and a box.
 | Keeping `App` for the layers, and `ImperativeApp` and `DeclarativeApp` for the others | Clear, but the way most apps should be written would have the longest name |
 | A name about animation for `ImperativeApp` | Animation is only why the launcher needs it now; once views can start animations from given values, it may not |
 | `Program` or `Component` | An app is ViewWire's term for the role, and a component sounds like part of an app |
+
+## 18. An update asks for commands, and effects are state where they can be
+
+**Status:** Accepted\
+**Date:** 2026-12-24
+
+### Context
+
+The launcher was the last demo app that changed its widgets by hand. Its
+view needed what changing state alone did not give: an app that grows
+out of the icon that was tapped, so an animation that starts from a
+given value; particles that burst when an app opens, an effect that
+happens once; an app that starts and stops in an app view; and the
+removal of a closing app once its animation is over, so the passing of
+time.
+
+### Decision
+
+- `App::update` is given `&mut Commands<M>`. A command is work outside
+  the app that ends in a message to it. The first is
+  `after(delay, message)`, a timer, which the `ViewAdapter` keeps and
+  checks every 10 ms; a test makes the timers due at once with
+  `expire_timers`.
+- What looks like a one-off command is described as state when it can
+  be:
+  - `Particles::scattered(bool)`: the particles burst when it becomes
+    true, and gather back when it becomes false.
+  - `AppView::running(start)` runs its app from when its widget is built
+    until it is removed.
+  - `.enter_from(style)`: a widget that is built animates from `style`
+    to its own; a new key makes it appear again.
+- A message for something that can be undone first carries which one it
+  is for, such as the launcher's `Closed(opening)`, so that a stale one
+  is ignored.
+- `App::viewport_changed` tells the app its viewport, for what it places
+  by hand, such as the icon an app grows out of.
+
+### Rationale
+
+- State that describes an effect is reconciled like any other: a view
+  that says the same again does nothing, a test reads it from the app,
+  and nothing can be fired twice or forgotten. A command is kept for
+  what no state can describe, such as time passing.
+- As in Elm, where `update` returns a `Cmd`, the app performs no effect
+  itself: it asks, and hears back through a message, so `update` stays
+  easy to test.
+- A parameter, rather than a return value, means an app that asks for
+  nothing writes nothing in each branch of `update`.
+- The launcher's opening and closing are still the same choreography,
+  and it draws the same pixels as before.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Returning commands from `update`, as Elm's `Cmd` and iced's `Task` | Every branch would have to return one, even where nothing is asked for |
+| Handles to widgets in views, to call `burst` or `start` on them | Brings back the bookkeeping of changing widgets by hand that views remove |
+| Removal transitions in the framework, keeping a removed widget until its animation ends | More general, but the framework would need the same estimate of when an animation ends that the launcher makes; it may come later |
+| A transition per property of an element | The launcher fades its app on a stack around the app view instead, which needs nothing new |
 

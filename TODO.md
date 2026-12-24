@@ -84,21 +84,22 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [x] Views: an app describes its widgets for its state, and the widgets
   are reconciled with the description
   ([design decision 16](docs/design-decisions.md#16-apps-describe-their-widgets-as-views-reconciled-with-the-widget-tree)). (P1)
-- [ ] Views for the remaining widgets: images, particles, app views, and
-  layers. (P1)
+- [x] Views for particles and app views. (P1)
+- [ ] Views for the remaining widgets: images and layers. (P1)
 - [x] Keys for lists of views, so that a row keeps its widget when rows
   are inserted or reordered (`Keyed`). (P1)
 - [x] Animate the changes of a view's style (`.animate`). (P1)
-- [ ] Animations that start from a given value, and one-off commands such
-  as a burst of particles, from an app made of views, which the launcher
-  needs. (P2)
+- [x] Animations that start from a given value (`.enter_from`), commands
+  from `update` (`Commands::after`), and effects described as state,
+  such as a burst of particles, which the launcher needed
+  ([design decision 18](docs/design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)). (P2)
 - [ ] Skip reconciling a view whose inputs did not change. (P2)
 - [ ] Split an app into parts, each with its own state, messages,
   `update`, and `view`: a view that maps the messages of its widgets to
   the app's, such as `part.view().map(Msg::Part)`, as Elm's `Html.map`
   does. `update` is already a reducer and needs nothing new
   ([widgets](docs/widgets.md#compared-with-reducers)). (P2)
-- [ ] Write the launcher as views; the calculator, 3D cards, Controls,
+- [x] Write the launcher as views, as the calculator, 3D cards, Controls,
   and List apps are. (P2)
 - [ ] Drop property sets that repeat what was sent, and stop layout
   changes at widgets whose size is fixed (widget roadmap, item 3). (P2)

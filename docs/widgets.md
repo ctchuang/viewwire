@@ -332,7 +332,7 @@ the one below it:
 | Trait | The app writes | For |
 |---|---|---|
 | `App` | `update`, which changes its state, and `view`, which describes its widgets for that state (see [Views](#views)) | Most apps |
-| `ImperativeApp` | `start`, which builds its widgets, and `update`, which changes them itself | What views cannot describe yet, such as the launcher's choreographed animations |
+| `ImperativeApp` | `start`, which builds its widgets, and `update`, which changes them itself | What views cannot describe yet |
 | `SceneGraphApp` | The layers of the scene graph, through `SceneProxy`, and raw pointer events | Frameworks, and apps that draw everything themselves; a `Session` runs one |
 
 The names say how the app is written
@@ -435,7 +435,11 @@ What `update` cannot do by changing the state, it asks for with
 **commands**, as Elm's `update` returns a `Cmd`. The framework carries
 them out after `update` returns, and each ends in a message to the app.
 `commands.after(delay, msg)` sends `msg` after `delay`: an app that
-starts an animation the viewer plays learns that it is over. The app
+starts an animation the viewer plays learns that it is over. An effect
+that state can describe is not a command: particles burst because the
+state says they are scattered, and an app view runs its app while it is
+shown
+([design decision 18](design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)). The app
 holds no timer, so a test can make the timers due at once
 (`ViewAdapter::expire_timers`). A message for something that can be
 undone first, such as closing an app that the user opens again before it

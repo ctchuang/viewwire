@@ -41,8 +41,8 @@ a one-line summary.
 - `Toggle` flips on the viewer as soon as it is tapped, and its knob can
   be dragged across; the app hears where it settled.
 - The Controls app has a toggle that inverts the color.
-- The calculator, 3D cards, Controls, and List apps are written as views
-  of their state.
+- The launcher, calculator, 3D cards, Controls, and List apps are
+  written as views of their state.
 - The functions given to `Slider::on_change` and `Toggle::on_change` must
   be `Sync`, since a slider or a toggle is now also a view, which is
   copied into its widget.
@@ -53,7 +53,8 @@ a one-line summary.
   `style` to its own, so that it can grow or fade in.
 - Commands: an `App`'s `update` is given `Commands`, with which it asks
   for work outside its state; `commands.after(delay, message)` sends the
-  app a message later.
+  app a message later (design decision 18). `App::viewport_changed`
+  tells an app its viewport.
 - The app traits are named after how an app is written (design decision
   17): `App` is now `SceneGraphApp`, the lowest level, written with
   layers; `WidgetApp` is `ImperativeApp`, and `AppAdapter` is
