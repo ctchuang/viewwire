@@ -105,9 +105,7 @@ the same for every app. More in [Widgets](docs/widgets.md#views) and
 
 ## Try it
 
-The quickest way is the demo at <https://demo.wireos.dev/>: a launcher
-with a calculator, 3D cards, controls, and a long list, each running on
-the server and drawn by the viewer in your browser.
+The quickest way is the demo at <https://demo.wireos.dev/>.
 
 To run it yourself, you need Rust, the `wasm32-unknown-unknown` target,
 and the `wasm-bindgen` CLI at the version pinned in
@@ -139,7 +137,7 @@ a stateless web service that forgets each request once it has answered.
 
 ## Acknowledgements
 
-ViewWire's widgets learn from other UI frameworks, and use none of their
+ViewWire's widgets learn from other UI frameworks, but use none of their
 code. Describing widgets as views that are reconciled with a retained
 widget tree follows [Xilem](https://github.com/linebender/xilem); an app
 as `update` and `view` with plain messages follows
