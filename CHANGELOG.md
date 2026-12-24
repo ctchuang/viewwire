@@ -12,8 +12,10 @@ a one-line summary.
 ### Changed
 
 - `AppView` takes the type of its host's messages, `AppView<M>`.
-- The demo's launcher runs each app as a child process, started from the
-  server's own program with `--app`, instead of inside its own process.
+- The demo server starts a launcher process for each connection, and the
+  launcher starts a process for each app it opens, all from the server's
+  own program (`--launcher`, `--app`). The server only passes messages
+  on.
 
 ### Added
 
