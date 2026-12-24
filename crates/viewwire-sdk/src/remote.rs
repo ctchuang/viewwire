@@ -30,6 +30,12 @@ pub trait Link: Send {
     /// The next `AppToDisplay` message from the app, if one has arrived.
     fn receive(&mut self) -> Option<Vec<u8>>;
 
+    /// Whether the app is gone, for example because its process exited.
+    /// Nothing more arrives from a closed link.
+    fn is_closed(&self) -> bool {
+        false
+    }
+
     /// Called once, when the app sent something that cannot be shown.
     /// Nothing more is read from the link after it.
     fn failed(&mut self, _error: &RemoteError) {}
@@ -249,7 +255,11 @@ impl SceneGraphApp for RemoteApp {
     }
 
     fn tick_interval(&self) -> Option<Duration> {
-        (!self.failed).then_some(POLL_INTERVAL)
+        (!self.finished()).then_some(POLL_INTERVAL)
+    }
+
+    fn finished(&self) -> bool {
+        self.failed || self.link.is_closed()
     }
 
     fn tick(&mut self, ui: &mut SceneProxy) {

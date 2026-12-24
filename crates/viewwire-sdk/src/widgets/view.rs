@@ -817,8 +817,10 @@ impl<A: App> ViewAdapter<A> {
         }
     }
 
-    /// Lets the app handle `message`, and keeps the commands it gives.
-    fn handle(&mut self, message: A::Message) {
+    /// Lets the app handle `message`, as if a widget had sent it, and keeps
+    /// the commands it gives. The widgets follow at the next event or tick;
+    /// meant for tests.
+    pub fn handle(&mut self, message: A::Message) {
         let mut commands = Commands::new();
         self.app.update(message, &mut commands);
         self.scrolls.append(&mut commands.scrolls);

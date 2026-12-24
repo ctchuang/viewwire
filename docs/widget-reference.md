@@ -201,6 +201,7 @@ place.
 | | |
 |---|---|
 | View | `AppView::running(\|\| MyApp::new())` runs the app from when its widget is built until it is removed; a new key starts another |
+| Sends | `.on_exit(message)`: the app ended by itself, as an app in another process (`RemoteApp`) does when its process exits |
 | Notes | The app gets the pointer events on the widget, its ticks, and a new viewport when the widget's size changes |
 
 ### Layers

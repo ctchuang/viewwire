@@ -218,6 +218,26 @@ fn tapping_an_icon_opens_the_app_and_home_returns() {
 }
 
 #[test]
+fn an_app_that_ends_by_itself_closes_like_home() {
+    let mut harness = Harness::new();
+    let home_layers = harness.ui.layer_count();
+    harness.tap_text("Calculator");
+    let opening = harness.launcher().slot.unwrap().opening;
+
+    // A stale report, of an app opened earlier, changes nothing.
+    harness.app.app_mut().handle(Msg::Exited(opening + 1));
+    harness.app.tick(&mut harness.ui);
+    assert!(!harness.launcher().closing());
+
+    harness.app.app_mut().handle(Msg::Exited(opening));
+    harness.app.tick(&mut harness.ui);
+    assert!(harness.launcher().closing());
+    harness.sync();
+    assert_eq!(harness.launcher().running(), None);
+    assert_eq!(harness.ui.layer_count(), home_layers);
+}
+
+#[test]
 fn apps_can_be_opened_one_after_another() {
     let mut harness = Harness::new();
     harness.open_folder();

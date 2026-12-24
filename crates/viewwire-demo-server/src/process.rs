@@ -85,12 +85,6 @@ impl ProcessLink {
         })
     }
 
-    /// Whether the child has exited or been stopped.
-    #[cfg(test)]
-    pub fn is_closed(&self) -> bool {
-        self.closed
-    }
-
     /// Stops the child, if it still runs.
     fn close(&mut self, why: &str) {
         if self.closed {
@@ -175,6 +169,10 @@ impl Link for ProcessLink {
                 return None;
             }
         }
+    }
+
+    fn is_closed(&self) -> bool {
+        self.closed
     }
 
     fn failed(&mut self, error: &RemoteError) {

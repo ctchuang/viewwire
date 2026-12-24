@@ -30,8 +30,12 @@ type Start = Arc<dyn Fn() -> Box<dyn SceneGraphApp> + Send + Sync>;
 /// As a view, `AppView::running(start)` runs the app that `start` makes
 /// from when its widget is built until it is removed; to run another app,
 /// give the view a new key.
-#[derive(Default)]
-pub struct AppView {
+///
+/// An app can end by itself, as one in another process does when its
+/// process exits. The view then sends the message given to
+/// [`AppView::on_exit`], once, and keeps what the app last drew until the
+/// view is removed.
+pub struct AppView<M> {
     app: Option<Embedded>,
     /// What to run when the widget is mounted.
     start: Option<Start>,
@@ -39,16 +43,41 @@ pub struct AppView {
     /// The pointers over the app that are not down, which it is told about
     /// when they leave.
     hovering: Vec<u32>,
+    /// What to send when the app ends by itself.
+    on_exit: Option<M>,
+    /// Whether the running app has been seen to have ended.
+    exited: bool,
 }
 
-impl AppView {
+impl<M> Default for AppView<M> {
+    fn default() -> AppView<M> {
+        AppView {
+            app: None,
+            start: None,
+            size: Size::default(),
+            hovering: Vec::new(),
+            on_exit: None,
+            exited: false,
+        }
+    }
+}
+
+impl<M> AppView<M> {
     /// A view running nothing yet.
-    pub fn new() -> AppView {
+    pub fn new() -> AppView<M> {
         AppView::default()
     }
 
+    /// Sends `message` when the app ends by itself.
+    pub fn on_exit(mut self, message: M) -> AppView<M> {
+        self.on_exit = Some(message);
+        self
+    }
+
     /// A view that runs the app `start` makes as soon as it is mounted.
-    pub fn running<A: IntoSceneGraphApp>(start: impl Fn() -> A + Send + Sync + 'static) -> AppView {
+    pub fn running<A: IntoSceneGraphApp>(
+        start: impl Fn() -> A + Send + Sync + 'static,
+    ) -> AppView<M> {
         AppView {
             start: Some(Arc::new(move || start().into_scene_graph_app())),
             ..AppView::default()
@@ -73,7 +102,20 @@ impl AppView {
     }
 }
 
-impl<M: 'static> Widget<M> for AppView {
+impl<M: Clone + 'static> AppView<M> {
+    /// Tells the host, once, if the app has ended.
+    fn notice_exit(&mut self, cx: &mut EventCx<'_, M>) {
+        let ended = self.app.as_ref().is_some_and(Embedded::finished);
+        if ended && !self.exited {
+            self.exited = true;
+            if let Some(message) = &self.on_exit {
+                cx.send(message.clone());
+            }
+        }
+    }
+}
+
+impl<M: Clone + Send + 'static> Widget<M> for AppView<M> {
     fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
         if let Some(start) = self.start.take() {
             // Layout gives the app its size.
@@ -110,6 +152,7 @@ impl<M: 'static> Widget<M> for AppView {
             return Response::Ignored;
         }
         self.pass(cx.ui(), event, event.phase);
+        self.notice_exit(cx);
         match event.phase {
             PointerPhase::Down => Response::Capture,
             PointerPhase::Move if !self.hovering.contains(&event.pointer_id) => {
@@ -127,6 +170,7 @@ impl<M: 'static> Widget<M> for AppView {
         if let Some(app) = &mut self.app {
             app.gesture(cx.ui(), event);
         }
+        self.notice_exit(cx);
     }
 
     fn hover(&mut self, cx: &mut EventCx<'_, M>, inside: bool) {
@@ -157,6 +201,7 @@ impl<M: 'static> Widget<M> for AppView {
         if let Some(app) = &mut self.app {
             app.tick(cx.ui());
         }
+        self.notice_exit(cx);
     }
 
     fn unmount(&mut self, ui: &mut SceneProxy) {
@@ -166,23 +211,26 @@ impl<M: 'static> Widget<M> for AppView {
     }
 }
 
-impl OneWidget for AppView {}
+impl<M: Send + 'static> OneWidget for AppView<M> {}
 
-impl<M: 'static> WidgetView<M> for AppView {
-    type Widget = AppView;
+impl<M: Clone + Send + 'static> WidgetView<M> for AppView<M> {
+    type Widget = AppView<M>;
 
-    fn make_widget(&self) -> AppView {
+    fn make_widget(&self) -> AppView<M> {
         AppView {
             start: self.start.clone(),
+            on_exit: self.on_exit.clone(),
             ..AppView::default()
         }
     }
 
     /// The app keeps running: another one needs another widget.
-    fn reconcile_widget(&self, _previous: &Self, _widget: &mut WidgetMut<'_, AppView, M>) {}
+    fn reconcile_widget(&self, _previous: &Self, widget: &mut WidgetMut<'_, AppView<M>, M>) {
+        widget.widget().on_exit = self.on_exit.clone();
+    }
 }
 
-impl<M: 'static> WidgetMut<'_, AppView, M> {
+impl<M: Clone + Send + 'static> WidgetMut<'_, AppView<M>, M> {
     /// Starts `app` in the view, at the size layout last gave it, stopping
     /// any app already running there.
     pub fn start(&mut self, app: impl IntoSceneGraphApp) {
@@ -197,6 +245,7 @@ impl<M: 'static> WidgetMut<'_, AppView, M> {
     /// Stops the running app, if any, and removes its layers.
     pub fn stop(&mut self) {
         self.widget().hovering.clear();
+        self.widget().exited = false;
         if let Some(app) = self.widget().app.take() {
             app.stop(self.ui());
         }
@@ -332,6 +381,48 @@ mod tests {
             .apply(&ui.take_transaction().unwrap(), 0.0)
             .expect("valid");
         assert_eq!(scene.layer_count(), ui.layer_count());
+    }
+
+    /// Ends at its first tick.
+    #[derive(Default)]
+    struct Quitter {
+        ended: bool,
+    }
+
+    impl SceneGraphApp for Quitter {
+        fn start(&mut self, _ui: &mut SceneProxy) {}
+
+        fn tick_interval(&self) -> Option<Duration> {
+            (!self.ended).then_some(Duration::from_millis(16))
+        }
+
+        fn tick(&mut self, _ui: &mut SceneProxy) {
+            self.ended = true;
+        }
+
+        fn finished(&self) -> bool {
+            self.ended
+        }
+    }
+
+    #[test]
+    fn the_host_is_told_once_when_the_app_ends() {
+        let mut ui = SceneProxy::new();
+        let mut widgets: Widgets<&str> = Widgets::new();
+        let view = widgets.add(&mut ui, AppView::new().on_exit("ended"));
+        widgets.set_root(&mut ui, view);
+        widgets.layout(&mut ui);
+        let quitter: Box<dyn SceneGraphApp> = Box::new(Quitter::default());
+        widgets.get(&mut ui, view).start(quitter);
+        assert_eq!(widgets.tick(&mut ui), ["ended"]);
+        // The app no longer ticks, and a press on it says nothing new.
+        assert_eq!(widgets.tick_interval(), None);
+        assert!(widgets.widget(view).is_running());
+
+        // Another app in the same view is watched anew.
+        let quitter: Box<dyn SceneGraphApp> = Box::new(Quitter::default());
+        widgets.get(&mut ui, view).start(quitter);
+        assert_eq!(widgets.tick(&mut ui), ["ended"]);
     }
 
     #[test]

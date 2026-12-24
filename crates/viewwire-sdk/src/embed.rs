@@ -79,6 +79,12 @@ impl Embedded {
         true
     }
 
+    /// Whether the app has ended by itself; see
+    /// [`SceneGraphApp::finished`].
+    pub fn finished(&self) -> bool {
+        self.app.finished()
+    }
+
     pub fn tick_interval(&self) -> Option<Duration> {
         self.app.tick_interval()
     }

@@ -72,6 +72,13 @@ pub trait SceneGraphApp: Send {
 
     /// Called every [`SceneGraphApp::tick_interval`].
     fn tick(&mut self, _ui: &mut SceneProxy) {}
+
+    /// Whether the app has ended by itself and will draw nothing more, as
+    /// a [`RemoteApp`] has when its process exited. Whatever runs the app
+    /// may then stop it; a [`widgets::AppView`] tells its host.
+    fn finished(&self) -> bool {
+        false
+    }
 }
 
 /// What a [`Session`], an [`Embedded`] app, or a

@@ -11,11 +11,15 @@ a one-line summary.
 
 ### Changed
 
+- `AppView` takes the type of its host's messages, `AppView<M>`.
 - The demo's launcher runs each app as a child process, started from the
   server's own program with `--app`, instead of inside its own process.
 
 ### Added
 
+- An app can end by itself (`SceneGraphApp::finished`), and
+  `AppView::on_exit` tells its host. The demo's launcher returns to the
+  home screen when an app's process exits.
 - `viewwire_sdk::stream` carries the protocol over a byte stream, such as
   a Unix domain socket, with a length before each message.
 - `viewwire_sdk::serve` runs an app as a process of its own, for a host

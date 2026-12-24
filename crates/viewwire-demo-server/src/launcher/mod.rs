@@ -247,6 +247,8 @@ pub enum Msg {
     CloseFolder,
     /// The Home button was tapped.
     Home,
+    /// The app of this opening ended by itself, as when its process exits.
+    Exited(u64),
     /// The copy of a closing app's icon was tapped: it lies over the icon
     /// until the app is removed, and a press there is meant for the icon.
     Reopen,
@@ -486,6 +488,7 @@ impl Launcher {
         };
         let (index, processes) = (slot.index, self.processes);
         let app = AppView::running(move || start(index, processes))
+            .on_exit(Msg::Exited(slot.opening))
             .sizing(Sizing::FILL)
             .style(Style::new().transform(transform))
             .animate(zoom)
@@ -697,6 +700,21 @@ fn glyph_layers(ui: &mut SceneProxy, face: Face) -> Vec<LayerId> {
     }
 }
 
+impl Launcher {
+    /// Starts shrinking the open app back into its icon.
+    fn close(&mut self, commands: &mut Commands<Msg>) {
+        if let Some(slot) = self.slot.as_mut().filter(|slot| !slot.closing) {
+            slot.closing = true;
+            // The display does not report finished animations, so this is
+            // the launcher's own estimate.
+            commands.after(
+                Duration::from_millis(CLOSE_MS.into()),
+                Msg::Closed(slot.opening),
+            );
+        }
+    }
+}
+
 impl App for Launcher {
     type Message = Msg;
 
@@ -710,15 +728,10 @@ impl App for Launcher {
                     self.open(slot.index);
                 }
             }
-            Msg::Home => {
-                if let Some(slot) = self.slot.as_mut().filter(|slot| !slot.closing) {
-                    slot.closing = true;
-                    // The display does not report finished animations, so
-                    // this is the launcher's own estimate.
-                    commands.after(
-                        Duration::from_millis(CLOSE_MS.into()),
-                        Msg::Closed(slot.opening),
-                    );
+            Msg::Home => self.close(commands),
+            Msg::Exited(opening) => {
+                if self.slot.is_some_and(|slot| slot.opening == opening) {
+                    self.close(commands);
                 }
             }
             Msg::Closed(opening) => {
