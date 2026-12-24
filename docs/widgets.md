@@ -1,6 +1,6 @@
 # Widgets
 
-**Status:** Accepted; steps 1 to 6 implemented\
+**Status:** Accepted; implemented\
 **Date:** 2026-12-21
 
 This document designs the widgets of `viewwire-sdk`: the objects an app
@@ -240,9 +240,10 @@ widget alone receives the pointer's movements and its release or
 cancellation, wherever they happen, until the pointer is up. Positions
 arrive in the widget's own coordinates.
 
-This replaces what apps do by hand today: the calculator passes every
-event to every button so that a release reaches the button that was
-pressed, and the launcher keeps its own map from pointers to targets.
+This replaced what apps did by hand before widgets: the calculator
+passed every event to every button so that a release reached the button
+that was pressed, and the launcher kept its own map from pointers to
+targets.
 
 Positions are translated through frames only, not through transforms, as
 `Embedded` does now: a widget that is turned in 3D receives positions as
@@ -364,6 +365,8 @@ pub trait ImperativeApp {
     fn start(&mut self, cx: &mut Cx<Self::Message>) -> WidgetId;
     /// Handles a message sent by a widget.
     fn update(&mut self, cx: &mut Cx<Self::Message>, msg: Self::Message);
+    /// Called when the viewport changes size, before layout.
+    fn viewport_changed(&mut self, _cx: &mut Cx<Self::Message>) {}
     fn tick_interval(&self) -> Option<Duration> { None }
     fn tick(&mut self, _cx: &mut Cx<Self::Message>) {}
 }
@@ -372,8 +375,9 @@ pub trait ImperativeApp {
 `ImperativeAdapter` runs it as a `SceneGraphApp`. That adapter owns the
 `Widgets`, passes pointer events through capture and hover, calls
 `update` for each message, and runs layout before the transaction is
-sent. The app never handles raw pointer events, viewport changes, or
-layout passes, and cannot forget one. `Cx` gives access to the widgets
+sent. The app never handles raw pointer events or layout passes, and
+cannot forget one; a viewport change lays the widgets out again by
+itself, and `viewport_changed` is only for what the app places by hand. `Cx` gives access to the widgets
 and, for the escape hatch, to `SceneProxy`.
 
 `SceneGraphApp`, `SceneProxy`, and `Props` remain: they are the layer
@@ -432,7 +436,7 @@ is not disturbed.
 |---|---|
 | A widget, such as `Label::new("Hi")` | That widget |
 | `.children(..)`, `.sizing(..)`, `.style(..)` on it | The widget with children, a sizing, and a style |
-| `.animate(transition)` on it | Changes to its style animate with the transition, on the viewer, instead of happening at once, and so do its own colors and values: a label's text color, a button's, a slider's, and a toggle's knob colors, and where a slider's or a toggle's knob is |
+| `.animate(transition)` on it | Changes to its style animate with the transition, on the viewer, instead of happening at once, and so do the widget's own colors and values: a label's text color, a button's and a slider's colors, the color of a toggle's knob, and where a slider's or a toggle's knob is |
 | `.enter_from(style)` on it | When the widget is built, its style starts from `style` and animates to its own; a new key makes it appear again |
 | A tuple of views | The widgets of each, in order |
 | `Vec` of views | The widgets of each; a view takes over the widget of the view that had its place |
@@ -452,7 +456,8 @@ What `update` cannot do by changing the state, it asks for with
 **commands**, as Elm's `update` returns a `Cmd`. The framework carries
 them out after `update` returns, and each ends in a message to the app.
 `commands.after(delay, msg)` sends `msg` after `delay`: an app that
-starts an animation the viewer plays learns that it is over. An effect
+starts an animation, which the viewer plays, can act once its duration
+has passed, without the viewer reporting that it ended. An effect
 that state can describe is not a command: particles burst because the
 state says they are scattered, and an app view runs its app while it is
 shown
@@ -638,7 +643,8 @@ Each step is a series of small commits with tests against a real viewer
    `WidgetApp` and `AppAdapter`); port the calculator. (Done.)
 5. `Layers`; port the cards. (Done.)
 6. `AppView` and `Particles`; port the launcher. (Done.)
-7. A design decision recording this design; docs and changelog.
+7. Docs and changelog. (Done; this document is the record of the
+   design, and design decisions 16 to 21 record what came after.)
 
 ## Open questions
 
@@ -651,7 +657,10 @@ Each step is a series of small commits with tests against a real viewer
    size of each string or for a font's metrics once
    ([open question 5](open-questions.md#5-how-does-the-app-ask-the-viewer-what-it-has));
    (c) no sizes from text: labels fill the space they are given. This
-   design starts with (c) plus estimates, and leans toward (b).
+   design starts with (c) plus estimates;
+   [design decision 21](design-decisions.md#21-the-app-lays-out-widgets)
+   has since chosen (b), asking for a whole batch of text in one
+   message, which is not built yet.
 2. **Positions under transforms.** Should pointer positions be translated
    through 3D transforms, so a turned card gets positions on its own
    surface? The viewer hit-tests through transforms already; it could
