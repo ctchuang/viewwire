@@ -25,6 +25,26 @@ html, body {
 #viewwire-status:empty {
   display: none;
 }
+/* Filled in by the display while its connection is lost: a message in the
+   middle of the screen, over the scene, which stays but does not respond.
+   The spread shadow dims everything around the message. */
+#viewwire-offline {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: calc(100vw - 48px);
+  padding: 16px 22px;
+  border-radius: 14px;
+  background: rgba(28, 30, 36, 0.95);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55);
+  color: #f2f3f5;
+  font: 16px/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+#viewwire-offline:empty {
+  display: none;
+}
 /* Filled in by the display: renderer, HDR, frame rate, and traffic. */
 #viewwire-debug {
   position: fixed;

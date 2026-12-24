@@ -163,7 +163,7 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 
 ## Quality
 
-- [ ] Show an overlay on the web display while it cannot reach the
+- [x] Show an overlay on the web display while it cannot reach the
   server, saying so and that it is trying again: the old scene stays on
   screen but nothing responds, so it looks broken
   ([robustness](docs/robustness.md#losing-the-connection)). (P1)

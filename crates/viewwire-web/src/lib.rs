@@ -46,6 +46,9 @@ const WHEEL_PAGE: f64 = 800.0;
 
 const CANVAS_ID: &str = "viewwire";
 const STATUS_ID: &str = "viewwire-status";
+/// The message shown over the scene while the connection is lost.
+const OFFLINE_ID: &str = "viewwire-offline";
+const OFFLINE_MESSAGE: &str = "Connection lost. Trying to reconnect\u{2026}";
 const DEBUG_ID: &str = "viewwire-debug";
 const RECONNECT_DELAY_MS: i32 = 1000;
 /// While more than this many bytes wait to be sent, pointer movement is held
@@ -405,6 +408,7 @@ fn connect(display: &Rc<RefCell<WebDisplay>>, url: String) -> Result<(), JsValue
             display.renderer.resize(window.device_pixel_ratio());
             display.send_viewport();
             set_status("");
+            set_text(OFFLINE_ID, "");
             // A server that restarted may offer a newer display.
             js_sys::futures::spawn_local(build::reload_if_outdated(window));
         })
@@ -428,7 +432,10 @@ fn connect(display: &Rc<RefCell<WebDisplay>>, url: String) -> Result<(), JsValue
         let display = display.clone();
         let url = url.clone();
         Closure::<dyn FnMut(CloseEvent)>::new(move |_: CloseEvent| {
-            set_status("Disconnected; reconnecting");
+            // The old scene stays on screen but nothing in it responds, so
+            // the page says why, over the scene.
+            set_status("");
+            set_text(OFFLINE_ID, OFFLINE_MESSAGE);
             schedule_reconnect(display.clone(), url.clone());
         })
     };

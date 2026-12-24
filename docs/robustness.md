@@ -77,15 +77,15 @@ GPU, used while developing it:
 
 ## Losing the connection
 
-When the WebSocket closes, the display says so in its status line and
+When the WebSocket closes, the display says so in a message in the
+middle of the screen, over the scene, which it dims, and
 connects again after 1 s, and again after each failure. Each connection is
 a new session: the display starts from an empty scene graph, sends its
 viewport first, and the app builds its scene from scratch. Until the
-display is connected again, the old scene stays on screen.
+display is connected again, the old scene stays on screen, where nothing
+responds; the message says why, and goes when the connection is back.
 
-Not done yet: an overlay that says the connection is lost, since the
-status line is easy to miss and the old scene, which no longer responds,
-looks broken; the app's state is lost with the session, since sessions
+Not done yet: the app's state is lost with the session, since sessions
 cannot be resumed; and the wait between attempts does not grow.
 
 ## Running an outdated display

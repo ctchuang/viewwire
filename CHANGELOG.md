@@ -9,6 +9,12 @@ a one-line summary.
 
 ## [Unreleased]
 
+### Added
+
+- The web display shows a message over the scene while its connection
+  is lost, and dims the scene, which stays on screen but does not
+  respond; the message goes when the display has connected again.
+
 ## [0.2.2] - 2026-12-24
 
 The viewer is renamed the display, in the code, the protocol, and the
