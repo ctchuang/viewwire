@@ -8,6 +8,10 @@ builds its UI from. It sets out what a widget is, the basic widgets and how
 they fit together, how widgets are laid out and receive input, and what
 was left out of the toolkits this design learns from.
 
+To write an app, start at [The app's side](#the-apps-side): the levels
+an app can be written at, views, and commands. The sections before it
+describe the widgets themselves, for when you need their details.
+
 ## Goals
 
 - **Apps are written with widgets.** An app works with labels, buttons,

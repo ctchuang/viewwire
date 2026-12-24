@@ -2,8 +2,6 @@
 
 ## Main documents
 
-Read these in order to understand ViewWire:
-
 - [Design philosophy](philosophy.md): what ViewWire is for, its
   principles, and the terms used everywhere else
 - [Widgets, layers, and the scene graph](scene-graph.md): how a UI is
@@ -15,8 +13,21 @@ Read these in order to understand ViewWire:
   [`proto/viewwire/v1/viewwire.proto`](../proto/viewwire/v1/viewwire.proto)
 - [Design decisions](design-decisions.md), with their rationale, and
   [open questions](open-questions.md), not decided yet
-- [Troubleshooting](troubleshooting.md): running the demo, HTTPS, WebGPU,
-  and HDR
+
+## Where to start
+
+Everyone: read the [design philosophy](philosophy.md), then
+[how an app works](../README.md#how-an-app-works) in the README. Then
+follow the path for what you are doing:
+
+| You are | Read, in order |
+|---|---|
+| Writing an app | [Widgets](widgets.md), from [The app's side](widgets.md#the-apps-side) on: the levels an app is written at, views, and commands; the earlier sections when you need a widget's details. [The scene graph](scene-graph.md) only to work with layers directly. The protocol is not needed |
+| Working on the viewer or the protocol | [The scene graph](scene-graph.md), then the [protocol](protocol.md), then the special topics below |
+| Taking part in design decisions | The [design decisions](design-decisions.md), the [open questions](open-questions.md), and [improving the widgets](widget-roadmap.md) |
+
+When something goes wrong, see [troubleshooting](troubleshooting.md):
+running the demo, HTTPS, WebGPU, and HDR.
 
 ## Special topics
 
