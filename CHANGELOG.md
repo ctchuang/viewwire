@@ -9,6 +9,11 @@ a one-line summary.
 
 ## [Unreleased]
 
+### Added
+
+- `viewwire_sdk::stream` carries the protocol over a byte stream, such as
+  a Unix domain socket, with a length before each message.
+
 ## [0.2.3] - 2026-12-24
 
 Layout widgets animate their children, scroll views stretch at their

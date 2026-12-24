@@ -21,6 +21,12 @@ exactly one envelope message, with no additional framing. The envelope for
 the app-to-display direction is `AppToDisplay`, and for the display-to-app
 direction `DisplayToApp`.
 
+A transport that delivers whole messages, such as WebSocket, needs nothing
+more. Over a byte stream, such as a Unix domain socket between two
+processes on one machine, each envelope is preceded by its length in bytes
+as a 32-bit little-endian integer. A length over 16 MiB (16,777,216) is
+invalid, and the receiver closes the stream.
+
 ## Transactions
 
 Every change the app makes is sent inside a `Transaction`, which holds an

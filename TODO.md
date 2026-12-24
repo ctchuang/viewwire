@@ -159,7 +159,7 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   [wireos](https://github.com/wireos-dev/wireos) repository, and the
   example apps to `builtin-apps` and `demo-apps`, each app running as a
   process of its own. (P1)
-- [ ] Carry the protocol over a byte stream, such as a Unix domain socket,
+- [x] Carry the protocol over a byte stream, such as a Unix domain socket,
   with a length before each message. (P1)
 - [ ] Embed an app that runs in another process. (P1)
 

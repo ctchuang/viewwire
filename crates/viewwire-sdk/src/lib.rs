@@ -10,7 +10,8 @@
 //!
 //! A [`Session`] connects an app to one display: it decodes and validates what
 //! the display sends and encodes what the app changed. It does no networking,
-//! so any transport that moves whole messages can carry it.
+//! so any transport that moves whole messages can carry it. Over a byte
+//! stream, [`stream`] marks where each message ends.
 //!
 //! The [`widgets`] module builds common controls out of layers. An app can
 //! run other apps inside its own layers with [`Embedded`].
@@ -20,6 +21,7 @@ pub mod easing;
 mod effects;
 mod embed;
 mod session;
+pub mod stream;
 mod text;
 mod transform;
 mod ui;
