@@ -1,11 +1,11 @@
 use viewwire_sdk::PointerEvent;
-use viewwire_sdk::widgets::ImperativeAdapter;
+use viewwire_sdk::widgets::{ImperativeAdapter, ViewAdapter, WidgetRef};
 use viewwire_viewer::{DrawCommand, Scene};
 
 use super::*;
 
 struct Harness {
-    app: ImperativeAdapter<Launcher>,
+    app: ImperativeAdapter<ViewAdapter<Launcher>>,
     ui: SceneProxy,
     scene: Scene,
     now: f64,
@@ -17,7 +17,7 @@ struct Harness {
 impl Harness {
     fn new() -> Self {
         let mut harness = Harness {
-            app: ImperativeAdapter::new(Launcher::new()),
+            app: ImperativeAdapter::new(ViewAdapter::new(Launcher::new())),
             ui: SceneProxy::new(),
             scene: Scene::new(),
             now: 0.0,
@@ -47,13 +47,26 @@ impl Harness {
     }
 
     fn launcher(&self) -> &Launcher {
-        self.app.app()
+        self.app.app().app()
+    }
+
+    /// The icons' widgets, on the home screen.
+    fn icons(&self) -> Vec<WidgetRef<Icon>> {
+        let widgets = self.app.widgets();
+        let screen = widgets.root().expect("started");
+        // The particles are behind the home screen unless an app runs.
+        let home = widgets.children(screen)[usize::from(self.launcher().running().is_none())];
+        widgets
+            .children(home)
+            .iter()
+            .map(|&icon| widgets.cast::<Icon>(icon))
+            .collect()
     }
 
     /// Lets the launcher see that a closing app's animation is over.
     fn end_closing(&mut self) {
-        if let Some(closing) = &mut self.app.app_mut().closing {
-            closing.until = Instant::now();
+        if self.launcher().closing() {
+            self.app.app_mut().expire_timers();
             self.app.tick(&mut self.ui);
         }
     }
@@ -257,7 +270,7 @@ fn the_app_shrinks_into_its_icon_before_it_is_removed() {
     harness.apply();
     // The app stays while it shrinks, and is a tile again at the end.
     assert!(harness.ui.layer_count() > home_layers);
-    assert_eq!(harness.app.tick_interval(), Some(CLOSING_TICK));
+    assert!(harness.app.tick_interval().is_some());
     let end = harness.now + f64::from(CLOSE_MS);
     let fills = harness.fills(ENTRIES[0].color, end);
     assert!(!fills.is_empty());
@@ -279,9 +292,9 @@ fn opening_an_app_removes_one_still_closing() {
     let home_layers = harness.ui.layer_count();
     harness.tap_text("=");
     harness.tap_text("‹ Home");
-    assert!(harness.launcher().closing.is_some());
+    assert!(harness.launcher().closing());
     harness.tap_text("3D");
-    assert!(harness.launcher().closing.is_none());
+    assert!(!harness.launcher().closing());
     assert_eq!(harness.launcher().running(), Some("Cards"));
     // Only the cards remain, as if they had been opened first.
     let mut fresh = Harness::new();
@@ -302,19 +315,13 @@ fn an_icon_still_covered_by_its_closing_app_opens_it_again() {
     harness.tap_text("‹ Home");
     // The animations are over, but the launcher has not removed the app
     // yet: its copy of the icon still lies over the icon.
-    assert!(harness.launcher().closing.is_some());
+    assert!(harness.launcher().closing());
     let tile = tile_rect(harness.ui.viewport(), 0);
     let center = (tile.x + tile.width / 2.0, tile.y + tile.height / 2.0);
     let hit = harness.scene.hit_test(center.0, center.1, harness.now);
     assert_ne!(
         hit,
-        Some(
-            harness
-                .app
-                .widgets()
-                .layer(harness.launcher().icons[0])
-                .get()
-        )
+        Some(harness.app.widgets().layer(harness.icons()[0]).get())
     );
     harness.press(center);
     harness.sync();
@@ -653,7 +660,7 @@ fn each_finger_presses_its_own_icon() {
     harness.app.pointer(&mut harness.ui, &up_1);
     harness.sync();
     assert_eq!(harness.launcher().running(), Some("Calculator"));
-    let icons = &harness.launcher().icons;
+    let icons = harness.icons();
     let widgets = harness.app.widgets();
     assert!(
         icons
@@ -668,13 +675,13 @@ fn the_pointer_can_move_over_a_closing_app() {
     harness.finish_closing = false;
     harness.tap_text("=");
     harness.tap_text("‹ Home");
-    assert!(harness.launcher().closing.is_some());
+    assert!(harness.launcher().closing());
     let tile = tile_rect(harness.ui.viewport(), 0);
     let center = (tile.x + tile.width / 2.0, tile.y + tile.height / 2.0);
     harness.hover(PointerPhase::Move, center);
     harness.hover(PointerPhase::Leave, center);
     harness.end_closing();
     harness.apply();
-    assert!(harness.launcher().closing.is_none());
+    assert!(!harness.launcher().closing());
     assert_eq!(harness.find_text("Cards").len(), 1);
 }

@@ -3,25 +3,25 @@
 //! into an app, and the Home button.
 
 use viewwire_sdk::widgets::{
-    Constraints, EventCx, LayoutCx, Press, PressChange, Response, Size, Sizing, Widget, WidgetId,
-    WidgetPointer,
+    Constraints, EventCx, LayoutCx, OneWidget, Press, PressChange, Response, Size, Widget,
+    WidgetId, WidgetMut, WidgetPointer, WidgetView,
 };
 
 use super::*;
 
 /// Fills the viewport, and lays out its children as the launcher needs: the
-/// bar across the top, the slot for apps below it, and everything else over
-/// the whole screen.
+/// last, the bar, across the top, the slot for apps below it, and
+/// everything else over the whole screen.
 pub(super) struct Screen {
-    pub(super) bar: WidgetId,
-    pub(super) slot: WidgetId,
+    /// Which child is the slot, if there is one.
+    pub(super) slot: Option<usize>,
 }
 
 impl Screen {
-    fn frame(&self, child: WidgetId, size: Size) -> Rect {
-        if child == self.bar {
+    fn frame(&self, index: usize, count: usize, size: Size) -> Rect {
+        if index + 1 == count {
             rect(0.0, 0.0, size.width, BAR_HEIGHT)
-        } else if child == self.slot {
+        } else if Some(index) == self.slot {
             slot_frame((size.width, size.height))
         } else {
             rect(0.0, 0.0, size.width, size.height)
@@ -32,8 +32,9 @@ impl Screen {
 impl Widget<Msg> for Screen {
     fn measure(&mut self, cx: &mut LayoutCx<'_, Msg>, constraints: Constraints) -> Size {
         let size = constraints.max;
-        for child in cx.children() {
-            let frame = self.frame(child, size);
+        let children = cx.children();
+        for (index, &child) in children.iter().enumerate() {
+            let frame = self.frame(index, children.len(), size);
             cx.measure(
                 child,
                 Constraints::tight(Size::new(frame.width, frame.height)),
@@ -43,45 +44,62 @@ impl Widget<Msg> for Screen {
     }
 
     fn place(&mut self, cx: &mut LayoutCx<'_, Msg>, size: Size) {
-        for child in cx.children() {
-            let frame = self.frame(child, size);
+        let children = cx.children();
+        for (index, &child) in children.iter().enumerate() {
+            let frame = self.frame(index, children.len(), size);
             cx.place(child, frame.x, frame.y);
         }
     }
 }
 
+impl OneWidget for Screen {}
+
+impl WidgetView<Msg> for Screen {
+    type Widget = Screen;
+
+    fn make_widget(&self) -> Screen {
+        Screen { slot: self.slot }
+    }
+
+    fn reconcile_widget(&self, previous: &Self, widget: &mut WidgetMut<'_, Screen, Msg>) {
+        if self.slot != previous.slot {
+            widget.widget().slot = self.slot;
+            widget.request_layout();
+        }
+    }
+}
+
 /// The home screen: icons in rows from the top left, as
-/// [`grid_positions`] places them, over children that fill it, such as the
-/// particles.
+/// [`grid_positions`] places them.
 pub(super) struct HomeScreen;
 
 impl Widget<Msg> for HomeScreen {
     fn measure(&mut self, cx: &mut LayoutCx<'_, Msg>, constraints: Constraints) -> Size {
         let size = constraints.max;
         for child in cx.children() {
-            let fills = cx.sizing(child) == Sizing::FILL;
-            let within = if fills {
-                Constraints::tight(size)
-            } else {
-                Constraints::loose(size)
-            };
-            cx.measure(child, within);
+            cx.measure(child, Constraints::loose(size));
         }
         size
     }
 
     fn place(&mut self, cx: &mut LayoutCx<'_, Msg>, size: Size) {
-        let (fills, icons): (Vec<WidgetId>, Vec<WidgetId>) = cx
-            .children()
-            .into_iter()
-            .partition(|&child| cx.sizing(child) == Sizing::FILL);
-        for child in fills {
-            cx.place(child, 0.0, 0.0);
-        }
+        let icons: Vec<WidgetId> = cx.children();
         for (child, (x, y)) in icons.iter().zip(grid_positions(size.width, icons.len())) {
             cx.place(*child, x, y);
         }
     }
+}
+
+impl OneWidget for HomeScreen {}
+
+impl WidgetView<Msg> for HomeScreen {
+    type Widget = HomeScreen;
+
+    fn make_widget(&self) -> HomeScreen {
+        HomeScreen
+    }
+
+    fn reconcile_widget(&self, _previous: &Self, _widget: &mut WidgetMut<'_, HomeScreen, Msg>) {}
 }
 
 /// The layers of an icon, made when it is mounted.
@@ -187,20 +205,134 @@ impl Widget<Msg> for Icon {
     }
 }
 
+impl OneWidget for Icon {}
+
+impl WidgetView<Msg> for Icon {
+    type Widget = Icon;
+
+    fn make_widget(&self) -> Icon {
+        Icon::new(self.index)
+    }
+
+    fn reconcile_widget(&self, _previous: &Self, _widget: &mut WidgetMut<'_, Icon, Msg>) {}
+}
+
+/// What the copy of an icon is doing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum CopyMotion {
+    Hidden,
+    /// Growing from the `tile` of icon `index` to the `slot` with the app
+    /// opened as number `opening`, and then hidden; or, if `closing`,
+    /// shrinking back with it.
+    Moving {
+        opening: u64,
+        index: usize,
+        closing: bool,
+        tile: Rect,
+        slot: Rect,
+    },
+}
+
+impl CopyMotion {
+    /// What makes the copy move anew: not a change of viewport.
+    fn key(&self) -> Option<(u64, bool)> {
+        match *self {
+            CopyMotion::Hidden => None,
+            CopyMotion::Moving {
+                opening, closing, ..
+            } => Some((opening, closing)),
+        }
+    }
+
+    fn show(&self, ui: &mut SceneProxy, copy: LayerId) {
+        let CopyMotion::Moving {
+            index,
+            closing,
+            tile,
+            slot,
+            ..
+        } = *self
+        else {
+            ui.set(copy, Props::new().opacity(0.0));
+            return;
+        };
+        let entry = &ENTRIES[index];
+        ui.set(
+            copy,
+            Props::new()
+                .background_color(hex(entry.color))
+                .text(glyph_text(entry.glyph)),
+        );
+        if closing {
+            // The copy is the icon again by the time the app is gone, and
+            // the icon beneath it looks the same. It starts from the slot,
+            // in case the viewport changed since the app opened.
+            ui.set(copy, Props::new().opacity(1.0));
+            ui.animate_from(
+                copy,
+                Props::new().frame(slot),
+                Props::new()
+                    .frame(tile)
+                    .corner_radius(TILE_CORNER_RADIUS)
+                    .opacity(ICON_OPACITY),
+                Transition::new(CLOSE_MS, ZOOM_EASING),
+            );
+        } else {
+            ui.set(copy, Props::new().opacity(ICON_OPACITY));
+            ui.animate_from(
+                copy,
+                Props::new().frame(tile).corner_radius(TILE_CORNER_RADIUS),
+                Props::new().frame(slot).corner_radius(0.0),
+                Transition::new(OPEN_MS, ZOOM_EASING),
+            );
+            // Once the app covers it, the copy goes.
+            ui.animate(
+                copy,
+                Props::new().opacity(0.0),
+                Transition::new(1, easing::LINEAR).delay(OPEN_MS),
+            );
+        }
+    }
+}
+
 /// Holds the copy of an icon that grows into an opening app and shrinks
 /// back with a closing one. The launcher moves and sizes the copy itself,
 /// in screen coordinates, since the widget fills the screen; the widget's
 /// own layer lets presses through. A press on the copy sends
 /// [`Msg::Reopen`].
-#[derive(Default)]
 pub(super) struct Zoom {
-    pub(super) copy: Option<LayerId>,
+    copy: Option<LayerId>,
+    motion: CopyMotion,
     press: Press,
 }
 
 impl Zoom {
-    pub(super) fn copy(&self) -> LayerId {
-        self.copy.expect("mounted")
+    pub(super) fn new(motion: CopyMotion) -> Zoom {
+        Zoom {
+            copy: None,
+            motion,
+            press: Press::new(),
+        }
+    }
+}
+
+impl OneWidget for Zoom {}
+
+impl WidgetView<Msg> for Zoom {
+    type Widget = Zoom;
+
+    fn make_widget(&self) -> Zoom {
+        Zoom::new(self.motion)
+    }
+
+    fn reconcile_widget(&self, previous: &Self, widget: &mut WidgetMut<'_, Zoom, Msg>) {
+        if self.motion.key() != previous.motion.key() {
+            let (zoom, ui) = widget.widget_and_ui();
+            zoom.motion = self.motion;
+            if let Some(copy) = zoom.copy {
+                self.motion.show(ui, copy);
+            }
+        }
     }
 }
 
@@ -210,6 +342,9 @@ impl Widget<Msg> for Zoom {
         ui.set(layer, Props::new().pointer_transparent(true));
         ui.set_children(layer, &[copy]);
         self.copy = Some(copy);
+        if self.motion != CopyMotion::Hidden {
+            self.motion.show(ui, copy);
+        }
     }
 
     fn measure(&mut self, _cx: &mut LayoutCx<'_, Msg>, constraints: Constraints) -> Size {
@@ -236,6 +371,18 @@ impl Widget<Msg> for Zoom {
 #[derive(Default)]
 pub(super) struct HomeButton {
     press: Press,
+}
+
+impl OneWidget for HomeButton {}
+
+impl WidgetView<Msg> for HomeButton {
+    type Widget = HomeButton;
+
+    fn make_widget(&self) -> HomeButton {
+        HomeButton::default()
+    }
+
+    fn reconcile_widget(&self, _previous: &Self, _widget: &mut WidgetMut<'_, HomeButton, Msg>) {}
 }
 
 impl Widget<Msg> for HomeButton {

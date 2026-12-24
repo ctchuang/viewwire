@@ -27,14 +27,14 @@
 //! movement and the launcher answers, so this lags by a round trip; the
 //! highlight glides toward each new place to hide the steps.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use viewwire_sdk::widgets::{
-    Align, AppView, Cx, ImperativeApp, Label, Length, Particles, Sizing, Stack, Style, WidgetId,
-    WidgetRef,
+    Align, AnyView, AppView, Commands, Keyed, Label, Length, Particles, Sizing, Stack, Style, View,
+    ViewExt,
 };
 use viewwire_sdk::{
-    BlendMode, Color, CubicBezier, Font, Gradient, HorizontalAlignment, IntoSceneGraphApp,
+    App, BlendMode, Color, CubicBezier, Font, Gradient, HorizontalAlignment, IntoSceneGraphApp,
     Keyframes, LayerId, PointerPhase, Props, Rect, SceneGraphApp, SceneProxy, SubtreeEffect, Text,
     Transform, Transition, brighter, easing, hex, rect, rgba,
 };
@@ -89,8 +89,6 @@ const ZOOM_EASING: CubicBezier = CubicBezier {
 };
 /// How much the home screen grows toward the viewer as an app opens.
 const HOME_ZOOM: f32 = 1.15;
-/// How often to check whether a closing app can be removed.
-const CLOSING_TICK: Duration = Duration::from_millis(50);
 
 /// An app the launcher offers.
 struct Entry {
@@ -128,7 +126,7 @@ const ENTRIES: [Entry; 4] = [
     },
 ];
 
-/// What the launcher's widgets send.
+/// What the launcher's widgets and timers send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Msg {
     /// Icon `index` was tapped.
@@ -138,41 +136,44 @@ pub enum Msg {
     /// The copy of a closing app's icon was tapped: it lies over the icon
     /// until the app is removed, and a press there is meant for the icon.
     Reopen,
+    /// The app opened as number `opening` has shrunk back into its icon,
+    /// and can be removed, unless it has been opened again since.
+    Closed(u64),
 }
 
-/// An app shrinking back into its icon.
-struct Closing {
-    /// Which entry is closing.
+/// The app in the slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Slot {
+    /// Which entry it is.
     index: usize,
-    /// When the animation is over and the app can be removed. The viewer
-    /// does not report finished animations, so this is the launcher's own
-    /// estimate.
-    until: Instant,
+    /// How many apps had been opened when it opened, counting it, so that
+    /// each opening gets new widgets, and a stale [`Msg::Closed`] is
+    /// ignored.
+    opening: u64,
+    /// Whether it is shrinking back into its icon.
+    closing: bool,
 }
 
-/// The launcher's widgets, made when it starts.
-#[derive(Clone, Copy)]
-struct Parts {
-    screen: WidgetRef<Screen>,
-    home: WidgetRef<HomeScreen>,
-    /// Behind the icons.
-    particles: WidgetRef<Particles>,
-    zoom: WidgetRef<Zoom>,
-    /// The copy of the opening or closing app's icon, inside `zoom`.
-    copy: LayerId,
-    /// Where apps run.
-    slot: WidgetRef<AppView>,
-    bar: WidgetRef<Stack>,
-    title: WidgetRef<Label>,
+/// The parts of the screen, in the order they are drawn, as keys that
+/// keep their widgets when the particles move in front of an app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Part {
+    Particles,
+    Home,
+    Zoom,
+    Slot(u64),
+    Bar,
 }
 
 #[derive(Default)]
 pub struct Launcher {
-    parts: Option<Parts>,
-    icons: Vec<WidgetRef<Icon>>,
-    /// Which entry is running.
-    running: Option<usize>,
-    closing: Option<Closing>,
+    viewport: (f32, f32),
+    slot: Option<Slot>,
+    /// How many apps have been opened.
+    openings: u64,
+    /// The last app opened: the bar keeps its name, and the home screen
+    /// zooms about its icon, after it closes.
+    last: Option<usize>,
 }
 
 impl Launcher {
@@ -183,165 +184,150 @@ impl Launcher {
     /// The name of the running app, if any.
     #[cfg(test)]
     fn running(&self) -> Option<&'static str> {
-        self.running.map(|index| ENTRIES[index].name)
+        self.running_index().map(|index| ENTRIES[index].name)
     }
 
-    fn parts(&self) -> Parts {
-        self.parts.expect("started")
+    /// Whether an app is shrinking back into its icon.
+    #[cfg(test)]
+    fn closing(&self) -> bool {
+        self.slot.is_some_and(|slot| slot.closing)
     }
 
-    /// Opens app `index`, growing it out of its icon.
-    fn open(&mut self, cx: &mut Cx<'_, Msg>, index: usize) {
-        // An app still closing goes at once: the slot holds one app.
-        self.finish_closing(cx);
-        self.place_particles(cx, false);
-        let parts = self.parts();
-        cx.get(parts.particles).burst();
-        let entry = &ENTRIES[index];
-        let viewport = cx.viewport();
-        let slot_frame = slot_frame(viewport);
-        let tile = tile_rect(viewport, index);
-        cx.get(parts.slot).start((entry.create)());
-        self.running = Some(index);
-        cx.get(parts.title).set_text(entry.name);
-
-        let zoom = Transition::new(OPEN_MS, ZOOM_EASING);
-        // The app starts the size of the icon and fades in over the copy of
-        // the icon, which grows from the icon to fill the slot.
-        cx.animate_from(
-            parts.slot,
-            Style::new().transform(fit(slot_frame, tile)),
-            Style::new().transform(Transform::IDENTITY),
-            zoom,
-        );
-        cx.animate_from(
-            parts.slot,
-            Style::new().opacity(0.0),
-            Style::new().opacity(1.0),
-            Transition::new(OPEN_MS / 2, easing::EASE_OUT).delay(OPEN_MS / 6),
-        );
-        let ui = cx.ui();
-        ui.set(
-            parts.copy,
-            Props::new()
-                .background_color(hex(entry.color))
-                .text(glyph_text(entry.glyph))
-                .opacity(ICON_OPACITY),
-        );
-        ui.animate_from(
-            parts.copy,
-            Props::new().frame(tile).corner_radius(TILE_CORNER_RADIUS),
-            Props::new().frame(slot_frame).corner_radius(0.0),
-            zoom,
-        );
-        // Once the app covers it, the copy goes.
-        ui.animate(
-            parts.copy,
-            Props::new().opacity(0.0),
-            Transition::new(1, easing::LINEAR).delay(OPEN_MS),
-        );
-        // The home screen comes toward the viewer as it fades, centered on
-        // the icon, as if the viewer were flying into it.
-        cx.animate(
-            parts.home,
-            Style::new()
-                .transform(home_transform(viewport, tile, HOME_ZOOM))
-                .opacity(0.0),
-            Transition::new(OPEN_MS, ZOOM_EASING),
-        );
-        cx.animate(
-            parts.bar,
-            Style::new().opacity(1.0),
-            Transition::new(OPEN_MS / 2, easing::EASE_OUT).delay(OPEN_MS / 3),
-        );
+    fn running_index(&self) -> Option<usize> {
+        self.slot
+            .filter(|slot| !slot.closing)
+            .map(|slot| slot.index)
     }
 
-    /// Returns to the home screen, shrinking the app back into its icon.
-    fn go_home(&mut self, cx: &mut Cx<'_, Msg>) {
-        let Some(index) = self.running.take() else {
-            return;
+    /// Opens app `index`, unless one is running. An app still closing
+    /// goes at once: the slot holds one app.
+    fn open(&mut self, index: usize) {
+        if self.running_index().is_none() {
+            self.openings += 1;
+            self.slot = Some(Slot {
+                index,
+                opening: self.openings,
+                closing: false,
+            });
+            self.last = Some(index);
+        }
+    }
+
+    /// The home screen, which comes toward the viewer as it fades while an
+    /// app runs, centered on the app's icon, as if the viewer were flying
+    /// into it.
+    fn home(&self) -> impl View<Msg> + use<> {
+        let icons: Vec<Icon> = (0..ENTRIES.len()).map(Icon::new).collect();
+        let running = self.running_index().is_some();
+        let style = match self.last {
+            None => Style::new(),
+            Some(index) => {
+                let tile = tile_rect(self.viewport, index);
+                let (scale, opacity) = if running {
+                    (HOME_ZOOM, 0.0)
+                } else {
+                    (1.0, 1.0)
+                };
+                Style::new()
+                    .transform(home_transform(self.viewport, tile, scale))
+                    .opacity(opacity)
+            }
         };
-        self.place_particles(cx, true);
-        let parts = self.parts();
-        cx.get(parts.particles).gather(CLOSE_MS);
-        let viewport = cx.viewport();
-        let slot_frame = slot_frame(viewport);
-        let tile = tile_rect(viewport, index);
-        let zoom = Transition::new(CLOSE_MS, ZOOM_EASING);
-        // Hidden layers are not hit, so once the animations end the empty
-        // slot and the bar do not catch presses meant for the icons.
-        cx.animate(
-            parts.slot,
-            Style::new().transform(fit(slot_frame, tile)),
-            zoom,
-        );
-        cx.animate(
-            parts.slot,
-            Style::new().opacity(0.0),
-            Transition::new(CLOSE_MS / 2, easing::EASE_IN),
-        );
-        // The copy is the icon again by the time the app is gone, and the
-        // icon beneath it looks the same. It starts from what is on screen,
-        // in case the app was still opening, and from the slot, in case the
-        // viewport changed since.
-        let ui = cx.ui();
-        ui.set(parts.copy, Props::new().opacity(1.0));
-        ui.animate_from(
-            parts.copy,
-            Props::new().frame(slot_frame),
-            Props::new()
-                .frame(tile)
-                .corner_radius(TILE_CORNER_RADIUS)
-                .opacity(ICON_OPACITY),
-            zoom,
-        );
-        cx.animate(
-            parts.home,
-            Style::new()
-                .transform(home_transform(viewport, tile, 1.0))
-                .opacity(1.0),
-            zoom,
-        );
-        cx.animate(
-            parts.bar,
-            Style::new().opacity(0.0),
-            Transition::new(CLOSE_MS / 3, easing::EASE_IN),
-        );
-        self.closing = Some(Closing {
-            index,
-            until: Instant::now() + Duration::from_millis(CLOSE_MS.into()),
-        });
-    }
-
-    /// Removes the closing app, if any, and the copy of its icon.
-    fn finish_closing(&mut self, cx: &mut Cx<'_, Msg>) {
-        if self.closing.take().is_some() {
-            let parts = self.parts();
-            cx.get(parts.slot).stop();
-            cx.ui().set(parts.copy, Props::new().opacity(0.0));
-        }
-    }
-
-    /// Puts the particles behind the icons, or above everything but the
-    /// bar, where they can fly over an opening app.
-    fn place_particles(&self, cx: &mut Cx<'_, Msg>, behind_icons: bool) {
-        let parts = self.parts();
-        let (home, zoom, slot, bar, particles) = (
-            parts.home.id(),
-            parts.zoom.id(),
-            parts.slot.id(),
-            parts.bar.id(),
-            parts.particles.id(),
-        );
-        if behind_icons {
-            let home_children: Vec<WidgetId> = std::iter::once(particles)
-                .chain(self.icons.iter().map(|icon| icon.id()))
-                .collect();
-            cx.set_children(home, &home_children);
-            cx.set_children(parts.screen, &[home, zoom, slot, bar]);
+        let transition = if running {
+            Transition::new(OPEN_MS, ZOOM_EASING)
         } else {
-            cx.set_children(parts.screen, &[home, zoom, slot, particles, bar]);
-        }
+            Transition::new(CLOSE_MS, ZOOM_EASING)
+        };
+        HomeScreen
+            .sizing(Sizing::FILL)
+            .style(style)
+            .animate(transition)
+            .children(icons)
+    }
+
+    /// The copy of the app's icon, which grows with an opening app and
+    /// shrinks with a closing one.
+    fn zoom(&self) -> Zoom {
+        let motion = match self.slot {
+            None => CopyMotion::Hidden,
+            Some(slot) => {
+                let tile = tile_rect(self.viewport, slot.index);
+                let slot_frame = slot_frame(self.viewport);
+                CopyMotion::Moving {
+                    opening: slot.opening,
+                    index: slot.index,
+                    closing: slot.closing,
+                    tile,
+                    slot: slot_frame,
+                }
+            }
+        };
+        Zoom::new(motion)
+    }
+
+    /// The app in the slot: it grows out of its icon, the size of the icon
+    /// at first, and fades in over the copy of the icon, and shrinks back
+    /// and fades out when it closes. Hidden layers are not hit, so once it
+    /// has faded out it does not catch presses meant for the icons.
+    fn slot(&self, slot: Slot) -> impl View<Msg> + use<> {
+        let fit = fit(
+            slot_frame(self.viewport),
+            tile_rect(self.viewport, slot.index),
+        );
+        let (transform, zoom, opacity, fade) = if slot.closing {
+            (
+                fit,
+                Transition::new(CLOSE_MS, ZOOM_EASING),
+                0.0,
+                Transition::new(CLOSE_MS / 2, easing::EASE_IN),
+            )
+        } else {
+            (
+                Transform::IDENTITY,
+                Transition::new(OPEN_MS, ZOOM_EASING),
+                1.0,
+                Transition::new(OPEN_MS / 2, easing::EASE_OUT).delay(OPEN_MS / 6),
+            )
+        };
+        let app = AppView::running(ENTRIES[slot.index].create)
+            .sizing(Sizing::FILL)
+            .style(Style::new().transform(transform))
+            .animate(zoom)
+            .enter_from(Style::new().transform(fit));
+        Stack::new()
+            .sizing(Sizing::FILL)
+            .style(Style::new().opacity(opacity))
+            .animate(fade)
+            .enter_from(Style::new().opacity(0.0))
+            .children(app)
+    }
+
+    /// The bar across the top, with the app's name and the Home button,
+    /// shown while an app runs.
+    fn bar(&self) -> impl View<Msg> + use<> {
+        let name = self.last.map_or("", |index| ENTRIES[index].name);
+        let (opacity, transition) = if self.running_index().is_some() {
+            (
+                1.0,
+                Transition::new(OPEN_MS / 2, easing::EASE_OUT).delay(OPEN_MS / 3),
+            )
+        } else {
+            (0.0, Transition::new(CLOSE_MS / 3, easing::EASE_IN))
+        };
+        let title = Label::new(name)
+            .font(Font::new("sans-serif", 17.0).weight(600))
+            .align(HorizontalAlignment::Center)
+            .color(hex(BAR_TEXT_COLOR))
+            .sizing(Sizing::new(Length::Fill, Length::Fill));
+        Stack::new()
+            .align(Align::Start, Align::Start)
+            .style(
+                Style::new()
+                    .background_color(hex(BAR_COLOR))
+                    .opacity(opacity),
+            )
+            .animate(transition)
+            .children((title, HomeButton::default()))
     }
 }
 
@@ -401,94 +387,83 @@ fn glyph_text(glyph: &str) -> Text {
         .align(HorizontalAlignment::Center)
 }
 
-impl ImperativeApp for Launcher {
+impl App for Launcher {
     type Message = Msg;
 
-    fn start(&mut self, cx: &mut Cx<'_, Msg>) -> WidgetId {
-        let home = cx.add(HomeScreen);
-        cx.set_sizing(home, Sizing::FILL);
-        self.icons = (0..ENTRIES.len())
-            .map(|index| cx.add(Icon::new(index)))
-            .collect();
-        let particles = cx.add(Particles::new(PARTICLE_COUNT, &PARTICLE_COLORS, 1));
-        cx.set_sizing(particles, Sizing::FILL);
-
-        let zoom = cx.add(Zoom::default());
-        let copy = cx.widgets().widget(zoom).copy();
-        let slot = cx.add(AppView::new());
-        cx.set_style(slot, Style::new().opacity(0.0));
-        let title = cx.add(
-            Label::new("")
-                .font(Font::new("sans-serif", 17.0).weight(600))
-                .align(HorizontalAlignment::Center)
-                .color(hex(BAR_TEXT_COLOR)),
-        );
-        cx.set_sizing(title, Sizing::new(Length::Fill, Length::Fill));
-        let home_button = cx.add(HomeButton::default());
-        let bar = cx.add(Stack::new().align(Align::Start, Align::Start));
-        cx.set_style(
-            bar,
-            Style::new().background_color(hex(BAR_COLOR)).opacity(0.0),
-        );
-        cx.set_children(bar, &[title.id(), home_button.id()]);
-
-        let screen = cx.add(Screen {
-            bar: bar.id(),
-            slot: slot.id(),
-        });
-        cx.set_style(
-            screen,
-            Style::new()
-                .background_color(hex(BACKGROUND_COLOR))
-                .background_image(BACKGROUND_IMAGE)
-                // Darker toward the edges, so that the galaxy stays behind
-                // the icons and the particles.
-                .background_gradient(
-                    Gradient::radial([0.5, 0.45], [0.8, 0.8])
-                        .stop(0.0, rgba(0.0, 0.0, 0.0, 0.15))
-                        .stop(1.0, rgba(0.0, 0.0, 0.0, 0.6)),
-                ),
-        );
-        self.parts = Some(Parts {
-            screen,
-            home,
-            particles,
-            zoom,
-            copy,
-            slot,
-            bar,
-            title,
-        });
-        self.place_particles(cx, true);
-        screen.id()
-    }
-
-    fn update(&mut self, cx: &mut Cx<'_, Msg>, message: Msg) {
+    fn update(&mut self, message: Msg, commands: &mut Commands<Msg>) {
         match message {
-            Msg::Open(index) if self.running.is_none() => self.open(cx, index),
-            Msg::Home => self.go_home(cx),
+            Msg::Open(index) => self.open(index),
             Msg::Reopen => {
-                if let Some(closing) = &self.closing {
-                    let index = closing.index;
-                    self.open(cx, index);
+                if let Some(slot) = self.slot.filter(|slot| slot.closing) {
+                    self.open(slot.index);
                 }
             }
-            Msg::Open(_) => {}
+            Msg::Home => {
+                if let Some(slot) = self.slot.as_mut().filter(|slot| !slot.closing) {
+                    slot.closing = true;
+                    // The viewer does not report finished animations, so
+                    // this is the launcher's own estimate.
+                    commands.after(
+                        Duration::from_millis(CLOSE_MS.into()),
+                        Msg::Closed(slot.opening),
+                    );
+                }
+            }
+            Msg::Closed(opening) => {
+                if self
+                    .slot
+                    .is_some_and(|slot| slot.closing && slot.opening == opening)
+                {
+                    self.slot = None;
+                }
+            }
         }
     }
 
-    fn tick_interval(&self) -> Option<Duration> {
-        self.closing.as_ref().map(|_| CLOSING_TICK)
+    fn viewport_changed(&mut self, viewport: (f32, f32)) {
+        self.viewport = viewport;
     }
 
-    fn tick(&mut self, cx: &mut Cx<'_, Msg>) {
-        if self
-            .closing
-            .as_ref()
-            .is_some_and(|closing| Instant::now() >= closing.until)
-        {
-            self.finish_closing(cx);
+    /// Behind the icons, the particles drift; when an app opens, they move
+    /// above it, under the bar, and burst, and when it closes they move
+    /// back and gather.
+    fn view(&self) -> impl View<Msg> + use<> {
+        let scattered = self.running_index().is_some();
+        let particles = Particles::new(PARTICLE_COUNT, &PARTICLE_COLORS, 1)
+            .scattered(scattered)
+            .gather_ms(CLOSE_MS)
+            .sizing(Sizing::FILL);
+        let mut parts: Vec<(Part, AnyView<Msg>)> = vec![
+            (Part::Home, AnyView::new(self.home())),
+            (Part::Zoom, AnyView::new(self.zoom())),
+        ];
+        if let Some(slot) = self.slot {
+            parts.push((Part::Slot(slot.opening), AnyView::new(self.slot(slot))));
         }
+        let particles = (Part::Particles, AnyView::new(particles));
+        if scattered {
+            parts.push(particles);
+        } else {
+            parts.insert(0, particles);
+        }
+        let slot_index = parts
+            .iter()
+            .position(|(part, _)| matches!(part, Part::Slot(_)));
+        parts.push((Part::Bar, AnyView::new(self.bar())));
+        Screen { slot: slot_index }
+            .style(
+                Style::new()
+                    .background_color(hex(BACKGROUND_COLOR))
+                    .background_image(BACKGROUND_IMAGE)
+                    // Darker toward the edges, so that the galaxy stays
+                    // behind the icons and the particles.
+                    .background_gradient(
+                        Gradient::radial([0.5, 0.45], [0.8, 0.8])
+                            .stop(0.0, rgba(0.0, 0.0, 0.0, 0.15))
+                            .stop(1.0, rgba(0.0, 0.0, 0.0, 0.6)),
+                    ),
+            )
+            .children(Keyed::new(parts))
     }
 }
 

@@ -128,14 +128,7 @@ async fn upgrade(headers: HeaderMap, socket: WebSocketUpgrade) -> Response {
     if !origin::allowed(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    socket.on_upgrade(|socket| {
-        run_session(
-            socket,
-            Session::new(viewwire_sdk::widgets::ImperativeAdapter::new(
-                launcher::Launcher::new(),
-            )),
-        )
-    })
+    socket.on_upgrade(|socket| run_session(socket, Session::new(launcher::Launcher::new())))
 }
 
 /// Runs one session until the viewer disconnects.
