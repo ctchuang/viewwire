@@ -399,8 +399,10 @@ is not disturbed.
 |---|---|
 | A widget, such as `Label::new("Hi")` | That widget |
 | `.children(..)`, `.sizing(..)`, `.style(..)` on it | The widget with children, a sizing, and a style |
+| `.animate(transition)` on it | Changes to its style animate with the transition, on the viewer, instead of happening at once |
 | A tuple of views | The widgets of each, in order |
 | `Vec` of views | The widgets of each; a view takes over the widget of the view that had its place |
+| `Keyed::new([(key, view), ..])` | The widgets of each; a view takes over the widget of the view that had its key, wherever it was, so items can be inserted, removed, and reordered |
 | `Option` of a view | Its widgets, or none |
 | `AnyView` | A view of any type; when the type changes, the widgets are replaced |
 | `Cell::at(row, column).with(view)` | The view's widget, in that cell of the grid it is a child of |
@@ -523,9 +525,10 @@ widget, and how to change one to match a newer description. `ViewAdapter`
 runs a `ViewApp` as a `WidgetApp`, so views are a layer over the widget
 tree, which stays available.
 
-Not yet: keys, so that a list keeps each row's widget when rows are
-inserted or reordered; skipping views whose inputs did not change; and
-views for images, particles, app views, and layers.
+Not yet: skipping views whose inputs did not change; views for images,
+particles, app views, and layers; and animations that start from a
+given value, or one-off commands such as a burst of particles, which
+the launcher needs.
 
 ## Widget trait
 

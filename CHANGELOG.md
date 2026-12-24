@@ -16,7 +16,9 @@ a one-line summary.
   with the new description, changing only what differs (design decision
   16). Labels, buttons, sliders, toggles, scroll views, stacks, rows,
   columns, grids, and spacers are views; tuples, `Vec`, `Option`, and `AnyView` combine
-  them, and `Cell::with` puts a view in a cell of a grid.
+  them, and `Cell::with` puts a view in a cell of a grid. `Keyed` keeps
+  each view's widgets by key when views are reordered, and `.animate`
+  animates the changes of a view's style.
 - Relative gesture values, snap points, and taps: a value that moves with
   the pointer from where it is, settles on the nearest snap point when
   released, or moves to the next on a tap, with a transition (design

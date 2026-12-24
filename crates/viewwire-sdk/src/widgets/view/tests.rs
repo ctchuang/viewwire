@@ -5,7 +5,7 @@ use crate::widgets::{
     AppAdapter, Button, ButtonStyle, Column, Grid, Label, Length, Row, Slider, SliderStyle, Spacer,
     Toggle, ToggleStyle, Widgets,
 };
-use crate::{App, PointerEvent, PointerPhase, SceneProxy, hex};
+use crate::{App, PointerEvent, PointerPhase, SceneProxy, Transition, hex};
 
 const STYLE: ButtonStyle = ButtonStyle {
     background: hex(0x333333),
@@ -425,4 +425,99 @@ fn a_grid_a_slider_and_a_toggle_follow_the_view() {
     assert_eq!(widgets.widget(slider).value(), 0.75);
     assert!(widgets.widget(toggle).is_on());
     assert!(widgets.frame(children[1]).y < middle_y);
+}
+
+/// Labels with keys in the order given, each faded by `fade`, which
+/// animates.
+struct Ordered {
+    order: Vec<u32>,
+    fade: f32,
+}
+
+impl ViewApp for Ordered {
+    type Message = (Vec<u32>, f32);
+
+    fn update(&mut self, (order, fade): (Vec<u32>, f32)) {
+        self.order = order;
+        self.fade = fade;
+    }
+
+    fn view(&self) -> impl View<(Vec<u32>, f32)> + use<> {
+        let labels = self.order.iter().map(|&key| {
+            let label = Label::new(&key.to_string())
+                .style(
+                    Style::new()
+                        .opacity(self.fade)
+                        .background_color(hex(0x336699))
+                        .backface_visible(self.fade > 0.5),
+                )
+                .animate(Transition::new(1000, crate::easing::LINEAR));
+            (key, label)
+        });
+        Column::new().children(Keyed::new(labels))
+    }
+}
+
+#[test]
+fn keyed_views_keep_their_widgets_and_style_changes_animate() {
+    let mut widgets = Widgets::new();
+    let mut ui = SceneProxy::new();
+    let mut scene = Scene::new();
+    let mut adapter = ViewAdapter::new(Ordered {
+        order: vec![1, 2, 3],
+        fade: 1.0,
+    });
+    let column = adapter.start(&mut Cx::new(&mut widgets, &mut ui));
+    widgets.set_root(&mut ui, column);
+    widgets.layout(&mut ui);
+    scene
+        .apply(&ui.take_transaction().unwrap(), 0.0)
+        .expect("valid");
+    let before = widgets.children(column).to_vec();
+    let text = |widgets: &Widgets<_>, id: WidgetId| {
+        widgets.widget(widgets.cast::<Label>(id)).text().to_owned()
+    };
+
+    // 3 moves to the front, 2 goes, 4 comes; 1 and 3 keep their widgets.
+    adapter.update(&mut Cx::new(&mut widgets, &mut ui), (vec![3, 1, 4], 0.0));
+    widgets.layout(&mut ui);
+    let transaction = ui.take_transaction().unwrap();
+    scene.apply(&transaction, 0.0).expect("valid");
+    let after = widgets.children(column).to_vec();
+    assert_eq!(after[0], before[2]);
+    assert_eq!(after[1], before[0]);
+    assert!(!widgets.exists(before[1]));
+    assert_eq!(text(&widgets, after[2]), "4");
+    assert_eq!(widgets.len(), 4);
+
+    // The opacity of 1 and 3 animates, while their backface visibility,
+    // which cannot be animated, was set at once, or the viewer would have
+    // refused the transaction. The new 4 starts faded.
+    let opacity = |now: f64| {
+        let mut commands = Vec::new();
+        scene.draw(now, &mut commands);
+        commands
+            .iter()
+            .filter_map(|command| match command {
+                viewwire_viewer::DrawCommand::Fill { color, .. } => Some(color.alpha),
+                _ => None,
+            })
+            .fold(0.0, f32::max)
+    };
+    assert_eq!(opacity(0.0), 1.0);
+    assert!((opacity(500.0) - 0.5).abs() < 1e-3, "{}", opacity(500.0));
+    assert_eq!(opacity(1000.0), 0.0);
+}
+
+#[test]
+#[should_panic(expected = "keys are unique")]
+fn keys_are_unique() {
+    let mut widgets = Widgets::new();
+    let mut ui = SceneProxy::new();
+    let mut adapter = ViewAdapter::new(Ordered {
+        order: vec![1],
+        fade: 1.0,
+    });
+    adapter.start(&mut Cx::new(&mut widgets, &mut ui));
+    adapter.update(&mut Cx::new(&mut widgets, &mut ui), (vec![2, 2], 1.0));
 }

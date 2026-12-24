@@ -85,6 +85,31 @@ impl Style {
     }
 }
 
+impl Style {
+    /// What changes from `previous` to this style, as two styles: the
+    /// properties to animate, and those to set at once. A property is set
+    /// at once if it cannot be animated, or animates only between values of
+    /// the same kind, such as gradients and lights. A property that this
+    /// style does not name keeps its value.
+    pub(crate) fn changes_from(&self, previous: &Style) -> (Style, Style) {
+        let (new, old) = (&self.0, &previous.0);
+        let mut animated = Props::new();
+        let mut set = Props::new();
+        macro_rules! split {
+            ($props:ident: $($field:ident),+) => {
+                $(if new.$field.is_some() && new.$field != old.$field {
+                    $props.$field = new.$field.clone();
+                })+
+            };
+        }
+        split!(animated: frame, opacity, background_color, text_color, transform,
+            child_perspective, shadow, corner_radius);
+        split!(set: text, backface_visible, child_light, background_gradient, blend_mode,
+            subtree_effect, background_image, pointer_transparent, clips_children);
+        (Style(animated), Style(set))
+    }
+}
+
 impl From<Style> for Props {
     fn from(style: Style) -> Props {
         style.0
@@ -97,6 +122,29 @@ mod tests {
 
     use super::*;
     use crate::{SceneProxy, hex, rect};
+
+    #[test]
+    fn changes_split_into_what_animates_and_what_is_set() {
+        let previous = Style::new()
+            .opacity(0.5)
+            .corner_radius(4.0)
+            .backface_visible(true);
+        let style = Style::new()
+            .opacity(1.0)
+            .corner_radius(4.0)
+            .backface_visible(false)
+            .transform(Transform::new().rotate_y(90.0));
+        let (animated, set) = style.changes_from(&previous);
+        assert_eq!(
+            animated,
+            Style::new()
+                .opacity(1.0)
+                .transform(Transform::new().rotate_y(90.0))
+        );
+        assert_eq!(set, Style::new().backface_visible(false));
+        let (animated, set) = style.changes_from(&style);
+        assert_eq!((animated, set), (Style::new(), Style::new()));
+    }
 
     #[test]
     fn a_style_sets_only_what_it_names() {

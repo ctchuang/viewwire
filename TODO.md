@@ -86,8 +86,12 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   ([design decision 16](docs/design-decisions.md#16-apps-describe-their-widgets-as-views-reconciled-with-the-widget-tree)). (P1)
 - [ ] Views for the remaining widgets: images, particles, app views, and
   layers. (P1)
-- [ ] Keys for lists of views, so that a row keeps its widget when rows
-  are inserted or reordered. (P1)
+- [x] Keys for lists of views, so that a row keeps its widget when rows
+  are inserted or reordered (`Keyed`). (P1)
+- [x] Animate the changes of a view's style (`.animate`). (P1)
+- [ ] Animations that start from a given value, and one-off commands such
+  as a burst of particles, from an app made of views, which the launcher
+  needs. (P2)
 - [ ] Skip reconciling a view whose inputs did not change. (P2)
 - [ ] Split an app into parts, each with its own state, messages,
   `update`, and `view`: a view that maps the messages of its widgets to

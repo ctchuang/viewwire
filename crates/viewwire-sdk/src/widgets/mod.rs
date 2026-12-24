@@ -69,7 +69,7 @@ pub use tree::{
     EventCx, LayoutCx, Response, Widget, WidgetId, WidgetMut, WidgetPointer, WidgetRef, Widgets,
 };
 pub use view::{
-    AnyView, Element, InCell, OneWidget, View, ViewAdapter, ViewApp, ViewExt, WidgetView,
+    AnyView, Element, InCell, Keyed, OneWidget, View, ViewAdapter, ViewApp, ViewExt, WidgetView,
 };
 
 #[cfg(test)]

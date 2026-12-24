@@ -48,9 +48,12 @@
 //! "Reconcile" is React's word for making the retained tree match.
 
 use std::any::Any;
+use std::collections::HashMap;
+use std::hash::Hash;
 use std::time::Duration;
 
 use super::{Cell, Cx, Sizing, Style, Widget, WidgetApp, WidgetId, WidgetMut};
+use crate::Transition;
 
 /// A description of widgets: none, one, or several in a row.
 ///
@@ -140,6 +143,8 @@ pub struct Element<W, C> {
     widget: W,
     sizing: Sizing,
     style: Style,
+    /// How changes to the style animate, if they do.
+    transition: Option<Transition>,
     children: C,
 }
 
@@ -150,6 +155,7 @@ impl<W, C> Element<W, C> {
             widget: self.widget,
             sizing: self.sizing,
             style: self.style,
+            transition: self.transition,
             children,
         }
     }
@@ -164,6 +170,16 @@ impl<W, C> Element<W, C> {
     /// it.
     pub fn style(mut self, style: Style) -> Element<W, C> {
         self.style = style;
+        self
+    }
+
+    /// Animates the style's changes with `transition` when the view is
+    /// reconciled, instead of making them at once. Properties that cannot
+    /// be animated, or animate only between values of the same kind, such
+    /// as gradients, are still set at once. The first view's style is set
+    /// at once too.
+    pub fn animate(mut self, transition: Transition) -> Element<W, C> {
+        self.transition = Some(transition);
         self
     }
 }
@@ -184,12 +200,18 @@ pub trait ViewExt: OneWidget {
         self.element().style(style)
     }
 
+    /// See [`Element::animate`].
+    fn animate(self, transition: Transition) -> Element<Self, ()> {
+        self.element().animate(transition)
+    }
+
     #[doc(hidden)]
     fn element(self) -> Element<Self, ()> {
         Element {
             widget: self,
             sizing: Sizing::FIT,
             style: Style::new(),
+            transition: None,
             children: (),
         }
     }
@@ -252,7 +274,18 @@ impl<M: 'static, W: WidgetView<M>, C: View<M>> View<M> for Element<W, C> {
             cx.set_sizing(id, self.sizing);
         }
         if self.style != previous.style {
-            cx.set_style(id, self.style.clone());
+            match self.transition {
+                Some(transition) => {
+                    let (animated, set) = self.style.changes_from(&previous.style);
+                    if animated != Style::new() {
+                        cx.animate(id, animated, transition);
+                    }
+                    if set != Style::new() {
+                        cx.set_style(id, set);
+                    }
+                }
+                None => cx.set_style(id, self.style.clone()),
+            }
         }
         let before = cx.widgets().children(id).to_vec();
         let mut children = Vec::with_capacity(self.children.count());
@@ -403,6 +436,71 @@ impl<M: 'static, V: View<M>> View<M> for Option<V> {
             (Some(view), None) => view.build(cx, widgets),
             (None, Some(gone)) => remove(gone.count(), cx, old),
             (None, None) => {}
+        }
+    }
+}
+
+/// Views with keys, in order. A view keeps the widgets of the view that had
+/// its key before, wherever it was, so items can be inserted, removed, and
+/// reordered without changing the widgets of the others: they keep their
+/// state, and an animation of their style starts from where they were.
+///
+/// # Panics
+///
+/// When reconciled, if two views have the same key.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Keyed<K, V>(Vec<(K, V)>);
+
+impl<K, V> Keyed<K, V> {
+    pub fn new(items: impl IntoIterator<Item = (K, V)>) -> Keyed<K, V> {
+        Keyed(items.into_iter().collect())
+    }
+}
+
+impl<M: 'static, K: Eq + Hash + Send + 'static, V: View<M>> View<M> for Keyed<K, V> {
+    fn count(&self) -> usize {
+        self.0.iter().map(|(_, view)| view.count()).sum()
+    }
+
+    fn cells(&self, cells: &mut Vec<Option<Cell>>) {
+        for (_, view) in &self.0 {
+            view.cells(cells);
+        }
+    }
+
+    fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
+        for (_, view) in &self.0 {
+            view.build(cx, widgets);
+        }
+    }
+
+    fn reconcile(
+        &self,
+        previous: &Self,
+        cx: &mut Cx<'_, M>,
+        old: &mut dyn Iterator<Item = WidgetId>,
+        widgets: &mut Vec<WidgetId>,
+    ) {
+        // The widgets of each previous view, by key.
+        let mut before: HashMap<&K, (&V, Vec<WidgetId>)> = HashMap::new();
+        for (key, view) in &previous.0 {
+            let ids = old.take(view.count()).collect();
+            assert!(before.insert(key, (view, ids)).is_none(), "keys are unique");
+        }
+        let mut seen = std::collections::HashSet::new();
+        for (key, view) in &self.0 {
+            assert!(seen.insert(key), "keys are unique");
+            match before.remove(key) {
+                Some((previous, ids)) => {
+                    view.reconcile(previous, cx, &mut ids.into_iter(), widgets);
+                }
+                None => view.build(cx, widgets),
+            }
+        }
+        for (_, (_, ids)) in before {
+            for id in ids {
+                cx.remove(id);
+            }
         }
     }
 }
