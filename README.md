@@ -41,6 +41,61 @@ flowchart LR
 
 More in [docs/philosophy.md](docs/philosophy.md).
 
+## How an app works
+
+An app is a loop, as in Elm or React, cut in two by the network. The app
+holds the state and describes the UI; the viewer draws it and reports
+input.
+
+```mermaid
+flowchart TB
+    subgraph server["Server: the app"]
+        direction TB
+        state["State"]
+        view["view<br/>describes the widgets for the state"]
+        widgets["Widget tree<br/>layout, and which widget an input is for"]
+        layers["Layers<br/>the app's side of the scene graph"]
+        update["update<br/>changes the state"]
+        state --> view
+        view -- "reconcile: only what differs" --> widgets
+        widgets -- "only what changed" --> layers
+        widgets -- "message, such as Key(7)" --> update
+        update --> state
+    end
+    subgraph device["User's device: the viewer"]
+        direction TB
+        scene["Scene graph"]
+        gpu["Drawn on the GPU<br/>animations play here"]
+        input["Pointer and wheel"]
+        scene --> gpu
+        input -- "responds at once: pressed looks,<br/>drags, flings, scrolling" --> scene
+    end
+    layers == "transaction: the layers that changed" ==> scene
+    input == "pointer events, and values the user moved" ==> widgets
+```
+
+1. `view` describes the widgets for the app's state, such as a column
+   with a label and a button.
+2. The description is reconciled with the widget tree: only the widgets
+   that differ change. Layout then gives each widget its frame.
+3. Each widget is made of layers. Only the layers that changed go to the
+   viewer, as one transaction: a new number on the calculator is one
+   operation, the label's text.
+4. The viewer applies the transaction to its scene graph and draws it.
+   Animations play on the viewer, on its own clock.
+5. Input goes back as it is: where the pointer went down and which layer
+   it hit, or the value a slider was dragged to. The viewer has already
+   responded to what it can show by itself, such as a pressed look or a
+   knob that follows the finger.
+6. The widget tree finds the widget the input is for, and the widget
+   turns it into one of the app's messages, which `update` handles by
+   changing the state. Then the loop starts again.
+
+Messages never cross the network. The viewer knows nothing of widgets or
+of an app's messages: it receives layers and sends input, the same for
+every app. More in [Widgets](docs/widgets.md#views) and
+[Protocol](docs/protocol.md).
+
 ## Try it
 
 Requires Rust, the `wasm32-unknown-unknown` target, and the `wasm-bindgen`
