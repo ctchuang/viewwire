@@ -86,7 +86,7 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
   are reconciled with the description
   ([design decision 16](docs/design-decisions.md#16-apps-describe-their-widgets-as-views-reconciled-with-the-widget-tree)). (P1)
 - [x] Views for particles and app views. (P1)
-- [ ] Views for the remaining widgets: images and layers. (P1)
+- [x] Views for the remaining widgets: images and layers. (P1)
 - [x] Keys for lists of views, so that a row keeps its widget when rows
   are inserted or reordered (`Keyed`). (P1)
 - [x] Animate the changes of a view's style (`.animate`). (P1)

@@ -86,6 +86,13 @@ impl Style {
 }
 
 impl Style {
+    /// A style that names every property of `props`, the frame and the
+    /// text included: for comparing the properties of a layer that is not
+    /// a widget's root layer.
+    pub(crate) fn of(props: Props) -> Style {
+        Style(props)
+    }
+
     /// What changes from `previous` to this style, as two styles: the
     /// properties to animate, and those to set at once. A property is set
     /// at once if it cannot be animated, or animates only between values of

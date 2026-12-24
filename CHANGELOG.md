@@ -24,8 +24,9 @@ a one-line summary.
   or `Widgets::set_item_effects`, make a child added later fade or grow
   in, and a removed child leave before its layers go, on an item layer
   that the layout widget keeps around each child.
-- `Image` is a view: an app made of views describes an image by its
-  path.
+- `Image` and `Layers` are views, so every widget is: an app made of
+  views describes an image by its path, and the layers of a `Layers`
+  widget by their properties, `Layers::new().layer(props)`.
 - The List demo shows animated layout: a tap removes a row, which
   shrinks away while the rows below slide up, and Add puts a new row at
   the top, which grows in.

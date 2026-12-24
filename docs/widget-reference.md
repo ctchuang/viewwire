@@ -209,7 +209,8 @@ no widget offers. It has no widget children.
 
 | | |
 |---|---|
-| Use | `cx.add(Layers::new())`, then `add_layer(props)` or `set_layers`; not a view yet |
+| View | `Layers::new().layer(props).layer(props)`: the widget makes one layer for each, in order, with frames in its own coordinates. A later view changes the properties that differ, with the transition of `.animate` if it has one, and adds or removes layers at the end |
+| By hand | `cx.add(Layers::new())`, then `add_layer(props)` or `set_layers` with layers the app created |
 
 ## Writing a widget
 
