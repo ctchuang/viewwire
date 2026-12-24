@@ -1427,6 +1427,8 @@ started by the launcher
 - An app in another process is an ordinary app: it runs in a `Session` and
   speaks the protocol, over a byte stream with a length before each
   message (`viewwire_sdk::stream`). It does not know it is embedded.
+  `viewwire_sdk::serve` runs it on a Unix domain socket that the host
+  passed as its standard input.
 - In the host, `RemoteApp` stands in for it: a `SceneGraphApp` that sends
   the events it is given to the remote app, and applies the transactions
   that come back to the host's `SceneProxy`. It is embedded like any other

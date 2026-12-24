@@ -22,6 +22,8 @@ pub mod easing;
 mod effects;
 mod embed;
 mod remote;
+#[cfg(unix)]
+pub mod serve;
 mod session;
 pub mod stream;
 mod text;
