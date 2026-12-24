@@ -1,4 +1,4 @@
-use super::{Align, Constraints, Insets, LayoutCx, Size, Widget, WidgetMut};
+use super::{Align, Constraints, Insets, LayoutCx, OneWidget, Size, Widget, WidgetMut, WidgetView};
 
 /// Shows its children on top of each other, the last on top, each aligned
 /// within the stack's padding. It fits the largest child and the padding.
@@ -53,6 +53,21 @@ impl<M: 'static> Widget<M> for Stack {
             let y = self.padding.top + self.vertical.offset(height - child_size.height);
             cx.place(child, x, y);
         }
+    }
+}
+
+impl OneWidget for Stack {}
+
+impl<M: 'static> WidgetView<M> for Stack {
+    type Widget = Stack;
+
+    fn make_widget(&self) -> Stack {
+        *self
+    }
+
+    fn reconcile_widget(&self, _previous: &Stack, widget: &mut WidgetMut<'_, Stack, M>) {
+        widget.set_padding(self.padding);
+        widget.set_align(self.horizontal, self.vertical);
     }
 }
 

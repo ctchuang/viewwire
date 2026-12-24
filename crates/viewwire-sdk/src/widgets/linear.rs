@@ -1,6 +1,9 @@
 //! Rows and columns: children lined up along one axis.
 
-use super::{Align, Constraints, Insets, LayoutCx, Length, Size, Widget, WidgetId, WidgetMut};
+use super::{
+    Align, Constraints, Insets, LayoutCx, Length, OneWidget, Size, Widget, WidgetId, WidgetMut,
+    WidgetView,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Axis {
@@ -181,6 +184,22 @@ macro_rules! linear_widget {
             }
         }
 
+        impl OneWidget for $name {}
+
+        impl<M: 'static> WidgetView<M> for $name {
+            type Widget = $name;
+
+            fn make_widget(&self) -> $name {
+                *self
+            }
+
+            fn reconcile_widget(&self, _previous: &$name, widget: &mut WidgetMut<'_, $name, M>) {
+                widget.set_gap(self.0.gap);
+                widget.set_padding(self.0.padding);
+                widget.set_align(self.0.horizontal, self.0.vertical);
+            }
+        }
+
         impl<M: 'static> WidgetMut<'_, $name, M> {
             pub fn set_gap(&mut self, gap: f32) {
                 if self.widget().0.gap != gap {
@@ -255,3 +274,15 @@ impl<M: 'static> Widget<M> for Spacer {
 
 #[cfg(test)]
 mod tests;
+
+impl OneWidget for Spacer {}
+
+impl<M: 'static> WidgetView<M> for Spacer {
+    type Widget = Spacer;
+
+    fn make_widget(&self) -> Spacer {
+        Spacer
+    }
+
+    fn reconcile_widget(&self, _previous: &Spacer, _widget: &mut WidgetMut<'_, Spacer, M>) {}
+}

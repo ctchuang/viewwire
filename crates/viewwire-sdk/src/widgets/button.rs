@@ -1,7 +1,7 @@
 use super::label::estimate;
 use super::{
-    Constraints, EventCx, Insets, LayoutCx, Press, PressChange, Response, Size, Style, Widget,
-    WidgetMut, WidgetPointer,
+    Constraints, EventCx, Insets, LayoutCx, OneWidget, Press, PressChange, Response, Size, Style,
+    Widget, WidgetMut, WidgetPointer, WidgetView,
 };
 use crate::{
     Color, Font, HorizontalAlignment, LayerId, Look, Props, SceneProxy, Text, Transition, easing,
@@ -174,6 +174,31 @@ impl<M: Clone + Send + 'static> WidgetMut<'_, Button<M>, M> {
         let layer = self.layer();
         self.ui().set(layer, Props::new().text(content));
         self.request_layout();
+    }
+}
+
+impl<M: Send + 'static> OneWidget for Button<M> {}
+
+impl<M: Clone + Send + 'static> WidgetView<M> for Button<M> {
+    type Widget = Button<M>;
+
+    fn make_widget(&self) -> Button<M> {
+        Button {
+            text: self.text.clone(),
+            font: self.font.clone(),
+            style: self.style,
+            padding: self.padding,
+            on_tap: self.on_tap.clone(),
+            press: Press::new(),
+        }
+    }
+
+    fn reconcile_widget(&self, _previous: &Button<M>, widget: &mut WidgetMut<'_, Button<M>, M>) {
+        widget.set_text(&self.text);
+        widget.set_font(self.font.clone());
+        widget.set_padding(self.padding);
+        widget.set_style(self.style);
+        widget.set_on_tap(self.on_tap.clone());
     }
 }
 

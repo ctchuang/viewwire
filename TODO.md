@@ -81,8 +81,15 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [ ] A test harness in the SDK that runs widgets against a viewer
   `Scene`, with taps, drags, and finders
   ([widget roadmap](docs/widget-roadmap.md), item 1). (P1)
-- [ ] Builders that make a widget subtree in one expression (widget
-  roadmap, item 2). (P2)
+- [x] Views: an app describes its widgets for its state, and the widgets
+  are reconciled with the description
+  ([design decision 16](docs/design-decisions.md#16-apps-describe-their-widgets-as-views-reconciled-with-the-widget-tree)). (P1)
+- [ ] Views for the remaining widgets: grids, images, sliders, toggles,
+  scroll views, particles, app views, and layers. (P1)
+- [ ] Keys for lists of views, so that a row keeps its widget when rows
+  are inserted or reordered. (P1)
+- [ ] Skip reconciling a view whose inputs did not change. (P2)
+- [ ] Write the demo apps as views. (P2)
 - [ ] Drop property sets that repeat what was sent, and stop layout
   changes at widgets whose size is fixed (widget roadmap, item 3). (P2)
 - [ ] Lazy lists: rows the app supplies as they come into view (widget

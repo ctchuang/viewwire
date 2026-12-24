@@ -11,6 +11,11 @@ a one-line summary.
 
 ### Added
 
+- Views: an app that implements `ViewApp` describes its widgets for its
+  state in `view`, and after every message the widgets are reconciled
+  with the new description, changing only what differs (design decision
+  16). Labels, buttons, stacks, rows, columns, and spacers are views;
+  tuples, `Vec`, `Option`, and `AnyView` combine them.
 - Relative gesture values, snap points, and taps: a value that moves with
   the pointer from where it is, settles on the nearest snap point when
   released, or moves to the next on a tap, with a transition (design

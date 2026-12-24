@@ -1,4 +1,4 @@
-use super::{Constraints, LayoutCx, Size, Widget, WidgetMut};
+use super::{Constraints, LayoutCx, OneWidget, Size, Widget, WidgetMut, WidgetView};
 use crate::{Color, Font, HorizontalAlignment, LayerId, Props, SceneProxy, Text, Transition, hex};
 
 /// The width of an average character, as a share of the font size. The app
@@ -81,6 +81,25 @@ impl<M: 'static> Widget<M> for Label {
     }
 
     fn place(&mut self, _cx: &mut LayoutCx<'_, M>, _size: Size) {}
+}
+
+impl OneWidget for Label {}
+
+impl<M: 'static> WidgetView<M> for Label {
+    type Widget = Label;
+
+    fn make_widget(&self) -> Label {
+        self.clone()
+    }
+
+    fn reconcile_widget(&self, previous: &Label, widget: &mut WidgetMut<'_, Label, M>) {
+        widget.set_text(&self.text);
+        widget.set_font(self.font.clone());
+        widget.set_alignment(self.alignment);
+        if self.color != previous.color {
+            widget.set_color(self.color);
+        }
+    }
 }
 
 impl<M: 'static> WidgetMut<'_, Label, M> {

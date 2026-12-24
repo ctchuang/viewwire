@@ -133,7 +133,10 @@ Near term:
    gesture events back. Move them into the SDK, with `tap`, `drag`,
    `wheel`, and finders by text, and later by role. Cheap, and every
    later step needs it. (Compose testing, Masonry, iced.)
-2. **Building a tree in one expression.** Builders that take children,
+2. **Building a tree in one expression.** Done as views
+   ([design decision 16](design-decisions.md#16-apps-describe-their-widgets-as-views-reconciled-with-the-widget-tree)),
+   which came first, since a view that is only built is a builder. As
+   first proposed: Builders that take children,
    and a trait for what every widget has:
    `Column::new().gap(18.0).children([...])`, with `.sizing(..)`,
    `.style(..)`, and `.weight(..)`, mounted with one call. It removes most
@@ -186,7 +189,8 @@ Longer term:
     animation without waiting for it, and moving a widget from one place
     in the tree to another with an animation. (SwiftUI, Compose,
     Flutter.)
-11. **Declarative views over `Widgets`.** `WidgetApp::view` returns a view
+11. **Declarative views over `Widgets`.** Started (design decision 16);
+    keys and skipping unchanged subtrees remain. `WidgetApp::view` returns a view
     tree, compared with the last one to change the widgets, with keys for
     children and a way to skip unchanged subtrees. It removes the bugs of
     updating by hand while keeping `Widgets` as the retained layer. Its

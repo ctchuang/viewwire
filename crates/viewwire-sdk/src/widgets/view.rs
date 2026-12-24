@@ -1,0 +1,522 @@
+//! Views: an app describes its widgets, and the widgets are made to match.
+//!
+//! A [`View`] is a short-lived description of widgets, such as a column
+//! with a label and a button in it. An app made of views implements
+//! [`ViewApp`]: its `view` returns the description for its current state,
+//! and after every message the new description is compared with the last
+//! one, and only what differs changes in the widgets, and so in the scene
+//! graph. The app never changes a widget by hand, so no change of state
+//! can leave the screen out of date.
+//!
+//! The widgets themselves are the descriptions: a [`Label`](super::Label)
+//! is a view of one label. [`ViewExt`] gives any of them children, a
+//! sizing, and a style. A tuple, a `Vec`, and an `Option` of views are
+//! views of all their widgets, in order, and [`AnyView`] holds views of
+//! different types in one place.
+//!
+//! ```
+//! use viewwire_sdk::widgets::{Button, ButtonStyle, Column, Label, View, ViewApp, ViewExt};
+//! use viewwire_sdk::hex;
+//!
+//! struct Counter(u32);
+//!
+//! impl ViewApp for Counter {
+//!     type Message = ();
+//!
+//!     fn update(&mut self, (): ()) {
+//!         self.0 += 1;
+//!     }
+//!
+//!     fn view(&self) -> impl View<()> + use<> {
+//!         let style = ButtonStyle {
+//!             background: hex(0x333333),
+//!             pressed_background: hex(0x666666),
+//!             text: hex(0xffffff),
+//!         };
+//!         Column::new().gap(8.0).children((
+//!             Label::new(&self.0.to_string()),
+//!             Button::new("+", style).on_tap(()),
+//!         ))
+//!     }
+//! }
+//! ```
+//!
+//! This follows the architecture of [Xilem](https://github.com/linebender/xilem),
+//! where a tree of views is compared with the last to change a retained
+//! tree of widgets, and [iced](https://github.com/iced-rs/iced) and Elm,
+//! where an app is `update` and `view` and its messages are plain values.
+//! "Reconcile" is React's word for making the retained tree match.
+
+use std::any::Any;
+use std::time::Duration;
+
+use super::{Cx, Sizing, Style, Widget, WidgetApp, WidgetId, WidgetMut};
+
+/// A description of widgets: none, one, or several in a row.
+///
+/// Most views describe one widget and its descendants; a tuple, a `Vec`,
+/// and an `Option` describe the widgets of their views, one after another,
+/// as the children of a widget.
+pub trait View<M>: Send + 'static {
+    /// How many widgets the view describes, not counting their descendants.
+    fn count(&self) -> usize;
+
+    /// Makes the widgets, and adds them to `widgets`.
+    fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>);
+
+    /// Makes the widgets of `previous` match this view, changing only what
+    /// differs. It takes them from `old`, as many as `previous` counts, and
+    /// adds those of this view to `widgets`. Widgets no longer described
+    /// are removed.
+    fn reconcile(
+        &self,
+        previous: &Self,
+        cx: &mut Cx<'_, M>,
+        old: &mut dyn Iterator<Item = WidgetId>,
+        widgets: &mut Vec<WidgetId>,
+    );
+}
+
+/// Marks a type as the description of one widget, which makes it a
+/// [`View`] and gives it [`ViewExt`]. Implement [`WidgetView`] too.
+pub trait OneWidget: Send + Sized + 'static {}
+
+/// The description of one widget: how to make the widget, and how to make
+/// one match a newer description.
+pub trait WidgetView<M>: OneWidget {
+    type Widget: Widget<M>;
+
+    fn make_widget(&self) -> Self::Widget;
+
+    /// Changes in `widget`, which matches `previous`, what differs in this
+    /// description.
+    fn reconcile_widget(&self, previous: &Self, widget: &mut WidgetMut<'_, Self::Widget, M>);
+}
+
+impl<M: 'static, W: OneWidget + WidgetView<M>> View<M> for W {
+    fn count(&self) -> usize {
+        1
+    }
+
+    fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
+        widgets.push(cx.add(self.make_widget()).id());
+    }
+
+    fn reconcile(
+        &self,
+        previous: &Self,
+        cx: &mut Cx<'_, M>,
+        old: &mut dyn Iterator<Item = WidgetId>,
+        widgets: &mut Vec<WidgetId>,
+    ) {
+        let id = old.next().expect("a view's widget exists");
+        let widget = cx.widgets().cast::<W::Widget>(id);
+        self.reconcile_widget(previous, &mut cx.get(widget));
+        widgets.push(id);
+    }
+}
+
+/// One widget with its children, sizing, and style, made by [`ViewExt`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Element<W, C> {
+    widget: W,
+    sizing: Sizing,
+    style: Style,
+    children: C,
+}
+
+impl<W, C> Element<W, C> {
+    /// The views of the widget's children.
+    pub fn children<D>(self, children: D) -> Element<W, D> {
+        Element {
+            widget: self.widget,
+            sizing: self.sizing,
+            style: self.style,
+            children,
+        }
+    }
+
+    pub fn sizing(mut self, sizing: Sizing) -> Element<W, C> {
+        self.sizing = sizing;
+        self
+    }
+
+    /// The style of the widget's root layer. A property that a later view
+    /// no longer names keeps its value: name it with its default to reset
+    /// it.
+    pub fn style(mut self, style: Style) -> Element<W, C> {
+        self.style = style;
+        self
+    }
+}
+
+/// What every description of one widget can be given.
+pub trait ViewExt: OneWidget {
+    /// The views of the widget's children: one view, or a tuple of them.
+    fn children<C>(self, children: C) -> Element<Self, C> {
+        self.element().children(children)
+    }
+
+    fn sizing(self, sizing: Sizing) -> Element<Self, ()> {
+        self.element().sizing(sizing)
+    }
+
+    /// See [`Element::style`].
+    fn style(self, style: Style) -> Element<Self, ()> {
+        self.element().style(style)
+    }
+
+    #[doc(hidden)]
+    fn element(self) -> Element<Self, ()> {
+        Element {
+            widget: self,
+            sizing: Sizing::FIT,
+            style: Style::new(),
+            children: (),
+        }
+    }
+}
+
+impl<W: OneWidget> ViewExt for W {}
+
+impl<M: 'static, W: WidgetView<M>, C: View<M>> View<M> for Element<W, C> {
+    fn count(&self) -> usize {
+        1
+    }
+
+    fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
+        let id = cx.add(self.widget.make_widget()).id();
+        if self.sizing != Sizing::FIT {
+            cx.set_sizing(id, self.sizing);
+        }
+        if self.style != Style::new() {
+            cx.set_style(id, self.style.clone());
+        }
+        let mut children = Vec::with_capacity(self.children.count());
+        self.children.build(cx, &mut children);
+        if !children.is_empty() {
+            cx.set_children(id, &children);
+        }
+        widgets.push(id);
+    }
+
+    fn reconcile(
+        &self,
+        previous: &Self,
+        cx: &mut Cx<'_, M>,
+        old: &mut dyn Iterator<Item = WidgetId>,
+        widgets: &mut Vec<WidgetId>,
+    ) {
+        let id = old.next().expect("a view's widget exists");
+        let widget = cx.widgets().cast::<W::Widget>(id);
+        self.widget
+            .reconcile_widget(&previous.widget, &mut cx.get(widget));
+        if self.sizing != previous.sizing {
+            cx.set_sizing(id, self.sizing);
+        }
+        if self.style != previous.style {
+            cx.set_style(id, self.style.clone());
+        }
+        let before = cx.widgets().children(id).to_vec();
+        let mut children = Vec::with_capacity(self.children.count());
+        self.children.reconcile(
+            &previous.children,
+            cx,
+            &mut before.iter().copied(),
+            &mut children,
+        );
+        if children != before {
+            cx.set_children(id, &children);
+        }
+        widgets.push(id);
+    }
+}
+
+/// Removes the widgets of a view that is gone.
+fn remove<M: 'static>(count: usize, cx: &mut Cx<'_, M>, old: &mut dyn Iterator<Item = WidgetId>) {
+    for _ in 0..count {
+        cx.remove(old.next().expect("a view's widget exists"));
+    }
+}
+
+impl<M: 'static> View<M> for () {
+    fn count(&self) -> usize {
+        0
+    }
+
+    fn build(&self, _cx: &mut Cx<'_, M>, _widgets: &mut Vec<WidgetId>) {}
+
+    fn reconcile(
+        &self,
+        _previous: &Self,
+        _cx: &mut Cx<'_, M>,
+        _old: &mut dyn Iterator<Item = WidgetId>,
+        _widgets: &mut Vec<WidgetId>,
+    ) {
+    }
+}
+
+macro_rules! tuple_view {
+    ($($name:ident $index:tt),+) => {
+        impl<M: 'static, $($name: View<M>),+> View<M> for ($($name,)+) {
+            fn count(&self) -> usize {
+                0 $(+ self.$index.count())+
+            }
+
+            fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
+                $(self.$index.build(cx, widgets);)+
+            }
+
+            fn reconcile(
+                &self,
+                previous: &Self,
+                cx: &mut Cx<'_, M>,
+                old: &mut dyn Iterator<Item = WidgetId>,
+                widgets: &mut Vec<WidgetId>,
+            ) {
+                $(self.$index.reconcile(&previous.$index, cx, old, widgets);)+
+            }
+        }
+    };
+}
+
+tuple_view!(A 0);
+tuple_view!(A 0, B 1);
+tuple_view!(A 0, B 1, C 2);
+tuple_view!(A 0, B 1, C 2, D 3);
+tuple_view!(A 0, B 1, C 2, D 3, E 4);
+tuple_view!(A 0, B 1, C 2, D 3, E 4, F 5);
+tuple_view!(A 0, B 1, C 2, D 3, E 4, F 5, G 6);
+tuple_view!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7);
+tuple_view!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8);
+tuple_view!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9);
+tuple_view!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10);
+tuple_view!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11);
+
+/// The views in order. A view keeps the widgets of the view that had its
+/// place before, so an item added or removed in the middle changes every
+/// widget after it.
+impl<M: 'static, V: View<M>> View<M> for Vec<V> {
+    fn count(&self) -> usize {
+        self.iter().map(View::count).sum()
+    }
+
+    fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
+        for view in self {
+            view.build(cx, widgets);
+        }
+    }
+
+    fn reconcile(
+        &self,
+        previous: &Self,
+        cx: &mut Cx<'_, M>,
+        old: &mut dyn Iterator<Item = WidgetId>,
+        widgets: &mut Vec<WidgetId>,
+    ) {
+        for (index, view) in self.iter().enumerate() {
+            match previous.get(index) {
+                Some(previous) => view.reconcile(previous, cx, old, widgets),
+                None => view.build(cx, widgets),
+            }
+        }
+        for gone in previous.iter().skip(self.len()) {
+            remove(gone.count(), cx, old);
+        }
+    }
+}
+
+impl<M: 'static, V: View<M>> View<M> for Option<V> {
+    fn count(&self) -> usize {
+        self.as_ref().map_or(0, View::count)
+    }
+
+    fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
+        if let Some(view) = self {
+            view.build(cx, widgets);
+        }
+    }
+
+    fn reconcile(
+        &self,
+        previous: &Self,
+        cx: &mut Cx<'_, M>,
+        old: &mut dyn Iterator<Item = WidgetId>,
+        widgets: &mut Vec<WidgetId>,
+    ) {
+        match (self, previous) {
+            (Some(view), Some(previous)) => view.reconcile(previous, cx, old, widgets),
+            (Some(view), None) => view.build(cx, widgets),
+            (None, Some(gone)) => remove(gone.count(), cx, old),
+            (None, None) => {}
+        }
+    }
+}
+
+/// A [`View`] whose type is not known.
+trait Erased<M>: Send {
+    fn as_any(&self) -> &dyn Any;
+    fn erased_count(&self) -> usize;
+    fn erased_build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>);
+    fn erased_reconcile(
+        &self,
+        previous: &dyn Erased<M>,
+        cx: &mut Cx<'_, M>,
+        old: &mut dyn Iterator<Item = WidgetId>,
+        widgets: &mut Vec<WidgetId>,
+    );
+}
+
+impl<M: 'static, V: View<M>> Erased<M> for V {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn erased_count(&self) -> usize {
+        View::count(self)
+    }
+
+    fn erased_build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
+        View::build(self, cx, widgets);
+    }
+
+    fn erased_reconcile(
+        &self,
+        previous: &dyn Erased<M>,
+        cx: &mut Cx<'_, M>,
+        old: &mut dyn Iterator<Item = WidgetId>,
+        widgets: &mut Vec<WidgetId>,
+    ) {
+        match previous.as_any().downcast_ref::<V>() {
+            Some(previous) => View::reconcile(self, previous, cx, old, widgets),
+            None => {
+                remove(previous.erased_count(), cx, old);
+                View::build(self, cx, widgets);
+            }
+        }
+    }
+}
+
+/// Any view, for where views of different types take the same place, such
+/// as the two branches of an `if`. When the type of the view it holds
+/// changes, the old widgets are removed and new ones made.
+pub struct AnyView<M>(Box<dyn Erased<M>>);
+
+impl<M: 'static> AnyView<M> {
+    pub fn new(view: impl View<M>) -> AnyView<M> {
+        AnyView(Box::new(view))
+    }
+}
+
+impl<M: 'static> View<M> for AnyView<M> {
+    fn count(&self) -> usize {
+        self.0.erased_count()
+    }
+
+    fn build(&self, cx: &mut Cx<'_, M>, widgets: &mut Vec<WidgetId>) {
+        self.0.erased_build(cx, widgets);
+    }
+
+    fn reconcile(
+        &self,
+        previous: &Self,
+        cx: &mut Cx<'_, M>,
+        old: &mut dyn Iterator<Item = WidgetId>,
+        widgets: &mut Vec<WidgetId>,
+    ) {
+        self.0.erased_reconcile(&*previous.0, cx, old, widgets);
+    }
+}
+
+/// An app made of views, run as a [`WidgetApp`] by [`ViewAdapter`].
+///
+/// The app holds its state, changes it in `update`, and describes its
+/// widgets for that state in `view`.
+pub trait ViewApp: Send + 'static {
+    /// What the app's widgets send it, such as which key was tapped.
+    type Message: Send + 'static;
+
+    /// Handles a message a widget sent, by changing the app's state.
+    fn update(&mut self, message: Self::Message);
+
+    /// The widgets for the app's state: one widget, which fills the
+    /// viewport. It is called at the start and after every message and
+    /// tick.
+    fn view(&self) -> impl View<Self::Message> + use<Self>;
+
+    /// How often [`ViewApp::tick`] should be called, if at all.
+    fn tick_interval(&self) -> Option<Duration> {
+        None
+    }
+
+    /// Called every [`ViewApp::tick_interval`].
+    fn tick(&mut self) {}
+}
+
+/// Runs a [`ViewApp`] as a [`WidgetApp`]: it builds the widgets of the
+/// app's view, and reconciles them with the view again after every change.
+pub struct ViewAdapter<A: ViewApp> {
+    app: A,
+    /// The view the widgets match, and the widget it describes.
+    shown: Option<(AnyView<A::Message>, WidgetId)>,
+}
+
+impl<A: ViewApp> ViewAdapter<A> {
+    pub fn new(app: A) -> ViewAdapter<A> {
+        ViewAdapter { app, shown: None }
+    }
+
+    pub fn app(&self) -> &A {
+        &self.app
+    }
+
+    fn reconcile(&mut self, cx: &mut Cx<'_, A::Message>) {
+        let (previous, root) = self.shown.take().expect("the app has started");
+        let view = AnyView::new(self.app.view());
+        let mut widgets = Vec::new();
+        view.reconcile(&previous, cx, &mut [root].into_iter(), &mut widgets);
+        let new_root = one_widget(&widgets);
+        if new_root != root {
+            cx.set_root(new_root);
+        }
+        self.shown = Some((view, new_root));
+    }
+}
+
+/// The widget of an app's view.
+fn one_widget(widgets: &[WidgetId]) -> WidgetId {
+    match widgets {
+        [root] => *root,
+        _ => panic!("an app's view describes one widget"),
+    }
+}
+
+impl<A: ViewApp> WidgetApp for ViewAdapter<A> {
+    type Message = A::Message;
+
+    fn start(&mut self, cx: &mut Cx<'_, A::Message>) -> WidgetId {
+        let view = AnyView::new(self.app.view());
+        let mut widgets = Vec::new();
+        view.build(cx, &mut widgets);
+        let root = one_widget(&widgets);
+        self.shown = Some((view, root));
+        root
+    }
+
+    fn update(&mut self, cx: &mut Cx<'_, A::Message>, message: A::Message) {
+        self.app.update(message);
+        self.reconcile(cx);
+    }
+
+    fn tick_interval(&self) -> Option<Duration> {
+        self.app.tick_interval()
+    }
+
+    fn tick(&mut self, cx: &mut Cx<'_, A::Message>) {
+        self.app.tick();
+        self.reconcile(cx);
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -41,17 +41,18 @@ agree on, and leaves out what serves needs ViewWire does not have.
 | Layout owns the frame; transform and opacity do not affect layout | `UIView.transform`, Compose's `graphicsLayer` | The app animates a widget's transform freely without fighting its layout |
 | A pointer stays with the widget it pressed; an ancestor may take it over | UIKit touch delivery, Android's `onInterceptTouchEvent` | Capture and interception (see [Input](#input)) |
 | Behavior shared without inheritance | `UIControl`, Compose's `clickable` modifier | `Press`, used by every widget that can be tapped |
+| An app as `update` and `view`, with messages as plain values | Elm, [iced](https://github.com/iced-rs/iced) | `ViewApp` (see [Views](#views)) |
+| A short-lived tree of views, compared with the last to change a retained tree of widgets | [Xilem](https://github.com/linebender/xilem); React's reconciliation; SwiftUI over UIKit | `View`, reconciled with `Widgets` (see [Views](#views)) |
 | Lists that create rows only as they scroll into view | `RecyclerView`, `LazyColumn`, `UITableView` | Planned with scrolling, since layer count is a scaling dimension |
 
 ### Left out
 
 | Idea | Why not here |
 |---|---|
-| Declarative recomposition: rebuild a description of the UI on every change and diff it (Compose, SwiftUI, Flutter) | Each session would rebuild and diff on the server, and every viewer is a session (principle 1), so the cost multiplies with users. It also needs machinery to track state (Compose's compiler plugin and snapshots), which conflicts with keeping the core plain and portable (principle 8). Retained widgets map one to one onto the retained scene graph, and each change becomes the few operations it needs. A declarative layer can be added on top later, as SwiftUI was over UIKit. |
 | Constraint solvers (Auto Layout, `ConstraintLayout`) | Powerful, but costly and hard to predict; rows, columns, grids, and stacks cover nearly every screen. |
 | Controllers and lifecycles (`Activity`, `Fragment`, `UIViewController`) | The app is the controller. Apps inside apps already exist as `Embedded`. |
 | Layout files and resource systems (XML, storyboards) | Layouts are code; resources such as images are served over HTTP. |
-| Data binding and observable state (`LiveData`, `@State`) | The app changes widgets itself when it handles a message; explicit and cheap. |
+| Data binding and observable state (`LiveData`, `@State`), and compiler plugins that track it (Compose) | They need machinery to track state, which conflicts with keeping the core plain and portable (principle 8). A view is built from the app's state as a whole instead. |
 | Callbacks for events (`setOnClickListener`, `onClick = {}`) | In Rust, a closure that changes the app's state fights the borrow checker. Widgets send messages instead (see [Messages](#messages)), as in Elm. |
 | Themes, for now | Styles are values passed in. Themes can come once there are enough widgets to share one. |
 
@@ -344,6 +345,70 @@ to `SceneProxy`.
 widgets are written with. A `WidgetApp` and an `App` run in the same
 session and can embed each other, since both end up as an `App` sharing
 one `SceneProxy`.
+
+## Views
+
+Changing widgets by hand has a cost: whatever the screen shows of the
+app's state must be set again in each branch of `update`, and a branch
+that forgets leaves the screen out of date. An app made of **views**
+does not change widgets at all
+([design decision 16](design-decisions.md#16-apps-describe-their-widgets-as-views-reconciled-with-the-widget-tree)).
+It implements `ViewApp`:
+
+```rust
+pub trait ViewApp {
+    type Message;
+    /// Changes the app's state.
+    fn update(&mut self, msg: Self::Message);
+    /// Describes the widgets for the app's state.
+    fn view(&self) -> impl View<Self::Message> + use<Self>;
+}
+
+impl ViewApp for Counter {
+    type Message = Msg;
+
+    fn update(&mut self, msg: Msg) {
+        match msg {
+            Msg::Add => self.count += 1,
+        }
+    }
+
+    fn view(&self) -> impl View<Msg> + use<> {
+        Column::new().gap(8.0).children((
+            Label::new(&self.count.to_string()),
+            Button::new("+", STYLE).on_tap(Msg::Add),
+        ))
+    }
+}
+```
+
+A view is a description of widgets, made anew after every message and
+dropped once used. The first view is **built**: its widgets are added to
+the widget tree. Each later view is **reconciled** with the one before:
+the two are compared, and only what differs changes in the widgets, so a
+count that goes from 1 to 2 sends the viewer one operation, the label's
+text. The widgets stay, with their layers and their state, so what the
+viewer does by itself, such as a pressed look or a slider being dragged,
+is not disturbed.
+
+| View | Describes |
+|---|---|
+| A widget, such as `Label::new("Hi")` | That widget |
+| `.children(..)`, `.sizing(..)`, `.style(..)` on it | The widget with children, a sizing, and a style |
+| A tuple of views | The widgets of each, in order |
+| `Vec` of views | The widgets of each; a view takes over the widget of the view that had its place |
+| `Option` of a view | Its widgets, or none |
+| `AnyView` | A view of any type; when the type changes, the widgets are replaced |
+
+A widget becomes a view by implementing `WidgetView`: how to make the
+widget, and how to change one to match a newer description. `ViewAdapter`
+runs a `ViewApp` as a `WidgetApp`, so views are a layer over the widget
+tree, which stays available.
+
+Not yet: keys, so that a list keeps each row's widget when rows are
+inserted or reordered; skipping views whose inputs did not change; and
+views for the widgets other than labels, buttons, stacks, rows, columns,
+and spacers.
 
 ## Widget trait
 

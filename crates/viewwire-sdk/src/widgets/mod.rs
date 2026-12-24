@@ -14,6 +14,10 @@
 //! An app made of widgets implements [`WidgetApp`], which [`AppAdapter`]
 //! runs as an [`App`](crate::App).
 //!
+//! An app can also describe its widgets as a [`View`] of its state, and
+//! leave changing them to the framework: it implements [`ViewApp`], which
+//! [`ViewAdapter`] runs as a [`WidgetApp`].
+//!
 //! Widgets run entirely in the app. The viewer only ever sees the layers they
 //! create, so adding a widget never requires a viewer change.
 //!
@@ -42,6 +46,7 @@ mod stack;
 mod style;
 mod toggle;
 mod tree;
+mod view;
 
 pub use app::{AppAdapter, Cx, WidgetApp};
 pub use app_view::AppView;
@@ -63,6 +68,7 @@ pub use toggle::{Toggle, ToggleStyle};
 pub use tree::{
     EventCx, LayoutCx, Response, Widget, WidgetId, WidgetMut, WidgetPointer, WidgetRef, Widgets,
 };
+pub use view::{AnyView, Element, OneWidget, View, ViewAdapter, ViewApp, ViewExt, WidgetView};
 
 #[cfg(test)]
 mod tests;
