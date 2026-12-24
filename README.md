@@ -147,6 +147,12 @@ as `update` and `view` with plain messages follows
 [design decisions](docs/design-decisions.md) say what each one learns
 from.
 
+Long before any of them, MIT's Project Athena and its X Window System
+ran an app on one machine and showed its UI on another, and gave UI
+toolkits the word "widget". ViewWire takes up that idea for the cloud
+and the browser, and keeps the word in its honor
+([design decision 19](docs/design-decisions.md#19-the-ui-objects-an-app-is-built-from-are-called-widgets)).
+
 ## Learn more
 
 The [documentation overview](docs/overview.md) lists the main documents,
