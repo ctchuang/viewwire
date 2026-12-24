@@ -1,7 +1,9 @@
 use std::time::Duration;
 
 use super::{Constraints, EventCx, LayoutCx, Response, Size, Widget, WidgetMut, WidgetPointer};
-use crate::{Embedded, GestureEvent, PointerEvent, PointerPhase, SceneGraphApp, SceneProxy, rect};
+use crate::{
+    Embedded, GestureEvent, IntoSceneGraphApp, PointerEvent, PointerPhase, SceneProxy, rect,
+};
 
 /// Runs another app inside it, as if that app had a viewer the widget's
 /// size: the widget form of [`Embedded`].
@@ -133,7 +135,7 @@ impl<M: 'static> Widget<M> for AppView {
 impl<M: 'static> WidgetMut<'_, AppView, M> {
     /// Starts `app` in the view, at the size layout last gave it, stopping
     /// any app already running there.
-    pub fn start(&mut self, app: Box<dyn SceneGraphApp>) {
+    pub fn start(&mut self, app: impl IntoSceneGraphApp) {
         self.stop();
         let layer = self.layer();
         let size = self.widget().size;
@@ -158,6 +160,7 @@ mod tests {
     use viewwire_viewer::Scene;
 
     use super::*;
+    use crate::SceneGraphApp;
     use crate::widgets::{Align, Insets, Sizing, Stack, Widgets};
     use crate::{LayerId, Props, hex};
 
@@ -232,7 +235,9 @@ mod tests {
 
         let recorder = Recorder::default();
         let log = recorder.log.clone();
-        widgets.get(&mut ui, view).start(Box::new(recorder));
+        widgets
+            .get(&mut ui, view)
+            .start(Box::new(recorder) as Box<dyn SceneGraphApp>);
         assert!(widgets.widget(view).is_running());
         let mut scene = Scene::new();
         scene
@@ -288,11 +293,11 @@ mod tests {
         widgets.layout(&mut ui);
         widgets
             .get(&mut ui, view)
-            .start(Box::new(Recorder::default()));
+            .start(Box::new(Recorder::default()) as Box<dyn SceneGraphApp>);
         let one = ui.layer_count();
         widgets
             .get(&mut ui, view)
-            .start(Box::new(Recorder::default()));
+            .start(Box::new(Recorder::default()) as Box<dyn SceneGraphApp>);
         assert_eq!(ui.layer_count(), one);
         widgets.get(&mut ui, view).stop();
         assert_eq!(ui.layer_count(), 1);

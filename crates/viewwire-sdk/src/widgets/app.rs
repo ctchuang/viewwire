@@ -282,7 +282,7 @@ mod tests {
 
     #[test]
     fn an_app_of_widgets_runs_in_a_session() {
-        let mut session = Session::new(Box::new(ImperativeAdapter::new(Counter::default())));
+        let mut session = Session::new(ImperativeAdapter::new(Counter::default()));
         session.start();
         assert!(session.take_message().is_some());
     }

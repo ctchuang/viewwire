@@ -66,6 +66,34 @@ pub trait SceneGraphApp: Send {
     fn tick(&mut self, _ui: &mut SceneProxy) {}
 }
 
+/// What a [`Session`], an [`Embedded`] app, or a
+/// [`widgets::AppView`] can run: an [`App`], an
+/// [`widgets::ImperativeAdapter`] running an
+/// [`widgets::ImperativeApp`], or any boxed [`SceneGraphApp`].
+pub trait IntoSceneGraphApp {
+    fn into_scene_graph_app(self) -> Box<dyn SceneGraphApp>;
+}
+
+impl IntoSceneGraphApp for Box<dyn SceneGraphApp> {
+    fn into_scene_graph_app(self) -> Box<dyn SceneGraphApp> {
+        self
+    }
+}
+
+impl<A: App> IntoSceneGraphApp for A {
+    fn into_scene_graph_app(self) -> Box<dyn SceneGraphApp> {
+        Box::new(widgets::ImperativeAdapter::new(widgets::ViewAdapter::new(
+            self,
+        )))
+    }
+}
+
+impl<A: widgets::ImperativeApp> IntoSceneGraphApp for widgets::ImperativeAdapter<A> {
+    fn into_scene_graph_app(self) -> Box<dyn SceneGraphApp> {
+        Box::new(self)
+    }
+}
+
 /// What a pointer did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointerPhase {

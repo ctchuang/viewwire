@@ -7,7 +7,8 @@ use viewwire_protocol::v1::{
 };
 
 use crate::{
-    GestureEvent, GesturePhase, LayerId, PointerEvent, PointerPhase, SceneGraphApp, SceneProxy,
+    GestureEvent, GesturePhase, IntoSceneGraphApp, LayerId, PointerEvent, PointerPhase,
+    SceneGraphApp, SceneProxy,
 };
 
 /// Why a message from the viewer was dropped. The session stays usable.
@@ -41,9 +42,9 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(app: Box<dyn SceneGraphApp>) -> Self {
+    pub fn new(app: impl IntoSceneGraphApp) -> Self {
         Session {
-            app,
+            app: app.into_scene_graph_app(),
             ui: SceneProxy::new(),
             started: false,
         }
@@ -193,7 +194,8 @@ mod tests {
 
     fn session() -> (Session, Arc<Mutex<Vec<String>>>) {
         let log = Arc::new(Mutex::new(Vec::new()));
-        (Session::new(Box::new(Recorder(log.clone()))), log)
+        let app: Box<dyn SceneGraphApp> = Box::new(Recorder(log.clone()));
+        (Session::new(app), log)
     }
 
     fn viewport(width: f32, height: f32) -> Vec<u8> {

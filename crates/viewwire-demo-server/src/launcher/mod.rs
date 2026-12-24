@@ -30,13 +30,13 @@
 use std::time::{Duration, Instant};
 
 use viewwire_sdk::widgets::{
-    Align, AppView, Cx, ImperativeAdapter, ImperativeApp, Label, Length, Particles, Sizing, Stack,
-    Style, ViewAdapter, WidgetId, WidgetRef,
+    Align, AppView, Cx, ImperativeApp, Label, Length, Particles, Sizing, Stack, Style, WidgetId,
+    WidgetRef,
 };
 use viewwire_sdk::{
-    BlendMode, Color, CubicBezier, Font, Gradient, HorizontalAlignment, Keyframes, LayerId,
-    PointerPhase, Props, Rect, SceneGraphApp, SceneProxy, SubtreeEffect, Text, Transform,
-    Transition, brighter, easing, hex, rect, rgba,
+    BlendMode, Color, CubicBezier, Font, Gradient, HorizontalAlignment, IntoSceneGraphApp,
+    Keyframes, LayerId, PointerPhase, Props, Rect, SceneGraphApp, SceneProxy, SubtreeEffect, Text,
+    Transform, Transition, brighter, easing, hex, rect, rgba,
 };
 
 use crate::{calculator, cards, controls, list};
@@ -106,37 +106,25 @@ const ENTRIES: [Entry; 4] = [
         name: "Calculator",
         glyph: "=",
         color: 0xff9f0a,
-        create: || {
-            Box::new(ImperativeAdapter::new(ViewAdapter::new(
-                calculator::Calculator::new(),
-            )))
-        },
+        create: || calculator::Calculator::new().into_scene_graph_app(),
     },
     Entry {
         name: "Cards",
         glyph: "3D",
         color: 0x3d5a80,
-        create: || {
-            Box::new(ImperativeAdapter::new(
-                ViewAdapter::new(cards::Cards::new()),
-            ))
-        },
+        create: || cards::Cards::new().into_scene_graph_app(),
     },
     Entry {
         name: "Controls",
         glyph: "\u{2261}",
         color: 0x5e5ce6,
-        create: || {
-            Box::new(ImperativeAdapter::new(ViewAdapter::new(
-                controls::Controls::new(),
-            )))
-        },
+        create: || controls::Controls::new().into_scene_graph_app(),
     },
     Entry {
         name: "List",
         glyph: "\u{2195}",
         color: 0x30a2c7,
-        create: || Box::new(ImperativeAdapter::new(ViewAdapter::new(list::List::new()))),
+        create: || list::List::new().into_scene_graph_app(),
     },
 ];
 

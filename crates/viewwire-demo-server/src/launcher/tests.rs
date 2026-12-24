@@ -1,4 +1,5 @@
 use viewwire_sdk::PointerEvent;
+use viewwire_sdk::widgets::ImperativeAdapter;
 use viewwire_viewer::{DrawCommand, Scene};
 
 use super::*;

@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
-use crate::{GestureEvent, LayerId, PointerEvent, Rect, SceneGraphApp, SceneProxy};
+use crate::{
+    GestureEvent, IntoSceneGraphApp, LayerId, PointerEvent, Rect, SceneGraphApp, SceneProxy,
+};
 
 /// An app running inside a layer of its host, the slot.
 ///
@@ -33,11 +35,12 @@ impl Embedded {
     /// Starts `app` in `slot`, whose frame in the viewer's drawing area is
     /// `frame`. The slot should have no children of its own.
     pub fn start(
-        mut app: Box<dyn SceneGraphApp>,
+        app: impl IntoSceneGraphApp,
         ui: &mut SceneProxy,
         slot: LayerId,
         frame: Rect,
     ) -> Embedded {
+        let mut app = app.into_scene_graph_app();
         let ((), layers) = ui.embedded(slot, (frame.width, frame.height), |ui| app.start(ui));
         Embedded {
             app,
@@ -194,7 +197,7 @@ mod tests {
         let panel = Panel::default();
         let seen = panel.seen.clone();
         let mut embedded = Embedded::start(
-            Box::new(panel),
+            Box::new(panel) as Box<dyn SceneGraphApp>,
             &mut host.ui,
             host.slot,
             rect(0.0, 40.0, 800.0, 560.0),
@@ -237,7 +240,7 @@ mod tests {
         let panel = Panel::default();
         let seen = panel.seen.clone();
         let mut embedded = Embedded::start(
-            Box::new(panel),
+            Box::new(panel) as Box<dyn SceneGraphApp>,
             &mut host.ui,
             host.slot,
             rect(0.0, 40.0, 800.0, 560.0),
@@ -258,7 +261,7 @@ mod tests {
     fn a_call_after_the_slot_is_removed_panics() {
         let mut host = Host::new();
         let mut embedded = Embedded::start(
-            Box::new(Panel::default()),
+            Box::new(Panel::default()) as Box<dyn SceneGraphApp>,
             &mut host.ui,
             host.slot,
             rect(0.0, 40.0, 800.0, 560.0),

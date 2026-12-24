@@ -314,9 +314,7 @@ mod tests {
 
     #[test]
     fn runs_in_a_session() {
-        let mut session = Session::new(Box::new(ImperativeAdapter::new(ViewAdapter::new(
-            Calculator::new(),
-        ))));
+        let mut session = Session::new(Calculator::new());
         session.start();
         let bytes = session.take_message().expect("initial UI");
         assert!(!bytes.is_empty());

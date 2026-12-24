@@ -131,9 +131,9 @@ async fn upgrade(headers: HeaderMap, socket: WebSocketUpgrade) -> Response {
     socket.on_upgrade(|socket| {
         run_session(
             socket,
-            Session::new(Box::new(viewwire_sdk::widgets::ImperativeAdapter::new(
+            Session::new(viewwire_sdk::widgets::ImperativeAdapter::new(
                 launcher::Launcher::new(),
-            ))),
+            )),
         )
     })
 }
