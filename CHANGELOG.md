@@ -47,7 +47,8 @@ a one-line summary.
   be `Sync`, since a slider or a toggle is now also a view, which is
   copied into its widget.
 - `AppView::running(start)` is a view that runs an app while it is
-  shown.
+  shown, and `Particles` is a view whose particles burst and gather back
+  as `scattered` changes.
 - `.enter_from(style)` on a view: a widget that is built animates from
   `style` to its own, so that it can grow or fade in.
 - Commands: an `App`'s `update` is given `Commands`, with which it asks

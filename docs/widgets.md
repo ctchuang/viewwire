@@ -558,8 +558,12 @@ tree, which stays available.
 widget is built until it is removed, so an app view's view needs no
 command to start or stop an app: showing it is enough.
 
-Not yet: skipping views whose inputs did not change; views for images,
-particles, and layers.
+`Particles::scattered(bool)` works the same way: the particles burst when
+it becomes true and gather back when it becomes false, so a burst is a
+change of state, not a command.
+
+Not yet: skipping views whose inputs did not change; views for images
+and layers.
 
 ## Widget trait
 

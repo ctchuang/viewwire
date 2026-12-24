@@ -10,12 +10,14 @@
 //! The particles can also burst: each grows a little, fades, and flies off
 //! the area along a curve of its own, and later gathers back.
 
-use super::{Constraints, LayoutCx, Size, Widget, WidgetMut};
+use super::{Constraints, LayoutCx, OneWidget, Size, Widget, WidgetMut, WidgetView};
 use crate::{
     BlendMode, Color, Gradient, LayerId, Props, Rect, SceneProxy, Transform, Transition, brighter,
     easing, rect, rgba,
 };
 
+/// How long gathering back fades the particles in, unless a view says.
+const DEFAULT_GATHER_MS: u32 = 400;
 /// Diameter of a particle's bright core, in logical pixels.
 const CORE_SIZE: (f32, f32) = (6.0, 16.0);
 /// How much brighter than SDR white the center of a glow is. HDR displays
@@ -85,10 +87,17 @@ struct Particle {
 ///
 /// The particles are decoration: presses pass through them, and through the
 /// widget, to what lies beneath.
+///
+/// As a view, [`Particles::scattered`] says whether they are flown off:
+/// they burst when it becomes true, and gather back when it becomes false.
 pub struct Particles {
     count: usize,
     palette: Vec<Color>,
     seed: u32,
+    /// Whether the particles are flown off, as the view describes them.
+    scattered: bool,
+    /// How long gathering back fades them in.
+    gather_ms: u32,
     /// Made when the widget is mounted.
     particles: Vec<Particle>,
     /// The size of the area, from the last layout.
@@ -128,9 +137,25 @@ impl Particles {
             count,
             palette: palette.to_vec(),
             seed,
+            scattered: false,
+            gather_ms: DEFAULT_GATHER_MS,
             particles: Vec::new(),
             area: (0.0, 0.0),
         }
+    }
+
+    /// Whether the particles are flown off: as a view, they burst when this
+    /// becomes true and gather back when it becomes false. A widget made
+    /// scattered starts hidden.
+    pub fn scattered(mut self, scattered: bool) -> Particles {
+        self.scattered = scattered;
+        self
+    }
+
+    /// How long gathering back fades the particles in.
+    pub fn gather_ms(mut self, gather_ms: u32) -> Particles {
+        self.gather_ms = gather_ms;
+        self
     }
 
     /// Makes the particles' layers under `layer`.
@@ -294,6 +319,9 @@ impl Particles {
 impl<M: 'static> Widget<M> for Particles {
     fn mount(&mut self, ui: &mut SceneProxy, layer: LayerId) {
         self.create(ui, layer);
+        if self.scattered {
+            ui.set(layer, Props::new().opacity(0.0));
+        }
     }
 
     fn measure(&mut self, _cx: &mut LayoutCx<'_, M>, constraints: Constraints) -> Size {
@@ -310,6 +338,29 @@ impl<M: 'static> Widget<M> for Particles {
         self.area = (size.width, size.height);
         for particle in &self.particles {
             self.drift(cx.ui(), particle);
+        }
+    }
+}
+
+impl OneWidget for Particles {}
+
+impl<M: 'static> WidgetView<M> for Particles {
+    type Widget = Particles;
+
+    fn make_widget(&self) -> Particles {
+        Particles::new(self.count, &self.palette, self.seed)
+            .scattered(self.scattered)
+            .gather_ms(self.gather_ms)
+    }
+
+    fn reconcile_widget(&self, previous: &Self, widget: &mut WidgetMut<'_, Particles, M>) {
+        if self.scattered != previous.scattered {
+            widget.widget().scattered = self.scattered;
+            if self.scattered {
+                widget.burst();
+            } else {
+                widget.gather(self.gather_ms);
+            }
         }
     }
 }
@@ -488,5 +539,48 @@ mod tests {
                 .iter()
                 .all(|&(x, y)| (0.0..1.0).contains(&x) && (0.0..1.0).contains(&y))
         );
+    }
+
+    /// Particles that are scattered while the app says so.
+    struct Scatter(bool);
+
+    impl crate::App for Scatter {
+        type Message = ();
+
+        fn update(&mut self, (): (), _: &mut crate::widgets::Commands<()>) {}
+
+        fn view(&self) -> impl crate::widgets::View<()> + use<> {
+            use crate::widgets::{Sizing, ViewExt};
+            Particles::new(8, &PALETTE, 3)
+                .scattered(self.0)
+                .gather_ms(100)
+                .sizing(Sizing::FILL)
+        }
+    }
+
+    #[test]
+    fn a_view_bursts_and_gathers_its_particles() {
+        use crate::SceneGraphApp;
+        use crate::widgets::{ImperativeAdapter, ViewAdapter};
+        let mut ui = SceneProxy::new();
+        let mut scene = Scene::new();
+        let mut app = ImperativeAdapter::new(ViewAdapter::new(Scatter(false)));
+        app.start(&mut ui);
+        scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
+        let shown = |scene: &Scene, now| glows(scene, now).len();
+        assert_eq!(shown(&scene, 0.0), 8);
+
+        app.app_mut().app_mut().0 = true;
+        app.tick(&mut ui);
+        scene.apply(&ui.take_transaction().unwrap(), 0.0).unwrap();
+        let after_burst = BURST_MS.1 + 100.0;
+        assert_eq!(shown(&scene, after_burst.into()), 0);
+
+        app.app_mut().app_mut().0 = false;
+        app.tick(&mut ui);
+        scene
+            .apply(&ui.take_transaction().unwrap(), after_burst.into())
+            .unwrap();
+        assert_eq!(shown(&scene, f64::from(after_burst) + 200.0), 8);
     }
 }
