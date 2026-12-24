@@ -11,7 +11,7 @@
 use libfuzzer_sys::fuzz_target;
 use viewwire_display::{DrawCommand, Scene};
 use viewwire_protocol::Message;
-use viewwire_protocol::v1::{AppToViewer, app_to_viewer};
+use viewwire_protocol::v1::{AppToDisplay, app_to_display};
 
 fuzz_target!(|data: &[u8]| {
     let mut scene = Scene::new();
@@ -23,10 +23,10 @@ fuzz_target!(|data: &[u8]| {
         let (message, tail) = tail.split_at(length);
         rest = tail;
         now += f64::from(*wait) * 16.0;
-        let Ok(message) = AppToViewer::decode(message) else {
+        let Ok(message) = AppToDisplay::decode(message) else {
             continue;
         };
-        if let Some(app_to_viewer::Body::Transaction(transaction)) = message.body {
+        if let Some(app_to_display::Body::Transaction(transaction)) = message.body {
             let _ = scene.apply(&transaction, now);
         }
         commands.clear();

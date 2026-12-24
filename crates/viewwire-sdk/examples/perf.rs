@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use prost::Message;
 use viewwire_display::Scene;
-use viewwire_protocol::v1::{AppToViewer, Transaction, app_to_viewer};
+use viewwire_protocol::v1::{AppToDisplay, Transaction, app_to_display};
 use viewwire_sdk::{LayerId, Props, SceneProxy, Text, Transform, Transition, easing, hex, rect};
 
 /// Tiles in a group, which is how many layers share a parent.
@@ -84,15 +84,15 @@ impl App {
 }
 
 fn encode(transaction: Transaction) -> Vec<u8> {
-    AppToViewer {
-        body: Some(app_to_viewer::Body::Transaction(transaction)),
+    AppToDisplay {
+        body: Some(app_to_display::Body::Transaction(transaction)),
     }
     .encode_to_vec()
 }
 
 fn decode(bytes: &[u8]) -> Transaction {
-    match AppToViewer::decode(bytes).expect("decodes").body {
-        Some(app_to_viewer::Body::Transaction(transaction)) => transaction,
+    match AppToDisplay::decode(bytes).expect("decodes").body {
+        Some(app_to_display::Body::Transaction(transaction)) => transaction,
         _ => unreachable!("only transactions are sent"),
     }
 }

@@ -25,8 +25,8 @@ use std::rc::Rc;
 use prost::Message;
 use viewwire_display::{DrawCommand, GesturePhase, PointerPhase, Scene};
 use viewwire_protocol::v1::{
-    AppToViewer, GestureEvent as GestureMessage, PointerEvent as PointerMessage, ViewerToApp,
-    Viewport, app_to_viewer, gesture_event, pointer_event::Phase, viewer_to_app,
+    AppToDisplay, DisplayToApp, GestureEvent as GestureMessage, PointerEvent as PointerMessage,
+    Viewport, app_to_display, display_to_app, gesture_event, pointer_event::Phase,
 };
 use wasm_bindgen::prelude::*;
 use web_sys::{
@@ -123,7 +123,7 @@ struct Viewer {
 impl Viewer {
     fn handle_message(&mut self, bytes: &[u8]) {
         self.traffic.received(bytes.len());
-        let message = match AppToViewer::decode(bytes) {
+        let message = match AppToDisplay::decode(bytes) {
             Ok(message) => message,
             Err(error) => {
                 warn(&format!("cannot decode message: {error}"));
@@ -131,7 +131,7 @@ impl Viewer {
             }
         };
         match message.body {
-            Some(app_to_viewer::Body::Transaction(transaction)) => {
+            Some(app_to_display::Body::Transaction(transaction)) => {
                 match self.scene.apply(&transaction, now()) {
                     Ok(()) => self.dirty = true,
                     Err(error) => warn(&format!("rejected transaction: {error}")),
@@ -144,14 +144,14 @@ impl Viewer {
 
     /// Sends a message to the app if the connection is open; otherwise the
     /// message is dropped.
-    fn send(&self, body: viewer_to_app::Body) {
+    fn send(&self, body: display_to_app::Body) {
         let Some(connection) = &self.connection else {
             return;
         };
         if connection.socket.ready_state() != WebSocket::OPEN {
             return;
         }
-        let bytes = ViewerToApp { body: Some(body) }.encode_to_vec();
+        let bytes = DisplayToApp { body: Some(body) }.encode_to_vec();
         match connection.socket.send_with_u8_array(&bytes) {
             Ok(()) => self.traffic.sent(bytes.len()),
             Err(error) => warn(&format!("cannot send message: {error:?}")),
@@ -160,7 +160,7 @@ impl Viewer {
 
     fn send_viewport(&self) {
         let (width, height) = self.renderer.logical_size();
-        self.send(viewer_to_app::Body::Viewport(Viewport { width, height }));
+        self.send(display_to_app::Body::Viewport(Viewport { width, height }));
     }
 
     /// Reports a press or a pointer leaving, after any movement of the same
@@ -298,7 +298,7 @@ impl Viewer {
         {
             self.dirty = true;
         }
-        self.send(viewer_to_app::Body::Pointer(PointerMessage {
+        self.send(display_to_app::Body::Pointer(PointerMessage {
             phase: phase.into(),
             pointer_id,
             x,
@@ -317,7 +317,7 @@ impl Viewer {
                 GesturePhase::Changed => gesture_event::Phase::Changed,
                 GesturePhase::Ended => gesture_event::Phase::Ended,
             };
-            self.send(viewer_to_app::Body::Gesture(GestureMessage {
+            self.send(display_to_app::Body::Gesture(GestureMessage {
                 phase: phase.into(),
                 layer_id: event.layer,
                 value: event.value,

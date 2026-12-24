@@ -1,13 +1,13 @@
 // ViewWire protocol, version 1.
 //
 // This file is the specification of the messages exchanged between a ViewWire
-// app and a viewer. One transport message carries exactly one envelope
-// message: AppToViewer from the app to the viewer, and ViewerToApp from the
-// viewer to the app.
+// app and a display. One transport message carries exactly one envelope
+// message: AppToDisplay from the app to the display, and DisplayToApp from the
+// display to the app.
 //
-// The viewer must treat everything it receives as untrusted, and so must the
+// The display must treat everything it receives as untrusted, and so must the
 // app. Where this file
-// says a message is "invalid", the viewer must reject the whole transaction
+// says a message is "invalid", the display must reject the whole transaction
 // that contains it and leave its state unchanged.
 
 syntax = "proto3";
@@ -18,15 +18,15 @@ package viewwire.v1;
 // Envelope
 // ---------------------------------------------------------------------------
 
-// A message from the app to the viewer.
-message AppToViewer {
+// A message from the app to the display.
+message AppToDisplay {
   oneof body {
     Transaction transaction = 1;
   }
 }
 
-// A message from the viewer to the app.
-message ViewerToApp {
+// A message from the display to the app.
+message DisplayToApp {
   oneof body {
     Viewport viewport = 1;
     PointerEvent pointer = 2;
@@ -40,16 +40,16 @@ message ViewerToApp {
 
 // A group of operations applied atomically.
 //
-// The viewer applies the operations in order and then shows the result. It
+// The display applies the operations in order and then shows the result. It
 // never shows a state in which only some of the operations have been
 // applied.
 message Transaction {
   repeated Operation operations = 1;
 }
 
-// An operation of a kind the viewer does not recognize, sent by an app built
+// An operation of a kind the display does not recognize, sent by an app built
 // against a newer version of the protocol, is ignored. The same applies to an
-// envelope whose body the viewer does not recognize.
+// envelope whose body the display does not recognize.
 message Operation {
   oneof kind {
     SetLayer set_layer = 1;
@@ -65,13 +65,13 @@ message Operation {
 // Layers
 // ---------------------------------------------------------------------------
 
-// A layer is a rectangle in a tree. The viewer draws a layer's own content
+// A layer is a rectangle in a tree. The display draws a layer's own content
 // (its shadow, background color, background image, background gradient, and
 // text, in that order) and then its children in list order, so later
 // children appear on top of earlier ones.
 //
 // Layers are identified by an ID chosen by the app. ID 0 is not a valid
-// layer ID. A viewer holds at most 50,000 layers: a SetLayer that would
+// layer ID. A display holds at most 50,000 layers: a SetLayer that would
 // create one more is invalid.
 
 // The visual properties of a layer. Every field is optional so that the same
@@ -117,7 +117,7 @@ message LayerProperties {
   optional float child_perspective = 7;
 
   // Whether the layer's own content (its shadow, background color, image,
-  // gradient, and text) is drawn when its back faces the viewer. Its
+  // gradient, and text) is drawn when its back faces the display. Its
   // children are not affected: each has its own setting. A layer whose
   // content is hidden this way is not hit either.
   // Cannot be animated: an Animate whose `to` or `from` contains it is
@@ -167,7 +167,7 @@ message LayerProperties {
   optional BlendMode blend_mode = 13;
 
   // Draws the layer and its descendants as one image, through an effect.
-  // The viewer renders the layer's background, gradient, and text (with
+  // The display renders the layer's background, gradient, and text (with
   // normal blending), and all its descendants as they would otherwise be
   // drawn, into an image the size of the frame, in the layer's own
   // coordinates. Descendants' 3D transforms are projected into that image,
@@ -176,10 +176,10 @@ message LayerProperties {
   // then drawn through the effect with the layer's transform, opacity
   // (applied once to the whole image), and blend mode. The layer's shadow is
   // drawn as usual, outside the image. If the layer has no area, or its
-  // back faces the viewer and backface_visible is false, nothing of its
+  // back faces the display and backface_visible is false, nothing of its
   // subtree is drawn or hit. Otherwise hit testing is not affected by the
   // effect: presses hit the layers where they would be without it,
-  // undistorted and not cut off. Each such layer costs the viewer an image
+  // undistorted and not cut off. Each such layer costs the display an image
   // as large as the layer
   // on screen and one more draw of it, so it is more expensive than a plain
   // layer. Can be animated between two effects of the same kind: any other
@@ -189,7 +189,7 @@ message LayerProperties {
   SubtreeEffect subtree_effect = 14;
 
   // An image drawn over the background color and under the gradient,
-  // downloaded by the viewer over HTTP from the origin the session came
+  // downloaded by the display over HTTP from the origin the session came
   // from. It is scaled to cover the frame, keeping its aspect ratio,
   // centered and cropped, and clipped to the rounded corners. Its colors
   // are lit and take the layer's opacity like any other color. Nothing is
@@ -213,20 +213,20 @@ message LayerProperties {
   // descendants into its plane, as a layer with a subtree effect does, but
   // without drawing them into an image: their 3D transforms and the
   // layer's child_perspective still place them, but they do not stand out
-  // of its plane. Clips nest, except that a viewer may keep only the
+  // of its plane. Clips nest, except that a display may keep only the
   // innermost two clips of a layer. Cannot be animated: an Animate whose
   // `to` or `from` contains it is invalid.
   // Default: false.
   optional bool clips_children = 17;
 }
 
-// An image that the viewer downloads; see LayerProperties.background_image.
+// An image that the display downloads; see LayerProperties.background_image.
 message Image {
   // The image's path on the origin the session came from, such as
   // "/images/background.jpg", with an optional query. It must start with a
   // single "/" and contain only printable ASCII other than spaces and
   // backslashes, up to 2048 bytes. Other origins cannot be named, so an app
-  // cannot make the viewer contact anyone else. Empty removes the image.
+  // cannot make the display contact anyone else. Empty removes the image.
   string url = 1;
 }
 
@@ -253,7 +253,7 @@ message LensEffect {
   optional float radius_y = 3;
 }
 
-// A value the viewer does not recognize is treated as normal.
+// A value the display does not recognize is treated as normal.
 enum BlendMode {
   // The content covers what is beneath it according to its alpha.
   BLEND_MODE_NORMAL = 0;
@@ -335,7 +335,7 @@ message Shadow {
 //   factor = ambient + diffuse * max(0, dot(normal, direction))
 //
 // where `normal` is the unit normal of the side of the layer that faces the
-// viewer and `direction` is the unit vector toward the light. Perspective
+// display and `direction` is the unit vector toward the light. Perspective
 // does not affect the normal. The red, green, and blue components of the
 // layer's background color, gradient stops, and text color are multiplied
 // by the factor and clamped to 1, or to the unlit component if that is
@@ -363,7 +363,7 @@ message Shadow {
 // itself if that is greater.
 message Light {
   // The direction toward the light, in the coordinates of the layer that
-  // holds the light, with z toward the viewer. It need not be a unit vector.
+  // holds the light, with z toward the display. It need not be a unit vector.
   // All zeros means "none": no light is set. A light whose direction comes
   // out as zero only while it is drawn, halfway through an animation that
   // turns it around, or under a layer scaled to nothing, gives way to the
@@ -388,7 +388,7 @@ message Light {
   optional float shininess = 7;
 
   // How bright the highlight gets, as a multiple of SDR white, for HDR
-  // screens. From 1 to 16. Default: 1. A viewer that cannot show colors
+  // screens. From 1 to 16. Default: 1. A display that cannot show colors
   // brighter than SDR white uses 1, so that the highlight looks the same as
   // without it instead of being clipped into a larger spot.
   optional float highlight_brightness = 8;
@@ -398,7 +398,7 @@ message Light {
 // distortion of interpolating matrices.
 //
 // Coordinates are those of the layer: x to the right, y down, and z toward
-// the viewer, in logical pixels. The transform is applied about the anchor
+// the display, in logical pixels. The transform is applied about the anchor
 // point, which stays fixed under rotation and scaling. A point p of the
 // layer is mapped, with column vectors, by
 //
@@ -438,26 +438,26 @@ message Transform {
   optional float anchor_y = 10;
 }
 
-// A single line of text laid out by the viewer inside the layer's frame.
+// A single line of text laid out by the display inside the layer's frame.
 //
-// The viewer shapes and rasterizes the text with its own fonts, so the app
+// The display shapes and rasterizes the text with its own fonts, so the app
 // does not know the exact size of the text. It positions text by choosing the
 // frame and the alignment. Text that does not fit in the frame is clipped to
 // it. There is no wrapping; line breaks and other control characters are
-// drawn however the viewer's text engine draws them.
+// drawn however the display's text engine draws them.
 message Text {
   // The text, in UTF-8. An empty string means no text. Longer than 4096
   // bytes is invalid.
   string content = 1;
 
-  // If absent, the viewer's default sans-serif font at 16 logical pixels.
+  // If absent, the display's default sans-serif font at 16 logical pixels.
   Font font = 2;
 
   HorizontalAlignment horizontal_alignment = 3;
   VerticalAlignment vertical_alignment = 4;
 }
 
-// A font request. The viewer uses the closest font it has: if it does not
+// A font request. The display uses the closest font it has: if it does not
 // have the family, it falls back to its default font of the same generic
 // kind, or to sans-serif.
 message Font {
@@ -478,7 +478,7 @@ message Font {
   bool italic = 4;
 }
 
-// An alignment value the viewer does not recognize is treated as the
+// An alignment value the display does not recognize is treated as the
 // default (0).
 enum HorizontalAlignment {
   HORIZONTAL_ALIGNMENT_LEFT = 0;
@@ -518,7 +518,7 @@ message SetLayer {
 // of another layer moves it to the new parent. A list is invalid if it names
 // a layer that does not exist, names the same layer twice, or would make a
 // layer its own ancestor, or if it is set on a layer with more than 256
-// ancestors, which bounds the viewer's check for cycles.
+// ancestors, which bounds the display's check for cycles.
 message LayerList {
   repeated uint32 ids = 1;
 }
@@ -532,7 +532,7 @@ message RemoveLayer {
 
 // Selects the layer at the top of the displayed tree. Only the root layer and
 // its descendants are drawn. The frame of the root layer is relative to the
-// top-left corner of the viewer's drawing area.
+// top-left corner of the display's drawing area.
 //
 // An ID of 0 clears the root, and nothing is drawn. Selecting a layer that
 // does not exist is invalid. If the root layer is removed, the root is
@@ -545,17 +545,17 @@ message SetRoot {
 // Looks
 // ---------------------------------------------------------------------------
 
-// Sets the looks the viewer gives a layer by itself, without waiting for
+// Sets the looks the display gives a layer by itself, without waiting for
 // the app: while a pointer that is not down is over the layer or one of its
 // descendants (hover), and while a pointer that went down on the layer or
 // one of its descendants is down and still over them (pressed). Each look is
-// a set of property values that the viewer shows on top of the layer's
+// a set of property values that the display shows on top of the layer's
 // own, fading to them when the state begins and back when it ends. The
 // pressed look is applied after the hover look, so it wins where both set a
 // property.
 //
 // The app is not told when a look begins or ends: it still receives every
-// pointer event, and the viewer only changes what it shows. A look does
+// pointer event, and the display only changes what it shows. A look does
 // not change the layer's own values, so properties the app sets or animates
 // while a look is shown are displayed under it.
 //
@@ -588,7 +588,7 @@ message Look {
 // Gesture values
 // ---------------------------------------------------------------------------
 
-// A gesture value: a number from 0 to 1 that the viewer changes by itself
+// A gesture value: a number from 0 to 1 that the display changes by itself
 // while a pointer drags on a layer, its handle, and that layer properties
 // follow, without waiting for the app, as a slider's knob follows the
 // finger.
@@ -702,12 +702,12 @@ message GestureBinding {
 // Each property present in `to` is animated. When the transaction is applied,
 // the layer's value for that property becomes the value at which the
 // animation ends: the value in `to`, or with `autoreverse` the start value.
-// The viewer shows a value interpolated from the start value to the
-// target over the duration. Once the animation ends the viewer shows the
+// The display shows a value interpolated from the start value to the
+// target over the duration. Once the animation ends the display shows the
 // layer's value, so nothing has to be sent when an animation finishes.
 //
 // The start value of a property is the value in `from` if it is present
-// there, and otherwise the value the viewer is displaying at the moment the
+// there, and otherwise the value the display is displaying at the moment the
 // transaction is applied, even if the animation has a delay. A new animation on a property replaces any animation
 // already running on that property of the same layer, so an interrupted
 // animation continues smoothly from where it was.
@@ -717,12 +717,12 @@ message GestureBinding {
 // transform, shadow, light, or gradient. Text, backface_visible, blend_mode,
 // background_image, pointer_transparent, and clips_children cannot be
 // animated. An easing curve or a keyframe
-// can take a value past its valid range; the viewer clamps each displayed
+// can take a value past its valid range; the display clamps each displayed
 // value to the range its message would be validated against, so a color
 // stays within 0 to 16, an opacity within 0 to 1, and a lens strength at
 // most 0.9.
 //
-// Time is measured on the viewer's clock, starting when the transaction is
+// Time is measured on the display's clock, starting when the transaction is
 // applied.
 message Animate {
   // The layer to animate. Animating a layer that does not exist is invalid.
@@ -740,7 +740,7 @@ message Animate {
   uint32 duration_ms = 4;
 
   // Time to wait before the animation starts, in milliseconds. During the
-  // delay the viewer shows the start value.
+  // delay the display shows the start value.
   uint32 delay_ms = 5;
 
   // Maps elapsed time to progress. If absent, progress is linear.
@@ -805,7 +805,7 @@ message CubicBezier {
 // Input
 // ---------------------------------------------------------------------------
 
-// The size of the viewer's drawing area in logical pixels. The viewer sends
+// The size of the display's drawing area in logical pixels. The display sends
 // it as its first message on every connection, and again whenever the size
 // changes.
 message Viewport {
@@ -813,7 +813,7 @@ message Viewport {
   float height = 2;
 }
 
-// A gesture value that the viewer changed, reported at most once a frame
+// A gesture value that the display changed, reported at most once a frame
 // for each handle, after the pointer event that changed it.
 message GestureEvent {
   enum Phase {
@@ -836,11 +836,11 @@ message GestureEvent {
 // A pointer (mouse, touch, or pen) went down, went up, was cancelled, moved,
 // or left the drawing area.
 //
-// After a pointer goes down, the viewer reports it moving and going up or
+// After a pointer goes down, the display reports it moving and going up or
 // being cancelled even if that happens outside the drawing area.
 //
 // Movement is reported both while a pointer is down (dragging) and while it
-// is not (hovering, for a mouse or a pen that can hover). The viewer reports
+// is not (hovering, for a mouse or a pen that can hover). The display reports
 // at most one movement per pointer for each frame it shows, with the
 // latest position, and may skip movements while earlier messages are still
 // waiting to be sent, so the app must not rely on seeing every position.
@@ -881,7 +881,7 @@ message PointerEvent {
   // bottom edge. The background color does not matter, so a fully
   // transparent layer can be hit.
   //
-  // The viewer hit-tests because only it knows where animated layers are on
+  // The display hit-tests because only it knows where animated layers are on
   // screen. The app must not trust this value: it can name a layer that was
   // just removed, or any number at all.
   uint32 layer_id = 5;
@@ -896,7 +896,7 @@ message PointerEvent {
 // invalid. The limit is far beyond any real layout, and keeps interpolated
 // values from overflowing.
 
-// A rectangle. Units are logical pixels: the viewer scales them by the pixel
+// A rectangle. Units are logical pixels: the display scales them by the pixel
 // density of the screen. The origin is the top-left corner of the parent,
 // with x increasing to the right and y increasing downward.
 //
@@ -911,7 +911,7 @@ message Rect {
 // A color in the sRGB color space with straight (non-premultiplied) alpha.
 // Alpha is from 0 to 1. Red, green, and blue are from 0 to 16: up to 1 is
 // the standard (SDR) range, with 1 being SDR white, and above 1 is brighter
-// (extended-range sRGB, for HDR screens). A viewer that cannot show a
+// (extended-range sRGB, for HDR screens). A display that cannot show a
 // component above 1 shows 1 instead. Values outside these ranges are
 // invalid.
 message Color {

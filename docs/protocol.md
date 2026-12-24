@@ -6,7 +6,7 @@ in [`proto/viewwire/v1/viewwire.proto`](../proto/viewwire/v1/viewwire.proto),
 which is the authoritative specification. If this document and the `.proto`
 file disagree, the `.proto` file is right and this document needs fixing.
 
-The protocol is at an early stage. It currently covers what a viewer needs to
+The protocol is at an early stage. It currently covers what a display needs to
 draw a tree of colored, gradient-filled, or image-filled, optionally rounded
 rectangles with single lines of text, place them in 3D with perspective,
 light and shadow them, blend them additively, distort a subtree through a
@@ -18,13 +18,13 @@ and respond to the pointer by itself with looks and gesture values.
 
 Messages are encoded as Protocol Buffers. One transport message carries
 exactly one envelope message, with no additional framing. The envelope for
-the app-to-viewer direction is `AppToViewer`, and for the viewer-to-app
-direction `ViewerToApp`.
+the app-to-display direction is `AppToDisplay`, and for the display-to-app
+direction `DisplayToApp`.
 
 ## Transactions
 
 Every change the app makes is sent inside a `Transaction`, which holds an
-ordered list of operations. The viewer applies the operations in order and
+ordered list of operations. The display applies the operations in order and
 then shows the result. It never shows a state in which only some of the
 operations have been applied.
 
@@ -63,7 +63,7 @@ A layer has sixteen visual properties and one for input, grouped in
 | `background_gradient` | `Gradient` | None | A linear or radial gradient drawn over the background color |
 | `blend_mode` | `BlendMode` | Normal | How the layer's own content combines with what is beneath it |
 | `subtree_effect` | `SubtreeEffect` | None | Draws the layer and its descendants as one image, through an effect such as a lens |
-| `background_image` | `Image` | None | An image the viewer downloads over HTTP, drawn over the background color |
+| `background_image` | `Image` | None | An image the display downloads over HTTP, drawn over the background color |
 | `pointer_transparent` | bool | false | Whether presses pass through the layer itself to the layers beneath |
 | `clips_children` | bool | false | Whether the layer clips its descendants to its frame and rounded corners |
 
@@ -73,7 +73,7 @@ created and keeps its current value when the layer is updated.
 
 ### Coordinates and color
 
-Coordinates are in logical pixels, which the viewer scales by the pixel
+Coordinates are in logical pixels, which the display scales by the pixel
 density of the screen. The origin is the top-left corner of the parent, with
 x increasing to the right and y increasing downward.
 
@@ -81,7 +81,7 @@ Colors are in the sRGB color space with straight (non-premultiplied) alpha.
 Alpha is from 0 to 1. Red, green, and blue are from 0 to 16: up to 1 is the
 standard dynamic range (SDR), with 1 being SDR white, and above 1 is
 brighter, for high dynamic range (HDR) screens. This is extended-range
-sRGB: the values above 1 continue the sRGB curve. A viewer that cannot show
+sRGB: the values above 1 continue the sRGB curve. A display that cannot show
 a component above 1 shows 1 instead, after blending.
 
 ### Design notes
@@ -106,7 +106,7 @@ a component above 1 shows 1 instead, after blending.
 
 ### Text
 
-A layer can show one line of text. The viewer draws a layer's shadow, then
+A layer can show one line of text. The display draws a layer's shadow, then
 its background color, then its background image, then its background
 gradient, then its text, then its children.
 
@@ -121,7 +121,7 @@ it.
 | `weight` | 1 to 1000; 400 is regular, 700 is bold | 400 |
 | `italic` | Italic style | Upright |
 
-The viewer lays the text out inside the frame. The horizontal alignment
+The display lays the text out inside the frame. The horizontal alignment
 places it at the left edge, in the center, or at the right edge. The vertical
 alignment places the font's line box (ascent plus descent) at the top, in the
 middle, or at the bottom; the middle is the default. Text that does not fit
@@ -129,20 +129,20 @@ is clipped to the frame. There is no wrapping.
 
 #### Design notes
 
-- **The viewer shapes and rasterizes text.** Text stays sharp at any pixel
+- **The display shapes and rasterizes text.** Text stays sharp at any pixel
   density (philosophy, principle 3), uses the device's own font rendering,
   and costs a few bytes per string instead of a layer per glyph. The price is
   that the app cannot know the exact size of the text, so it positions text
   by frame and alignment rather than by measuring. Reporting measurements
   back to the app is left for later.
-- **Fonts are requests.** The viewer uses the closest font it has and falls
+- **Fonts are requests.** The display uses the closest font it has and falls
   back to its default. Apps cannot send font files, so they cannot make the
-  viewer parse untrusted font data. Family names are restricted to letters,
-  digits, spaces, and hyphens so that a viewer can pass them to its text
+  display parse untrusted font data. Family names are restricted to letters,
+  digits, spaces, and hyphens so that a display can pass them to its text
   engine without escaping.
 - **Text is not animated, its color is.** Interpolating between strings or
   fonts has no useful meaning. Keeping the color separate from `Text` lets
-  `Animate` reuse `LayerProperties` unchanged, and a viewer can draw text as a
+  `Animate` reuse `LayerProperties` unchanged, and a display can draw text as a
   coverage mask tinted with the color, so a color animation never lays the
   text out again.
 
@@ -153,7 +153,7 @@ given by its frame. It is made of components rather than a matrix:
 
 | Field | Default | Meaning |
 |---|---|---|
-| `translate_x`, `translate_y`, `translate_z` | 0 | Offset in logical pixels; z points toward the viewer |
+| `translate_x`, `translate_y`, `translate_z` | 0 | Offset in logical pixels; z points toward the display |
 | `rotate_x`, `rotate_y`, `rotate_z` | 0 | Angles in degrees |
 | `scale_x`, `scale_y` | 1 | Scale factors |
 | `anchor_x`, `anchor_y` | 0.5 | The point that stays fixed, as a fraction of the frame's size |
@@ -168,7 +168,7 @@ eye at that distance in front of the center of the layer's frame. Children
 share one vanishing point, which is what a row of cards turning in 3D needs.
 
 `backface_visible` set to false hides the layer's own content (shadow,
-background, image, gradient, and text) while its back faces the viewer, and
+background, image, gradient, and text) while its back faces the display, and
 stops it being hit. Two such layers back
 to back, one turned half a turn, make a card with two faces.
 
@@ -185,7 +185,7 @@ shadows are. Clipping flattens the descendants into the layer's plane, as
 a subtree effect does, without drawing them into an image: their
 transforms and the layer's `child_perspective` still place them, but none
 stands out of the plane toward the eye or away from it. Clips nest. A
-viewer keeps at least the innermost two around each layer, and drops an
+display keeps at least the innermost two around each layer, and drops an
 outer clip that contains a whole inner one, so that only deeper nesting
 of clips that cross can lose an outer clip (design decision 14).
 
@@ -227,7 +227,7 @@ light, in the coordinates of the layer that holds it, and two strengths:
 factor = ambient + diffuse * max(0, dot(normal, direction))
 ```
 
-`normal` is the unit normal of the side of a layer that faces the viewer.
+`normal` is the unit normal of the side of a layer that faces the display.
 Each lit layer is shaded flat: the red, green, and blue components of its
 background and text colors are multiplied by the factor and clamped to 1,
 or to the unlit component if that is above 1 (an HDR color), so light never
@@ -264,7 +264,7 @@ color = min(color + highlight * highlight_brightness,
             max(color, highlight_brightness))
 ```
 
-A viewer that cannot show colors brighter than SDR white uses 1, so on an
+A display that cannot show colors brighter than SDR white uses 1, so on an
 SDR screen the highlight looks exactly as without it. Clipping the brighter
 highlight there would instead turn a larger spot white.
 
@@ -272,11 +272,11 @@ highlight there would instead turn a larger spot white.
 
 - **Both are computed, not rendered in passes.** A Gaussian-blurred rectangle
   has a closed form, and a blurred rounded rectangle a close and cheap
-  approximation, so a viewer can draw a shadow in one pass without blurring
+  approximation, so a display can draw a shadow in one pass without blurring
   an offscreen image. Flat shading is one factor per layer.
 - **Shadows are drop shadows, not cast shadows.** The app sets each shadow's
   offset; it does not follow the light. Shadows cast by one layer onto
-  another would need the viewer to render depth from the light's point of
+  another would need the display to render depth from the light's point of
   view, which conflicts with drawing in tree order.
 - **The light lives in a layer's coordinates.** Turning the layer that holds
   the light turns the light with it, so a lit group can be moved as a whole.
@@ -308,7 +308,7 @@ side, so a square with a large radius is a circle and a wide layer a pill.
   can be added later as new fields without changing this one.
 - **Circular arcs, not continuous curvature.** The corners of some platforms'
   app icons follow a smoother curve. A circular arc is what every drawing
-  API has, and a viewer can draw it exactly from a signed distance; a corner
+  API has, and a display can draw it exactly from a signed distance; a corner
   style can be added later as a new field.
 - **Too large a radius is limited, not rejected.** The frame can animate
   while the radius stays, so a radius that is valid for one size must not
@@ -353,7 +353,7 @@ stops.
   that color as it fades, instead of passing through a darker one, which
   matters most for glows and soft edges.
 - **At most 8 stops.** It covers soft glows and multi-color bands, and lets
-  a viewer keep a gradient's stops in fixed-size storage.
+  a display keep a gradient's stops in fixed-size storage.
 - **Animating needs matching gradients.** Interpolating between different
   shapes or numbers of stops has no single obvious meaning, so, as with
   lights, the app first sets a gradient of the right form and then animates
@@ -362,7 +362,7 @@ stops.
 ### Background images
 
 `background_image` names an image by its path on the origin the session
-came from, such as `/images/background.jpg`; the viewer downloads it over
+came from, such as `/images/background.jpg`; the display downloads it over
 HTTP GET. The path starts with a single `/` and holds only printable ASCII
 other than spaces and backslashes, up to 2048 bytes, with an optional
 query. An empty path removes the image.
@@ -372,7 +372,7 @@ scaled to cover the frame while keeping its aspect ratio, centered, and
 cropped, and clipped to the frame's rounded corners. Its colors are lit and
 take the layer's opacity like any other color. Until it has loaded, and if
 it cannot be loaded or decoded, nothing is drawn for it: the background
-color shows. Viewers decode at least PNG and JPEG, and draw images up to
+color shows. Displays decode at least PNG and JPEG, and draw images up to
 8192 pixels on a side, enough to cover a 6K or 8K screen at its native
 resolution; they may refuse larger images, and images that the device
 cannot hold. The image cannot be animated, and setting it again to the same
@@ -386,7 +386,7 @@ path does not download it again.
   [design decision 9](design-decisions.md) and
   [open question 2](open-questions.md).
 - **Only the session's own origin.** A path cannot name another host, so an
-  app cannot make the viewer contact third parties, which would reveal the
+  app cannot make the display contact third parties, which would reveal the
   user's address, or probe the user's local network. The app's server
   decides what each path serves, and can proxy other content if it must.
 - **Cover is the only fit.** It fills a background without distortion at
@@ -419,12 +419,12 @@ gradient, and text), not to its children, and it cannot be animated.
 
 ### Subtree effects
 
-A layer with `subtree_effect` is drawn as one image. The viewer renders the
+A layer with `subtree_effect` is drawn as one image. The display renders the
 layer's background, gradient, and text, with normal blending, and all its
 descendants, as they would otherwise be drawn, into an offscreen image the
 size of the frame, in the layer's own coordinates. Then it draws the image
 through the effect, with the layer's transform, opacity, and blend mode.
-Pixels never leave the viewer.
+Pixels never leave the display.
 
 - **Flattened.** Descendants' 3D transforms, with the layer's
   `child_perspective`, are projected into the image, so they no longer
@@ -460,7 +460,7 @@ An effect animates only between two effects of the same kind. A
   on the tree alone, not on drawing order or on unrelated layers behind it.
   The layer that distorts is the parent of what it distorts.
 - **A fixed list, not shaders.** Apps cannot send shader code: each effect
-  is defined here with bounded parameters, so every viewer can draw every
+  is defined here with bounded parameters, so every display can draw every
   app.
 - **Costly on purpose only.** Each such layer costs an image as large as the
   layer on screen and one more draw of it. Plain layers stay single-pass.
@@ -473,7 +473,7 @@ layer's list of children.
 `SetLayer` can carry a `children` list, which replaces the layer's children as
 a whole; if the list is absent, the children are unchanged.
 
-- Children are ordered back to front. The viewer draws a layer's own content
+- Children are ordered back to front. The display draws a layer's own content
   and then its children in order, so later children appear on top.
 - A layer has at most one parent. Listing a layer under a new parent moves it
   there.
@@ -506,11 +506,11 @@ The rules:
 1. **The layer's value changes immediately.** When the transaction is applied,
    the layer's value for each animated property becomes the value the
    animation ends at: the value in `to`, or with `autoreverse` the start
-   value. While the animation runs the viewer shows an interpolated value
+   value. While the animation runs the display shows an interpolated value
    instead, and when it ends it shows the layer's value. The app sends
    nothing when an animation finishes.
 2. **The default start value is what is on screen.** If `from` does not give a
-   start value for a property, the animation starts from the value the viewer
+   start value for a property, the animation starts from the value the display
    is displaying when the transaction is applied, even if the animation has
    a delay.
 3. **A new animation replaces the old one.** Starting an animation on a
@@ -519,8 +519,8 @@ The rules:
    smoothly from where it was.
 4. **Setting a property cancels its animation.** A `SetLayer` that sets a
    property stops any animation running on it.
-5. **Time is the viewer's.** Time is measured on the viewer's clock, starting
-   when the transaction is applied. The app and viewer clocks are never
+5. **Time is the display's.** Time is measured on the display's clock, starting
+   when the transaction is applied. The app and display clocks are never
    compared.
 
 Interpolation is linear and per component: x, y, width, and height for a
@@ -536,10 +536,10 @@ same kind.
 
 An easing curve that overshoots, or a timeline through extreme keyframes,
 can carry a value past its valid range: an opacity above 1, a negative
-shadow radius, a lens stronger than 0.9. The viewer clamps every displayed
+shadow radius, a lens stronger than 0.9. The display clamps every displayed
 value to the range its message would be validated against. The app cannot
 be trusted to keep its curves tame (philosophy, principle 6), and a value
-the viewer would reject in a message must not reach the renderer through an
+the display would reject in a message must not reach the renderer through an
 animation either.
 
 An animation can repeat: `repeat_count` more times, or forever. With
@@ -574,7 +574,7 @@ replaced, and is cancelled as one animation.
 - **Animations have no identity.** Because rules 3 and 4 cover replacement and
   cancellation, an animation needs no ID and there is no operation to remove
   one.
-- **Repetition runs on the viewer.** A breathing glow or a spinner is
+- **Repetition runs on the display.** A breathing glow or a spinner is
   declared once and runs for as long as it is shown, at no cost on the
   network (philosophy, principle 5). An app that had to restart such an
   animation itself would send messages forever, and the motion would
@@ -589,7 +589,7 @@ replaced, and is cancelled as one animation.
   property with other keyframes goes in an animation of its own.
 - **Easing has one mechanism.** A cubic Bezier curve expresses linear,
   ease-in, ease-out, and ease-in-out. Named presets are constants in the app
-  library, and the viewer implements a single function.
+  library, and the display implements a single function.
 - **Color is interpolated on straight-alpha sRGB values.** This is the
   simplest rule to implement. A fade from fully transparent passes through
   slightly darker intermediate colors than premultiplied interpolation would
@@ -597,7 +597,7 @@ replaced, and is cancelled as one animation.
 
 ## Looks
 
-`SetLooks` gives a layer looks that the viewer shows by itself, as soon as
+`SetLooks` gives a layer looks that the display shows by itself, as soon as
 the pointer does something, without a round trip to the app: a button that
 darkens while pressed, an icon that lights up while hovered.
 
@@ -628,7 +628,7 @@ The rules:
    changes the layer: a pressed look that scales a layer down also shrinks
    the area that hits it.
 5. **The app is not told.** It still receives every pointer event, and
-   decides on its own what a press means. The viewer only changes what it
+   decides on its own what a press means. The display only changes what it
    shows.
 6. **Each `SetLooks` replaces both looks** of the layer; a look that is
    absent removes it at once, and a look replaced while it is shown shows
@@ -638,7 +638,7 @@ The rules:
 
 - **Looks are the first step of direct manipulation** (see
   [direct-manipulation.md](direct-manipulation.md)): responses to the
-  pointer that the viewer runs, described by the app as data. They are the
+  pointer that the display runs, described by the app as data. They are the
   declarative bindings of open question 4, for presses and hovers.
 - **Looks are not properties.** A look is a state of the layer with its own
   transitions, not a value to animate, so it is set by an operation of its
@@ -654,7 +654,7 @@ The rules:
 ## Gesture values
 
 `SetGestureValue` puts a gesture value on a layer, its handle: a number
-from 0 to 1 that the viewer changes by itself while a pointer drags on the
+from 0 to 1 that the display changes by itself while a pointer drags on the
 handle, and that other layers' properties follow. A slider is a gesture
 value whose handle is the slider and whose bindings move its knob and
 stretch its fill, so that the knob follows the finger without a round
@@ -704,7 +704,7 @@ The rules:
    shown on top. A binding sets the same properties at both ends, and only
    the properties a look may set. A layer is bound to at most one value:
    a later binding of the same layer replaces an earlier one.
-4. **The app hears the value.** The viewer sends a `GestureEvent` when a
+4. **The app hears the value.** The display sends a `GestureEvent` when a
    gesture begins, each time the value changes, at most once a frame like
    movement, and when it ends, with the final value: the snap point it
    settles on, or where its momentum will stop it, even while it is still
@@ -752,8 +752,8 @@ The rules:
 
 ## Validation
 
-The viewer treats everything it receives as untrusted (philosophy,
-principle 6). If any operation in a transaction is invalid, the viewer rejects
+The display treats everything it receives as untrusted (philosophy,
+principle 6). If any operation in a transaction is invalid, the display rejects
 the whole transaction and leaves its state unchanged.
 
 The following are invalid:
@@ -764,7 +764,7 @@ The following are invalid:
 - An opacity or alpha outside the range 0 to 1, or a red, green, or blue
   component outside the range 0 to 16
 - An easing curve with x1 or x2 outside the range 0 to 1
-- A `SetLayer` with ID 0, or one that would create a layer when the viewer
+- A `SetLayer` with ID 0, or one that would create a layer when the display
   already holds 50,000
 - A children list that names a layer that does not exist, names the same
   layer twice, or would make a layer its own ancestor, or that is set on a
@@ -810,25 +810,25 @@ The following are invalid:
   ASCII letters, digits, spaces, and hyphens
 - A font size below 0 or above 1024, or a font weight above 1000
 
-An operation of a kind the viewer does not recognize is not invalid: the
-viewer ignores it, and likewise an envelope whose body it does not recognize.
-An alignment or blend mode value the viewer does not recognize is treated
+An operation of a kind the display does not recognize is not invalid: the
+display ignores it, and likewise an envelope whose body it does not recognize.
+An alignment or blend mode value the display does not recognize is treated
 as the default.
 This lets an app built against a newer protocol version still drive an older
-viewer, at the cost of features the viewer does not have.
+display, at the cost of features the display does not have.
 
 ## Input
 
-The viewer reports three things to the app.
+The display reports three things to the app.
 
-**`Viewport`** is the size of the drawing area in logical pixels. The viewer
+**`Viewport`** is the size of the drawing area in logical pixels. The display
 sends it as the first message on every connection, so the app can lay out
 its first transaction for the right size, and again whenever the size
 changes.
 
 **`PointerEvent`** reports a pointer going down, going up, being cancelled,
 moving, or leaving the drawing area, with its position and the layer under
-it. Once a pointer goes down, the viewer reports its movement and the
+it. Once a pointer goes down, the display reports its movement and the
 matching up or cancel even if the pointer has left the drawing area. A
 `pointer_id` tells simultaneous touches apart.
 
@@ -844,7 +844,7 @@ end a hover effect.
 ### Movement is coalesced
 
 A mouse reports movement far more often than a screen shows frames, and each
-report crosses the network. So the viewer sends at most one movement per
+report crosses the network. So the display sends at most one movement per
 pointer for each frame it shows, carrying the latest position, and it may
 skip movements while earlier messages are still waiting to be sent. The app
 sees where the pointer is now, not every point along the way. Presses are
@@ -854,17 +854,17 @@ happened before a down, up, or cancel is reported before it.
 The app answers movement after a round trip, so a hover effect lags the
 pointer by the network's latency. An app hides most of the lag by animating
 toward each new position over a short time instead of jumping to it; the
-viewer then moves smoothly between the positions it reports. A layer's
-hover and pressed looks ([Looks](#looks)) are shown by the viewer itself,
+display then moves smoothly between the positions it reports. A layer's
+hover and pressed looks ([Looks](#looks)) are shown by the display itself,
 with no lag, and a layer bound to a gesture value
 ([Gesture values](#gesture-values)) follows the pointer exactly; effects
 that neither can express still lag (see
 [direct-manipulation.md](direct-manipulation.md)).
 
-### Hit testing happens on the viewer
+### Hit testing happens on the display
 
 Each pointer event carries `layer_id`, the topmost layer under the pointer as
-displayed at that moment. The viewer does the hit test because only it knows
+displayed at that moment. The display does the hit test because only it knows
 where an animating layer actually is on screen; the app knows only the target
 values.
 
@@ -887,7 +887,7 @@ handle the event, for example the button that contains a label.
 ### The app validates input
 
 The trust boundary runs both ways (philosophy, principle 6). The app must
-treat everything from the viewer as untrusted: positions can be non-finite,
+treat everything from the display as untrusted: positions can be non-finite,
 and `layer_id` can name a layer that was just removed or never existed.
 
 ## Not yet in the protocol

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use prost::Message;
 use viewwire_protocol::v1::{
-    AppToViewer, ViewerToApp, app_to_viewer, gesture_event, pointer_event::Phase, viewer_to_app,
+    AppToDisplay, DisplayToApp, app_to_display, display_to_app, gesture_event, pointer_event::Phase,
 };
 
 use crate::{
@@ -64,9 +64,9 @@ impl Session {
     /// Everything from the viewer is untrusted, so an invalid message is
     /// dropped and reported, and the session continues.
     pub fn handle_message(&mut self, bytes: &[u8]) -> Result<(), InputError> {
-        let message = ViewerToApp::decode(bytes).map_err(InputError::Decode)?;
+        let message = DisplayToApp::decode(bytes).map_err(InputError::Decode)?;
         match message.body {
-            Some(viewer_to_app::Body::Viewport(viewport)) => {
+            Some(display_to_app::Body::Viewport(viewport)) => {
                 let valid = |v: f32| v.is_finite() && v >= 0.0;
                 if !valid(viewport.width) || !valid(viewport.height) {
                     return Err(InputError::InvalidValue("viewport size"));
@@ -80,7 +80,7 @@ impl Session {
                     self.app.viewport_changed(&mut self.ui);
                 }
             }
-            Some(viewer_to_app::Body::Pointer(pointer)) => {
+            Some(display_to_app::Body::Pointer(pointer)) => {
                 if !pointer.x.is_finite() || !pointer.y.is_finite() {
                     return Err(InputError::InvalidValue("pointer position"));
                 }
@@ -104,7 +104,7 @@ impl Session {
                     self.app.pointer(&mut self.ui, &event);
                 }
             }
-            Some(viewer_to_app::Body::Gesture(gesture)) => {
+            Some(display_to_app::Body::Gesture(gesture)) => {
                 if !(0.0..=1.0).contains(&gesture.value) {
                     return Err(InputError::InvalidValue("gesture value"));
                 }
@@ -148,8 +148,8 @@ impl Session {
     /// anything.
     pub fn take_message(&mut self) -> Option<Vec<u8>> {
         let transaction = self.ui.take_transaction()?;
-        let message = AppToViewer {
-            body: Some(app_to_viewer::Body::Transaction(transaction)),
+        let message = AppToDisplay {
+            body: Some(app_to_display::Body::Transaction(transaction)),
         };
         Some(message.encode_to_vec())
     }
@@ -199,15 +199,15 @@ mod tests {
     }
 
     fn viewport(width: f32, height: f32) -> Vec<u8> {
-        ViewerToApp {
-            body: Some(viewer_to_app::Body::Viewport(Viewport { width, height })),
+        DisplayToApp {
+            body: Some(display_to_app::Body::Viewport(Viewport { width, height })),
         }
         .encode_to_vec()
     }
 
     fn pointer(phase: Phase, x: f32, layer_id: u32) -> Vec<u8> {
-        ViewerToApp {
-            body: Some(viewer_to_app::Body::Pointer(v1::PointerEvent {
+        DisplayToApp {
+            body: Some(display_to_app::Body::Pointer(v1::PointerEvent {
                 phase: phase.into(),
                 pointer_id: 1,
                 x,
@@ -225,7 +225,7 @@ mod tests {
         session.start();
         assert_eq!(*log.lock().unwrap(), vec!["start 320x480"]);
         let bytes = session.take_message().expect("initial transaction");
-        assert!(AppToViewer::decode(bytes.as_slice()).is_ok());
+        assert!(AppToDisplay::decode(bytes.as_slice()).is_ok());
         assert!(session.take_message().is_none());
     }
 
@@ -292,8 +292,8 @@ mod tests {
     }
 
     fn gesture(phase: gesture_event::Phase, layer_id: u32, value: f32) -> Vec<u8> {
-        ViewerToApp {
-            body: Some(viewer_to_app::Body::Gesture(v1::GestureEvent {
+        DisplayToApp {
+            body: Some(display_to_app::Body::Gesture(v1::GestureEvent {
                 phase: phase.into(),
                 layer_id,
                 value,
