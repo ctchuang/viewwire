@@ -9,6 +9,11 @@ a one-line summary.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-24
+
+Layout widgets animate their children, scroll views stretch at their
+ends, and every widget has a view.
+
 ### Added
 
 - A layout widget slides its children: `.animate(transition)` on the
@@ -530,7 +535,8 @@ First version: the protocol, a viewer core, and a WebGL web viewer.
   WebSocket, reconnecting when the connection drops.
 - `viewwire-demo-server`: serves the viewer and runs an animation demo.
 
-[Unreleased]: https://github.com/wireos-dev/viewwire/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/wireos-dev/viewwire/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/wireos-dev/viewwire/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/wireos-dev/viewwire/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/wireos-dev/viewwire/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/wireos-dev/viewwire/compare/v0.1.7...v0.2.0
