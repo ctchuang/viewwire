@@ -9,7 +9,9 @@ for judging whether a proposed feature or change belongs in ViewWire.
 
 ## Terms
 
-These names are used throughout the documents and the code:
+These names are used throughout the documents and the code. In short,
+the app runs on a server, and the viewer runs on the user's device, as a
+browser does:
 
 | Term | Meaning | Not called |
 |---|---|---|
@@ -20,12 +22,10 @@ These names are used throughout the documents and the code:
 | **connection**, **transport** | The channel between an app and a viewer | |
 | **bundled app** | An app installed on the device together with a native viewer (principle 1) | local mode |
 
-The two roles are not called server and client. A server is a machine,
-or a program on one, that runs many apps, as the demo server runs the
-launcher and its apps; a bundled app runs on the device with no server
-at all. And a client suggests a thin one that only relays, while the
-viewer plays animations, follows drags, and scrolls by itself. App and
-viewer name what each end does.
+Server and client are avoided for the roles: in X11, a remote UI too,
+the user's display was the server, the reverse of what the words mean on
+the web.
+
 Within the app side, an app that runs another app inside one of its layers
 is that app's **host**.
 
