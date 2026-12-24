@@ -530,7 +530,7 @@ checks.
 
 - A deep tree can still be built from the bottom up, but its walks are
   bounded, and drawing visits each layer once.
-- The app framework checks the same limits in debug builds, so an app
+- The app framework checks the limits on values in debug builds, so an app
   finds its mistake where it makes it.
 
 ## 11. The viewer shows hover and pressed looks by itself
@@ -915,7 +915,7 @@ pub struct Calculator {
     engine: Engine,
 }
 
-fn update(&mut self, key: Key) {
+fn update(&mut self, key: Key, _: &mut Commands<Key>) {
     self.engine.press(key);
 }
 
@@ -947,7 +947,7 @@ ViewWire through iced; what happens beneath is not.
 | Data flow | One way: state, view, message, state | The same |
 | How the screen follows | A virtual DOM is built whole and compared by a general algorithm | Typed views, each compared with the view that had its place, change a retained widget tree, as in Xilem |
 | State of a component | None: everything is in the model | Widgets keep state, such as a press, a scroll offset, or a gesture value, and the viewer moves some of it before the app hears. This is the opposite of Elm, and what a remote viewer needs |
-| Effects and subscriptions | `Cmd` and `Sub` | Not designed; an app has only `tick` |
+| Effects and subscriptions | `Cmd` and `Sub` | Not designed at the time, when an app had only `tick`; [design decision 18](#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be) later added commands |
 
 ### Alternatives considered
 

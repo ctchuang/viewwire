@@ -287,6 +287,9 @@ knowing how wide the text is ([widgets.md](widgets.md#open-questions)).
   each new string; or it can send a font's metrics, such as the advance of
   each character, once, so the app measures any string itself, exactly for
   simple scripts and approximately otherwise.
+  [Design decision 21](design-decisions.md#21-the-app-lays-out-widgets)
+  chose whole strings, a batch in one message; the message itself is
+  still to design.
 - **Bounded cost.** A query must not make the viewer do unbounded work, so
   each kind has limits, such as the number of strings measured at once
   (design decision 10).
@@ -445,7 +448,7 @@ devices working without letting them shape new features.
 
 ## 10. How is the protocol versioned?
 
-**Raised:** 2026-12-25
+**Raised:** 2026-12-24
 
 ### Question
 
