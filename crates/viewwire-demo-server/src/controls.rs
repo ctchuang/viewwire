@@ -259,6 +259,7 @@ mod tests {
                     },
                     layer: LayerId::from_wire(event.layer).expect("a layer"),
                     value: event.value,
+                    span: event.span,
                 };
                 self.app.gesture(&mut self.ui, &event);
             }

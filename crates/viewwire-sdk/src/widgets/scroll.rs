@@ -196,7 +196,9 @@ impl<M: 'static> Widget<M> for ScrollView {
     }
 
     fn gesture(&mut self, _cx: &mut EventCx<'_, M>, event: &GestureEvent) {
-        self.offset = event.value * self.range;
+        // In pixels, as the display measured it: the range may have
+        // changed since, when the content did.
+        self.offset = (event.value * event.span).clamp(0.0, self.range);
         if let Some((content, range, _)) = self.sent {
             // What the display has already: no need to send it back.
             self.sent = Some((content, range, self.offset));

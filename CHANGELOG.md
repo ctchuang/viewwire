@@ -32,6 +32,18 @@ a one-line summary.
   is lost, and dims the scene, which stays on screen but does not
   respond; the message goes when the display has connected again.
 
+### Changed
+
+- A `GestureEvent` also carries `span`, the length of the value's track
+  in logical pixels when the display computed the value. This breaks the
+  protocol.
+
+### Fixed
+
+- A scroll view whose content grows or shrinks while a gesture event is
+  on its way keeps its place: it used to read the event's value along
+  the new range, and the content jumped at the next change.
+
 ## [0.2.2] - 2026-12-24
 
 The viewer is renamed the display, in the code, the protocol, and the

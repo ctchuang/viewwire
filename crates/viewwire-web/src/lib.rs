@@ -324,6 +324,7 @@ impl WebDisplay {
                 phase: phase.into(),
                 layer_id: event.layer,
                 value: event.value,
+                span: event.span,
             }));
         }
     }

@@ -341,6 +341,7 @@ mod tests {
                     },
                     layer: LayerId::from_wire(event.layer).expect("a layer"),
                     value: event.value,
+                    span: event.span,
                 };
                 messages.extend(self.widgets.gesture(&mut self.ui, &event));
             }

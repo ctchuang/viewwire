@@ -153,6 +153,9 @@ pub struct GestureEvent {
     /// The handle.
     pub layer: u32,
     pub value: f32,
+    /// The length of the value's track when `value` was computed, in
+    /// logical pixels.
+    pub span: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -497,6 +500,7 @@ impl Scene {
             phase,
             layer: handle,
             value,
+            span: self.span(handle),
         };
         self.wheeled = None;
         match self.gesture_events.last_mut() {
@@ -541,6 +545,7 @@ impl Scene {
                 phase: GesturePhase::Ended,
                 layer: handle,
                 value,
+                span: self.span(handle),
             };
             if self.wheeled == Some(handle)
                 && let Some(last) = self.gesture_events.last_mut()
@@ -560,6 +565,15 @@ impl Scene {
     pub fn take_gesture_events(&mut self) -> Vec<GestureEvent> {
         self.wheeled = None;
         std::mem::take(&mut self.gesture_events)
+    }
+
+    /// The length of the track of the gesture value on `handle`.
+    fn span(&self, handle: u32) -> f32 {
+        let gesture = self
+            .layers
+            .get(&handle)
+            .and_then(|layer| layer.gesture.as_deref());
+        gesture.map_or(0.0, |gesture| (gesture.end - gesture.start).abs())
     }
 
     fn gesture_mut(&mut self, handle: u32) -> Option<&mut Gesture> {

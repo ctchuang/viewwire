@@ -249,6 +249,7 @@ mod tests {
             phase: crate::GesturePhase::Began,
             layer: host.slot,
             value: 0.5,
+            span: 100.0,
         };
         assert!(!embedded.gesture(&mut host.ui, &event), "the host's layer");
         event.layer = embedded.layers[0];

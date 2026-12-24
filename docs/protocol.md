@@ -834,7 +834,12 @@ matching up or cancel even if the pointer has left the drawing area. A
 
 **`GestureEvent`** reports a gesture value that a pointer changed (see
 [Gesture values](#gesture-values)): when its gesture began, each change,
-and when it ended, with the handle and the value.
+and when it ended, with the handle, the value, and `span`, the length of
+the value's track in logical pixels when the display computed the value.
+The app may replace the track at any time, as a scroll view does when
+its content grows or shrinks, and an event that was already on its way
+still measures the old one: `value * span`, how far the value is from
+its start, is what the app can rely on.
 
 Movement is reported while a pointer is down, for dragging, and while it is
 not, for hovering with a mouse or a pen. A pointer that is not down and

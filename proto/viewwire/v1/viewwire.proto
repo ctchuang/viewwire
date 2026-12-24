@@ -831,6 +831,13 @@ message GestureEvent {
   uint32 layer_id = 2;
 
   float value = 3;
+
+  // The length of the value's track when the display computed `value`: the
+  // distance from its start to its end, in logical pixels. The app may
+  // change the track at any time, and an event already on its way still
+  // measures the old one, so `value * span`, how far the value is from its
+  // start, is what stays true across such a change.
+  float span = 4;
 }
 
 // A pointer (mouse, touch, or pen) went down, went up, was cancelled, moved,

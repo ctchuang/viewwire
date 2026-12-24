@@ -102,6 +102,7 @@ impl Harness {
                 },
                 layer: LayerId::from_wire(event.layer).expect("a layer"),
                 value: event.value,
+                span: event.span,
             };
             messages.extend(self.widgets.gesture(&mut self.ui, &event));
         }
@@ -209,4 +210,44 @@ fn reconciling_keeps_the_offset_unless_the_axis_changes() {
     // The content no longer scrolls along its length.
     assert_eq!(harness.widgets.widget(harness.view).range(), 0.0);
     assert_eq!(harness.button_at(25.0, 700.0), Some(0));
+}
+
+#[test]
+fn a_value_measured_before_the_content_changed_keeps_the_offset() {
+    let mut harness = Harness::new();
+    harness.pointer(PointerPhase::Down, (50.0, 150.0), 0.0);
+    harness.pointer(PointerPhase::Move, (50.0, 50.0), 10.0);
+    harness.pointer(PointerPhase::Up, (50.0, 50.0), 500.0);
+    assert!((harness.offset() - 100.0).abs() < 1e-3);
+
+    // The display reports a value with the length of the track it is
+    // measured along, which is the range.
+    harness.scene.wheel(
+        harness.scene.hit_test(50.0, 25.0, 600.0),
+        (0.0, 30.0),
+        600.0,
+    );
+    let events = harness.scene.take_gesture_events();
+    let last = *events.last().expect("the wheel moved the value");
+    assert_eq!(last.span, 300.0);
+    assert!((last.value * last.span - 130.0).abs() < 1e-3);
+
+    // Meanwhile the last button goes, which leaves 250 to scroll. The
+    // event, which measures the old range, still means 130 pixels.
+    let last_button = harness.buttons.pop().expect("ten buttons");
+    harness.widgets.remove(&mut harness.ui, last_button);
+    harness.sync(600.0);
+    assert_eq!(harness.widgets.widget(harness.view).range(), 250.0);
+    let event = GestureEvent {
+        phase: GesturePhase::Ended,
+        layer: LayerId::from_wire(last.layer).expect("a layer"),
+        value: last.value,
+        span: last.span,
+    };
+    harness.widgets.gesture(&mut harness.ui, &event);
+    assert!(
+        (harness.offset() - 130.0).abs() < 1e-3,
+        "{}",
+        harness.offset()
+    );
 }

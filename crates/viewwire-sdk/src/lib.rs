@@ -133,6 +133,13 @@ pub struct GestureEvent {
     pub layer: LayerId,
     /// The value, from 0 to 1.
     pub value: f32,
+    /// The length of the value's track when the display computed `value`,
+    /// in logical pixels: the distance from the start to the end that the
+    /// display had then. An app that changes the track, as a scroll view
+    /// does when its content grows, may hear a value measured along the
+    /// old one; `value * span` is how far the value was from its start
+    /// either way.
+    pub span: f32,
 }
 
 /// What a gesture value's pointer did.

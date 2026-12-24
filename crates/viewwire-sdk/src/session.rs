@@ -123,6 +123,7 @@ impl Session {
                         phase,
                         layer,
                         value: gesture.value,
+                        span: gesture.span,
                     };
                     self.app.gesture(&mut self.ui, &event);
                 }
@@ -297,6 +298,7 @@ mod tests {
                 phase: phase.into(),
                 layer_id,
                 value,
+                span: 100.0,
             })),
         }
         .encode_to_vec()
