@@ -460,6 +460,23 @@ Messages never cross the network. The viewer knows nothing of widgets or
 of an app's messages: it receives layers and sends input, the same for
 every app ([protocol](protocol.md)).
 
+#### Compared with MVC
+
+The loop is the Elm architecture, model, view, and update, and its parts
+only partly match those of MVC:
+
+| MVC | Here |
+|---|---|
+| Model | The app's state |
+| View | `view` and the widgets, which decide what is on the screen and where |
+| Controller | Split in two: a widget turns input into a message, and `update` decides how a message changes the state. No object stands between the view and the model |
+
+The viewer is none of the three. It knows layers, not widgets or the
+app's data, so it is not MVC's view but the display beneath it, as an
+X11 display server or a browser's rendering engine is. MVC's three parts
+all run on the server; what the network cuts off is only drawing and raw
+input.
+
 ### Making a widget a view
 
 A widget becomes a view by implementing `WidgetView`: how to make the
