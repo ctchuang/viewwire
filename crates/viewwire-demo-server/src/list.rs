@@ -1,10 +1,14 @@
 //! A long list of rows in a scroll view, for trying scrolling on the
 //! viewer: a drag, a fling, and the wheel scroll the rows at once, without
 //! waiting for the app, and a tap on a row still reaches its button.
+//!
+//! It is written as a view of its state, the row tapped last. Where the
+//! list is scrolled is the scroll view's, so a tap that changes the title
+//! leaves the rows where they are.
 
 use viewwire_sdk::widgets::{
-    Align, Button, ButtonStyle, Column, Cx, Insets, Label, Length, ScrollView, Sizing, Stack,
-    Style, WidgetApp, WidgetId, WidgetRef,
+    Align, Button, ButtonStyle, Column, Insets, Label, Length, ScrollView, Sizing, Stack, Style,
+    View, ViewApp, ViewExt,
 };
 use viewwire_sdk::{Color, Font, hex, rgba};
 
@@ -24,17 +28,11 @@ pub struct Tapped(pub usize);
 pub struct List {
     /// The row tapped last.
     selected: Option<usize>,
-    title: Option<WidgetRef<Label>>,
-    view: Option<WidgetRef<ScrollView>>,
 }
 
 impl List {
     pub fn new() -> List {
-        List {
-            selected: None,
-            title: None,
-            view: None,
-        }
+        List { selected: None }
     }
 }
 
@@ -68,66 +66,64 @@ fn title_text(selected: Option<usize>) -> String {
     }
 }
 
-impl WidgetApp for List {
+impl ViewApp for List {
     type Message = Tapped;
 
-    fn start(&mut self, cx: &mut Cx<'_, Tapped>) -> WidgetId {
-        let background = cx.add(Stack::new().padding(Insets::all(24.0)));
-        cx.set_style(background, Style::new().background_color(hex(0x0e1116)));
-        let page = cx.add(Column::new().gap(16.0).align(Align::Center, Align::Start));
-        cx.set_sizing(page, Sizing::new(Length::Fixed(PANEL_WIDTH), Length::Fill));
+    fn update(&mut self, Tapped(row): Tapped) {
+        self.selected = Some(row);
+    }
 
+    fn view(&self) -> impl View<Tapped> + use<> {
         let font = Font {
             size: 22.0,
             weight: 600,
             ..Font::default()
         };
-        let title = cx.add(
-            Label::new(&title_text(self.selected))
-                .font(font)
-                .color(hex(TEXT_COLOR)),
-        );
+        let title = Label::new(&title_text(self.selected))
+            .font(font)
+            .color(hex(TEXT_COLOR));
 
-        let view = cx.add(ScrollView::vertical());
-        cx.set_sizing(view, Sizing::FILL);
-        let panel = Style::new()
-            .background_color(hex(0x1a1f29))
-            .corner_radius(CORNER_RADIUS);
-        cx.set_style(view, panel);
-        let rows = cx.add(Column::new().gap(GAP).padding(Insets::all(PADDING)));
-        cx.set_sizing(rows, Sizing::new(Length::Fill, Length::Fit));
-        let buttons: Vec<WidgetId> = (0..ROWS)
+        let buttons: Vec<_> = (0..ROWS)
             .map(|index| {
                 let style = ButtonStyle {
                     background: row_color(index),
                     pressed_background: hex(0x2a3140),
                     text: hex(0xffffff),
                 };
-                let button =
-                    cx.add(Button::new(&format!("Row {}", index + 1), style).on_tap(Tapped(index)));
-                cx.set_sizing(button, Sizing::new(Length::Fill, Length::Fixed(ROW_HEIGHT)));
-                button.id()
+                Button::new(&format!("Row {}", index + 1), style)
+                    .on_tap(Tapped(index))
+                    .sizing(Sizing::new(Length::Fill, Length::Fixed(ROW_HEIGHT)))
             })
             .collect();
-        cx.set_children(rows, &buttons);
-        cx.set_children(view, &[rows.id()]);
-        cx.set_children(page, &[title.id(), view.id()]);
-        cx.set_children(background, &[page.id()]);
-        self.title = Some(title);
-        self.view = Some(view);
-        background.id()
-    }
+        let rows = Column::new()
+            .gap(GAP)
+            .padding(Insets::all(PADDING))
+            .sizing(Sizing::new(Length::Fill, Length::Fit))
+            .children(buttons);
+        let view = ScrollView::vertical()
+            .sizing(Sizing::FILL)
+            .style(
+                Style::new()
+                    .background_color(hex(0x1a1f29))
+                    .corner_radius(CORNER_RADIUS),
+            )
+            .children(rows);
 
-    fn update(&mut self, cx: &mut Cx<'_, Tapped>, Tapped(row): Tapped) {
-        self.selected = Some(row);
-        cx.get(self.title.expect("started"))
-            .set_text(&title_text(self.selected));
+        let page = Column::new()
+            .gap(16.0)
+            .align(Align::Center, Align::Start)
+            .sizing(Sizing::new(Length::Fixed(PANEL_WIDTH), Length::Fill))
+            .children((title, view));
+        Stack::new()
+            .padding(Insets::all(24.0))
+            .style(Style::new().background_color(hex(0x0e1116)))
+            .children(page)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use viewwire_sdk::widgets::AppAdapter;
+    use viewwire_sdk::widgets::{AppAdapter, ViewAdapter, WidgetId, WidgetRef};
     use viewwire_sdk::{App, GestureEvent, GesturePhase, LayerId, SceneProxy};
     use viewwire_viewer::{GesturePhase as ViewerGesturePhase, PointerPhase, Scene};
 
@@ -135,7 +131,7 @@ mod tests {
 
     /// The list, running against a viewer scene.
     struct Harness {
-        app: AppAdapter<List>,
+        app: AppAdapter<ViewAdapter<List>>,
         ui: SceneProxy,
         scene: Scene,
     }
@@ -143,7 +139,7 @@ mod tests {
     impl Harness {
         fn new() -> Harness {
             let mut harness = Harness {
-                app: AppAdapter::new(List::new()),
+                app: AppAdapter::new(ViewAdapter::new(List::new())),
                 ui: SceneProxy::new(),
                 scene: Scene::new(),
             };
@@ -196,16 +192,28 @@ mod tests {
             }
         }
 
+        /// The title and the scroll view.
+        fn page(&self) -> &[WidgetId] {
+            let widgets = self.app.widgets();
+            let page = widgets.children(widgets.root().unwrap())[0];
+            widgets.children(page)
+        }
+
         fn title(&self) -> String {
-            let title = self.app.app().title.expect("started");
-            self.app.widgets().widget(title).text().to_owned()
+            let widgets = self.app.widgets();
+            let title = widgets.cast::<Label>(self.page()[0]);
+            widgets.widget(title).text().to_owned()
+        }
+
+        fn view(&self) -> WidgetRef<ScrollView> {
+            self.app.widgets().cast(self.page()[1])
         }
     }
 
     #[test]
     fn a_tap_selects_a_row_and_a_drag_scrolls() {
         let mut harness = Harness::new();
-        let view = harness.app.app().view.expect("started");
+        let view = harness.view();
         let frame = harness.app.widgets().frame_in_viewport(view);
         // The first row's middle.
         let x = frame.x + frame.width / 2.0;
@@ -234,5 +242,7 @@ mod tests {
             (PointerPhase::Up, x, y, 710.0),
         ]);
         assert_eq!(harness.title(), "Row 3");
+        // Showing the new title left the rows where they were.
+        assert_eq!(harness.app.widgets().widget(view).offset(), offset);
     }
 }

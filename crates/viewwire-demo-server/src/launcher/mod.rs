@@ -128,7 +128,7 @@ const ENTRIES: [Entry; 4] = [
         name: "List",
         glyph: "\u{2195}",
         color: 0x30a2c7,
-        create: || Box::new(AppAdapter::new(list::List::new())),
+        create: || Box::new(AppAdapter::new(ViewAdapter::new(list::List::new()))),
     },
 ];
 

@@ -89,8 +89,8 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 - [ ] Keys for lists of views, so that a row keeps its widget when rows
   are inserted or reordered. (P1)
 - [ ] Skip reconciling a view whose inputs did not change. (P2)
-- [ ] Write the List demo and the launcher as views; the calculator and
-  Controls are. (P2)
+- [ ] Write the launcher as views; the calculator, Controls, and List
+  apps are. (P2)
 - [ ] Drop property sets that repeat what was sent, and stop layout
   changes at widgets whose size is fixed (widget roadmap, item 3). (P2)
 - [ ] Lazy lists: rows the app supplies as they come into view (widget
