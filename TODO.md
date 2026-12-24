@@ -127,7 +127,8 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 ## Protocol, before public release
 
 - [ ] Version negotiation: both ends exchange the protocol version and the
-  features they support when a connection opens. (P1)
+  features they support when a connection opens; how finely is
+  [open question 10](docs/open-questions.md#10-how-is-the-protocol-versioned). (P1)
 - [ ] Queries: the app asks the viewer about itself, first which fonts it
   has and how large text is, for widget layout, asking for all the text
   of a screen in one message ([design decision 21](docs/design-decisions.md#21-the-app-lays-out-widgets)); later limits such as its

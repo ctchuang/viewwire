@@ -442,3 +442,38 @@ devices working without letting them shape new features.
   measured without tracking users?
 - Should a viewer tell the app which renderer it uses, so that an app can
   avoid a feature that would only degrade? This ties into open question 5.
+
+## 10. How is the protocol versioned?
+
+**Raised:** 2026-12-25
+
+### Question
+
+Today the viewer ignores operations and messages it does not recognize,
+so an app built against a newer protocol can still drive an older viewer
+([protocol](protocol.md)), but neither end says which version it speaks.
+Once ViewWire is public, changes must be backward compatible, and an app
+will need to know what a viewer supports before it relies on it. How
+coarse should that knowledge be?
+
+### Options
+
+1. **One version for the whole protocol**, exchanged when a connection
+   opens. Simple, but a viewer that lacks one feature must claim an older
+   version, and lose every feature added since.
+2. **A version for each part**, such as layers, gestures, text, or
+   effects, as Wayland versions each interface separately. Finer, but
+   more to negotiate and to test.
+3. **A list of features**, named, that each end supports. As fine as it
+   gets; the list grows forever.
+
+### Related questions
+
+- Is it the same exchange as the app asking what the viewer has
+  ([open question 5](#5-how-does-the-app-ask-the-viewer-what-it-has))?
+  The TODO already suggests so.
+- What does an app do when a viewer lacks a feature: degrade, or refuse
+  to start?
+
+It is too early to decide: the protocol still changes freely before the
+first public release.
