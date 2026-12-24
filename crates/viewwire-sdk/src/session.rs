@@ -6,7 +6,9 @@ use viewwire_protocol::v1::{
     AppToViewer, ViewerToApp, app_to_viewer, gesture_event, pointer_event::Phase, viewer_to_app,
 };
 
-use crate::{App, GestureEvent, GesturePhase, LayerId, PointerEvent, PointerPhase, SceneProxy};
+use crate::{
+    GestureEvent, GesturePhase, LayerId, PointerEvent, PointerPhase, SceneGraphApp, SceneProxy,
+};
 
 /// Why a message from the viewer was dropped. The session stays usable.
 #[derive(Debug)]
@@ -33,13 +35,13 @@ impl std::error::Error for InputError {}
 /// [`Session::handle_message`] and sends whatever
 /// [`Session::take_message`] returns.
 pub struct Session {
-    app: Box<dyn App>,
+    app: Box<dyn SceneGraphApp>,
     ui: SceneProxy,
     started: bool,
 }
 
 impl Session {
-    pub fn new(app: Box<dyn App>) -> Self {
+    pub fn new(app: Box<dyn SceneGraphApp>) -> Self {
         Session {
             app,
             ui: SceneProxy::new(),
@@ -164,7 +166,7 @@ mod tests {
     /// Records what it receives.
     struct Recorder(Arc<Mutex<Vec<String>>>);
 
-    impl App for Recorder {
+    impl SceneGraphApp for Recorder {
         fn start(&mut self, ui: &mut SceneProxy) {
             let (w, h) = ui.viewport();
             let root = ui.create_layer(Props::new().frame(rect(0.0, 0.0, w, h)));

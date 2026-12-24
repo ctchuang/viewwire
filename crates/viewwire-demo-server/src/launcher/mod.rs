@@ -34,9 +34,9 @@ use viewwire_sdk::widgets::{
     WidgetApp, WidgetId, WidgetRef,
 };
 use viewwire_sdk::{
-    App, BlendMode, Color, CubicBezier, Font, Gradient, HorizontalAlignment, Keyframes, LayerId,
-    PointerPhase, Props, Rect, SceneProxy, SubtreeEffect, Text, Transform, Transition, brighter,
-    easing, hex, rect, rgba,
+    BlendMode, Color, CubicBezier, Font, Gradient, HorizontalAlignment, Keyframes, LayerId,
+    PointerPhase, Props, Rect, SceneGraphApp, SceneProxy, SubtreeEffect, Text, Transform,
+    Transition, brighter, easing, hex, rect, rgba,
 };
 
 use crate::{calculator, cards, controls, list};
@@ -98,7 +98,7 @@ struct Entry {
     /// Shown large on the icon.
     glyph: &'static str,
     color: u32,
-    create: fn() -> Box<dyn App>,
+    create: fn() -> Box<dyn SceneGraphApp>,
 }
 
 const ENTRIES: [Entry; 4] = [

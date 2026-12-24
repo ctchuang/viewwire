@@ -3,9 +3,9 @@
 use std::time::Duration;
 
 use super::{Sizing, Style, Widget, WidgetId, WidgetMut, WidgetRef, Widgets};
-use crate::{App, GestureEvent, PointerEvent, Rect, SceneProxy, Transition};
+use crate::{GestureEvent, PointerEvent, Rect, SceneGraphApp, SceneProxy, Transition};
 
-/// An app made of widgets, run as an [`App`] by [`AppAdapter`].
+/// An app made of widgets, run as an [`SceneGraphApp`] by [`AppAdapter`].
 ///
 /// The app builds its widgets in `start` and changes them in `update`, in
 /// answer to the messages its widgets send. Pointer events, viewport
@@ -110,7 +110,7 @@ impl<'a, M: 'static> Cx<'a, M> {
     }
 }
 
-/// Runs a [`WidgetApp`] as an [`App`]: it passes pointer events to the
+/// Runs a [`WidgetApp`] as an [`SceneGraphApp`]: it passes pointer events to the
 /// widgets, hands their messages to the app, and lays the widgets out after
 /// every change.
 pub struct AppAdapter<A: WidgetApp> {
@@ -140,7 +140,7 @@ impl<A: WidgetApp> AppAdapter<A> {
     }
 }
 
-impl<A: WidgetApp> App for AppAdapter<A> {
+impl<A: WidgetApp> SceneGraphApp for AppAdapter<A> {
     fn start(&mut self, ui: &mut SceneProxy) {
         let root = self.app.start(&mut Cx::new(&mut self.widgets, ui));
         self.widgets.set_root(ui, root);

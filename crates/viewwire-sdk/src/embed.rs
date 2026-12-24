@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::{App, GestureEvent, LayerId, PointerEvent, Rect, SceneProxy};
+use crate::{GestureEvent, LayerId, PointerEvent, Rect, SceneGraphApp, SceneProxy};
 
 /// An app running inside a layer of its host, the slot.
 ///
@@ -17,7 +17,7 @@ use crate::{App, GestureEvent, LayerId, PointerEvent, Rect, SceneProxy};
 /// The embedded app is trusted like its host: nothing stops it from
 /// changing the host's layers if it learns their IDs.
 pub struct Embedded {
-    app: Box<dyn App>,
+    app: Box<dyn SceneGraphApp>,
     slot: LayerId,
     /// The slot's frame in the viewer's drawing area. Pointer positions are
     /// translated by its origin only, so they are right while the slot's
@@ -33,7 +33,7 @@ impl Embedded {
     /// Starts `app` in `slot`, whose frame in the viewer's drawing area is
     /// `frame`. The slot should have no children of its own.
     pub fn start(
-        mut app: Box<dyn App>,
+        mut app: Box<dyn SceneGraphApp>,
         ui: &mut SceneProxy,
         slot: LayerId,
         frame: Rect,
@@ -95,7 +95,11 @@ impl Embedded {
         }
     }
 
-    fn run(&mut self, ui: &mut SceneProxy, f: impl FnOnce(&mut dyn App, &mut SceneProxy)) {
+    fn run(
+        &mut self,
+        ui: &mut SceneProxy,
+        f: impl FnOnce(&mut dyn SceneGraphApp, &mut SceneProxy),
+    ) {
         let viewport = (self.frame.width, self.frame.height);
         let app = &mut *self.app;
         let ((), created) = ui.embedded(self.slot, viewport, |ui| f(app, ui));
@@ -119,7 +123,7 @@ mod tests {
         seen: std::sync::Arc<std::sync::Mutex<Vec<(f32, f32)>>>,
     }
 
-    impl App for Panel {
+    impl SceneGraphApp for Panel {
         fn start(&mut self, ui: &mut SceneProxy) {
             let (width, height) = ui.viewport();
             let root = ui.create_layer(

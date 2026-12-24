@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::{Constraints, EventCx, LayoutCx, Response, Size, Widget, WidgetMut, WidgetPointer};
-use crate::{App, Embedded, GestureEvent, PointerEvent, PointerPhase, SceneProxy, rect};
+use crate::{Embedded, GestureEvent, PointerEvent, PointerPhase, SceneGraphApp, SceneProxy, rect};
 
 /// Runs another app inside it, as if that app had a viewer the widget's
 /// size: the widget form of [`Embedded`].
@@ -133,7 +133,7 @@ impl<M: 'static> Widget<M> for AppView {
 impl<M: 'static> WidgetMut<'_, AppView, M> {
     /// Starts `app` in the view, at the size layout last gave it, stopping
     /// any app already running there.
-    pub fn start(&mut self, app: Box<dyn App>) {
+    pub fn start(&mut self, app: Box<dyn SceneGraphApp>) {
         self.stop();
         let layer = self.layer();
         let size = self.widget().size;
@@ -182,7 +182,7 @@ mod tests {
         }
     }
 
-    impl App for Recorder {
+    impl SceneGraphApp for Recorder {
         fn start(&mut self, ui: &mut SceneProxy) {
             let root = ui.create_layer(Props::new().background_color(hex(0x336699)));
             ui.set_root(root);

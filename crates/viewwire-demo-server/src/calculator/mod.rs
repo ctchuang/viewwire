@@ -190,7 +190,7 @@ impl ViewApp for Calculator {
 #[cfg(test)]
 mod tests {
     use viewwire_sdk::widgets::{AppAdapter, ViewAdapter, WidgetId};
-    use viewwire_sdk::{App, LayerId, PointerEvent, PointerPhase, SceneProxy, Session};
+    use viewwire_sdk::{LayerId, PointerEvent, PointerPhase, SceneGraphApp, SceneProxy, Session};
     use viewwire_viewer::Scene;
 
     use super::*;

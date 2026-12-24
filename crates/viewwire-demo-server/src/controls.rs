@@ -164,7 +164,7 @@ impl ViewApp for Controls {
 #[cfg(test)]
 mod tests {
     use viewwire_sdk::widgets::{AppAdapter, KNOB_SIZE, ViewAdapter, WidgetId};
-    use viewwire_sdk::{App, GestureEvent, GesturePhase, LayerId, SceneProxy};
+    use viewwire_sdk::{GestureEvent, GesturePhase, LayerId, SceneGraphApp, SceneProxy};
     use viewwire_viewer::{GesturePhase as ViewerGesturePhase, PointerPhase, Scene};
 
     use super::*;

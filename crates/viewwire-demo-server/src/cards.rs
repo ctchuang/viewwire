@@ -296,7 +296,7 @@ impl ViewApp for Cards {
 #[cfg(test)]
 mod tests {
     use viewwire_sdk::widgets::{AppAdapter, ViewAdapter, WidgetId};
-    use viewwire_sdk::{App, LayerId, PointerEvent, PointerPhase, SceneProxy};
+    use viewwire_sdk::{LayerId, PointerEvent, PointerPhase, SceneGraphApp, SceneProxy};
     use viewwire_viewer::Scene;
 
     use super::*;

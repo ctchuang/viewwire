@@ -1,8 +1,9 @@
 //! App-side ViewWire framework.
 //!
-//! An app implements [`App`] and changes its UI through [`SceneProxy`], the
-//! app's stand-in for the viewer's scene graph, which assigns layer IDs,
-//! records the structure of the tree, and collects changes into transactions.
+//! An app implements [`SceneGraphApp`] and changes its UI through
+//! [`SceneProxy`], the app's stand-in for the viewer's scene graph, which
+//! assigns layer IDs, records the structure of the tree, and collects
+//! changes into transactions.
 //! A [`Session`] connects an app to one viewer: it decodes and validates what
 //! the viewer sends and encodes what the app changed. It does no networking,
 //! so any transport that moves whole messages can carry it.
@@ -34,7 +35,7 @@ pub use viewwire_protocol::v1::{BlendMode, Color, CubicBezier, Rect};
 ///
 /// All methods receive the [`SceneProxy`] to change; the changes made during
 /// one call reach the viewer as one transaction.
-pub trait App: Send {
+pub trait SceneGraphApp: Send {
     /// Builds the initial UI. [`SceneProxy::viewport`] is already the viewer's
     /// size if the viewer reported it in time.
     fn start(&mut self, ui: &mut SceneProxy);
@@ -49,12 +50,12 @@ pub trait App: Send {
     /// [`SceneProxy::set_gesture_value`].
     fn gesture(&mut self, _ui: &mut SceneProxy, _event: &GestureEvent) {}
 
-    /// How often [`App::tick`] should be called, if at all.
+    /// How often [`SceneGraphApp::tick`] should be called, if at all.
     fn tick_interval(&self) -> Option<Duration> {
         None
     }
 
-    /// Called every [`App::tick_interval`].
+    /// Called every [`SceneGraphApp::tick_interval`].
     fn tick(&mut self, _ui: &mut SceneProxy) {}
 }
 

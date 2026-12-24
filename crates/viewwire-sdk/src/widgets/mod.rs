@@ -12,7 +12,7 @@
 //! design.
 //!
 //! An app made of widgets implements [`WidgetApp`], which [`AppAdapter`]
-//! runs as an [`App`](crate::App).
+//! runs as an [`SceneGraphApp`](crate::SceneGraphApp).
 //!
 //! An app can also describe its widgets as a [`View`] of its state, and
 //! leave changing them to the framework: it implements [`ViewApp`], which

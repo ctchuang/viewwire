@@ -5,7 +5,7 @@ use crate::widgets::{
     AppAdapter, Button, ButtonStyle, Column, Grid, Label, Length, Row, Slider, SliderStyle, Spacer,
     Toggle, ToggleStyle, Widgets,
 };
-use crate::{App, PointerEvent, PointerPhase, SceneProxy, Transition, hex};
+use crate::{PointerEvent, PointerPhase, SceneGraphApp, SceneProxy, Transition, hex};
 
 const STYLE: ButtonStyle = ButtonStyle {
     background: hex(0x333333),
