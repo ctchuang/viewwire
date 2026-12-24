@@ -92,8 +92,9 @@ background image, gradient, text. Then its children are drawn on top of it.
 - A child's **frame** is in its parent's coordinates: logical pixels, the
   origin at the parent's top-left corner, y pointing down.
 - A layer is not clipped by its parent: a child can draw, and be hit,
-  outside its parent's frame, unless an ancestor sets `clips_children`
-  or has a subtree effect.
+  outside its parent's frame, unless an ancestor sets `clips_children`.
+  A subtree effect clips what is drawn to its layer's frame, but not
+  what is hit.
 
 ### Coordinate spaces in 3D
 

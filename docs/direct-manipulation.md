@@ -9,7 +9,8 @@ questions are open.
 
 ## The problem
 
-Widgets run in the app. Today, when a finger drags a slider's knob:
+Widgets run in the app. Without what this document adds, when a finger
+drags a slider's knob:
 
 ```
 finger moves → viewer sends a pointer event → app's Slider computes the new value
@@ -18,7 +19,7 @@ finger moves → viewer sends a pointer event → app's Slider computes the new 
 
 So the knob trails the finger by a round trip: unnoticeable on a local
 network, plain to see at 50 ms, and broken at 200 ms. The same holds for
-every response to touch that the app draws today: a button darkening when
+every response to touch that the app draws itself: a button darkening when
 pressed, a toggle flipping, an icon lighting up on hover, and, worst of
 all, scrolling, which must also keep moving after the finger lifts and
 bounce at the ends.

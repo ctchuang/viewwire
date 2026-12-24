@@ -10,8 +10,9 @@ The protocol is at an early stage. It currently covers what a viewer needs to
 draw a tree of colored, gradient-filled, or image-filled, optionally rounded
 rectangles with single lines of text, place them in 3D with perspective,
 light and shadow them, blend them additively, distort a subtree through a
-lens, animate them, once, repeatedly, or through keyframes, and report
-presses and pointer movement back to the app.
+lens, clip a layer's descendants, animate them, once, repeatedly, or
+through keyframes, report presses and pointer movement back to the app,
+and respond to the pointer by itself with looks and gesture values.
 
 ## Messages and transport
 
@@ -27,7 +28,7 @@ ordered list of operations. The viewer applies the operations in order and
 then shows the result. It never displays a state in which only some of the
 operations have been applied.
 
-There are four operations:
+There are six operations:
 
 | Operation | Effect |
 |---|---|
@@ -35,13 +36,15 @@ There are four operations:
 | `RemoveLayer` | Removes a layer and all of its descendants |
 | `SetRoot` | Selects the layer at the top of the displayed tree |
 | `Animate` | Animates properties of a layer to new values |
+| `SetLooks` | Sets the looks a layer takes while hovered or pressed ([Looks](#looks)) |
+| `SetGestureValue` | Sets a value on a layer that the pointer drags ([Gesture values](#gesture-values)) |
 
 ## Layers
 
 A layer is a rectangle in a tree. It is identified by a 32-bit ID chosen by
 the app; ID 0 is not a valid layer.
 
-A layer has fifteen visual properties and one for input, grouped in
+A layer has sixteen visual properties and one for input, grouped in
 `LayerProperties`:
 
 | Property | Type | Default | Meaning |
@@ -293,7 +296,8 @@ highlight there would instead turn a larger spot white.
 `corner_radius` rounds the four corners of the layer with circular arcs of
 the same radius. The rounded shape is the shape of the layer's own content:
 the background is filled with it, the text is clipped to it, the shadow
-takes it (blurred), and hit testing follows it. Children are not clipped. A
+takes it (blurred), and hit testing follows it. Children are not clipped
+unless the layer sets `clips_children`, which follows the corners. A
 radius larger than half the shorter side of the frame is drawn as half that
 side, so a square with a large radius is a circle and a wide layer a pill.
 
@@ -312,8 +316,8 @@ side, so a square with a large radius is a circle and a wide layer a pill.
   circles and pills easy to ask for.
 - **Hit testing follows the corners.** A press in a cut-off corner should
   reach what is visible there, as it does in CSS.
-- **Not a clip.** Clipping children is a separate feature, not yet in the
-  protocol; the radius only shapes the layer's own content.
+- **Not a clip.** Clipping children is a separate property,
+  `clips_children`; the radius alone only shapes the layer's own content.
 
 ### Gradients
 
@@ -740,7 +744,8 @@ The rules:
   transform of its own and a bound one can be wrapped in another layer.
 - **The value is absolute.** The pointer's position sets the value, rather
   than its movement changing it, so that a press on a slider's track moves
-  the knob there. Relative values, for scrolling, come with momentum.
+  the knob there. A value can be relative instead (`relative`), moving
+  with the pointer from where it is, as a toggle and a scroll view need.
 - **Bindings use the properties of looks**, which can all be interpolated
   without restriction. A slider's fill is a layer as wide as the whole
   track, bound to a horizontal scale anchored at its left edge.
@@ -851,8 +856,10 @@ pointer by the network's latency. An app hides most of the lag by animating
 toward each new position over a short time instead of jumping to it; the
 viewer then moves smoothly between the positions it reports. A layer's
 hover and pressed looks ([Looks](#looks)) are shown by the viewer itself,
-with no lag; other effects that must follow the pointer exactly are not in
-the protocol yet (see [direct-manipulation.md](direct-manipulation.md)).
+with no lag, and a layer bound to a gesture value
+([Gesture values](#gesture-values)) follows the pointer exactly; effects
+that neither can express still lag (see
+[direct-manipulation.md](direct-manipulation.md)).
 
 ### Hit testing happens on the viewer
 
@@ -887,7 +894,7 @@ and `layer_id` can name a layer that was just removed or never existed.
 
 The following are deliberately left out of this first version:
 
-- Borders, clipping (other than by a subtree effect), per-corner radii,
+- Borders, per-corner radii,
   cast shadows, point lights, and colored lights
 - Subtree effects other than the lens, such as blur
 - Conic gradients, gradients on text, and blend modes other than add
@@ -896,4 +903,5 @@ The following are deliberately left out of this first version:
   and multi-line or rich text
 - Text measurement reported to the app, and font files sent by the app
 - Notification to the app when an animation finishes
-- Scrolling, keyboard input, and pixel density
+- Rubber banding at the ends of a scroll, keyboard input, and pixel
+  density

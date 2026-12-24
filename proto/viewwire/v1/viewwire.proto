@@ -143,7 +143,8 @@ message LayerProperties {
   // Radius of the layer's corners, in logical pixels, the same for all four
   // corners. The corners are circular arcs. The rounded shape applies to the
   // layer's own content: its background, its text, which is clipped to it,
-  // its shadow, and hit testing. Children are not clipped. A radius larger
+  // its shadow, and hit testing. Children are not clipped unless
+  // clips_children is set. A radius larger
   // than half the shorter side of the frame is drawn as half that side, so
   // a large radius on a square makes a circle. Must not be negative. Can be
   // animated.
@@ -714,7 +715,8 @@ message GestureBinding {
 // Interpolation is linear and per component: x, y, width, and height for a
 // frame; red, green, blue, and alpha for a color; each component of a
 // transform, shadow, light, or gradient. Text, backface_visible, blend_mode,
-// and background_image cannot be animated. An easing curve or a keyframe
+// background_image, pointer_transparent, and clips_children cannot be
+// animated. An easing curve or a keyframe
 // can take a value past its valid range; the viewer clamps each displayed
 // value to the range its message would be validated against, so a color
 // stays within 0 to 16, an opacity within 0 to 1, and a lens strength at

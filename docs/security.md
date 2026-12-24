@@ -80,8 +80,8 @@ curve overshoots, the viewer clamps the value to what it can draw.
 
 ### What the viewer sends back
 
-The viewer sends only its viewport (size and pixel density) and pointer
-events on the canvas. It sends no keystrokes, cookies, page URL, or
+The viewer sends only its viewport (its size), pointer events on the
+canvas, and the values of gestures the user moved. It sends no keystrokes, cookies, page URL, or
 anything else from the device.
 
 ## What the app must do
