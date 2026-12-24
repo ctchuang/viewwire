@@ -122,7 +122,7 @@ the picture's size.
 
 | | |
 |---|---|
-| Use | `cx.add(Image::new("/images/photo.jpg"))`, changed with `set_path`; not a view yet |
+| View | `Image::new("/images/photo.jpg")`; a view with another path shows the other picture |
 
 ## Controls
 

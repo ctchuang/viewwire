@@ -601,8 +601,7 @@ command to start or stop an app: showing it is enough.
 it becomes true and gather back when it becomes false, so a burst is a
 change of state, not a command.
 
-Not yet: skipping views whose inputs did not change; views for images
-and layers.
+Not yet: skipping views whose inputs did not change; a view for layers.
 
 ## Widget trait
 
