@@ -443,43 +443,6 @@ devices working without letting them shape new features.
 - Should a viewer tell the app which renderer it uses, so that an app can
   avoid a feature that would only degrade? This ties into open question 5.
 
-## 8. How should app code declare its widgets?
-
-**Raised:** 2026-12-24
-
-### Question
-
-An app builds its widget tree once and changes it by hand in `update`
-([widgets](widgets.md)). That is explicit and cheap, but verbose, and a
-change that `update` forgets leaves the screen out of date. What should
-apps write instead, given that one server runs many sessions and pays for
-each one's memory and CPU?
-
-### Options
-
-1. **Retained, with builders**: keep the tree and `update`, and build
-   subtrees in one expression ([widget roadmap](widget-roadmap.md), item
-   2). Cheapest, but keeping the screen in step stays manual.
-2. **Declarative views compared with the last**: a `view` function
-   returns a short-lived tree, compared with the previous one to change
-   the retained widgets, as Xilem and iced do. Removes the manual updates;
-   costs CPU per message, proportional to the tree unless subtrees are
-   skipped.
-3. **Fine-grained signals**: widgets bind to signals, and a change updates
-   only what reads it, as in Leptos and Slint. The least CPU per message,
-   but a reactive graph per session, and ownership that is harder in
-   Rust.
-
-Option 1 now and option 2 on top of it later seems the best path: each
-step keeps the one before as the escape hatch.
-
-### Related questions
-
-- Are handlers messages only, as now, or also closures over the app's
-  state?
-- How are children keyed, so that a row keeps its widget when the list
-  is reordered?
-
 ## 9. Should the viewer lay out widgets?
 
 **Raised:** 2026-12-24

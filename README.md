@@ -70,6 +70,17 @@ user does nothing. A server therefore needs resources for every open
 viewer, as for a game server or a remote desktop, and does not scale like
 a stateless web service that forgets each request once it has answered.
 
+## Acknowledgements
+
+ViewWire's widgets learn from other UI frameworks, and use none of their
+code. Describing widgets as views that are reconciled with a retained
+widget tree follows [Xilem](https://github.com/linebender/xilem); an app
+as `update` and `view` with plain messages follows
+[iced](https://github.com/iced-rs/iced) and
+[Elm](https://elm-lang.org/). The
+[design decisions](docs/design-decisions.md) say what each one learns
+from.
+
 ## Learn more
 
 The [documentation overview](docs/overview.md) lists the main documents,

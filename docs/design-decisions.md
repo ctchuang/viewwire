@@ -807,3 +807,72 @@ or trackpad user scrolls with the wheel rather than by dragging. Step 4 of
 - Rubber banding and springs, step 5, will change what happens at 0 and
   1: momentum that reaches them will run on, slowed, and spring back.
 
+## 16. Apps describe their widgets as views, reconciled with the widget tree
+
+**Status:** Accepted\
+**Date:** 2026-12-24
+
+### Context
+
+An app built its widget tree once and changed it by hand in `update`.
+Building was verbose, and a change of state that `update` forgot to show
+left the screen out of date
+([Improving the widgets](widget-roadmap.md)). The question was what apps
+should write instead, given that a server runs many sessions and pays for
+each one's memory and CPU.
+
+### Decision
+
+- An app may implement `ViewApp`: `update` changes its state, and `view`
+  returns a description of its widgets for that state, a **view**.
+- After every message, the new view is **reconciled** with the last: they
+  are compared, and only what differs changes in the retained widget
+  tree, and so in the scene graph.
+- A view is a short-lived value. The widgets it describes stay, with
+  their layers, their state, and what the viewer does with them by
+  itself, such as looks and gesture values.
+- The widgets are their own descriptions: `Label::new("Hi")` is a view of
+  a label. A view of one widget can be given children, a sizing, and a
+  style. Tuples, `Vec`, and `Option` are views of several widgets, and
+  `AnyView` holds views of different types.
+- Events stay messages, which are plain values.
+- Changing widgets by hand, with `WidgetApp`, stays, as the layer beneath
+  and the escape hatch.
+- This is ViewWire's own code. It uses no code of the projects it learns
+  from.
+
+### Rationale
+
+- A screen computed from the state cannot miss a change.
+- Describing a subtree in one expression removes most of the code that
+  built it, so separate builders are not needed.
+- Reconciling against the retained tree keeps what ViewWire depends on:
+  each change is the few operations it needs, and a widget keeps its
+  layers, so the viewer's own response to input is not disturbed.
+- A view costs memory only while it is compared; what a session keeps is
+  one view and the widget tree. The CPU to build and compare a view per
+  message is the price. Views of unchanged state can later be skipped.
+- Messages as plain values need no shared ownership, and can be recorded
+  and replayed.
+
+### Credits
+
+The architecture, a tree of views reconciled with a retained tree of
+widgets, with sequences of views as children, follows
+[Xilem](https://github.com/linebender/xilem) and its
+[design](https://raphlinus.github.io/rust/gui/2022/05/07/ui-architecture.html).
+An app as `update` and `view`, with messages as plain values, follows
+[iced](https://github.com/iced-rs/iced) and
+[Elm](https://guide.elm-lang.org/architecture/). The word "reconcile" is
+[React](https://react.dev/learn/preserving-and-resetting-state)'s.
+
+### Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Keeping only the retained tree, with builders | Less code to build a screen, but keeping it in step stays manual |
+| Fine-grained signals, as in Leptos and Slint | The least CPU per message, but a reactive graph in every session, and ownership that is harder in Rust |
+| Using iced or Masonry as the widgets | Their widgets decide how they look under the pointer in the app and draw every frame, which would put a round trip in every hover, press, drag, and animation |
+| Depending on `xilem_core` for the views | It fits, but its generality costs heavy generic types; a version for one widget tree is small |
+| Handlers as closures over the app's state | Messages already work, and stay values |
+
