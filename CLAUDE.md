@@ -94,6 +94,11 @@ output for this repository is in `out/target` there, not in `target/`
 here. See
 [Building and running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/building-and-running.md).
 
+`wireos` builds, checks, and cleans every repository through three
+scripts that each of them has: `scripts/build.sh DIR`, which here puts
+the web display in `DIR/web`; `scripts/check.sh`; and `scripts/clean.sh`.
+Keep their names and arguments.
+
 `./scripts/check.sh` runs rustfmt, clippy for the native and WebAssembly
 targets with warnings as errors, all tests, and `cargo-deny`, which fails
 on known vulnerabilities in the dependencies
