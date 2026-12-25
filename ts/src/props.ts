@@ -6,6 +6,7 @@ import {
   type LayerProperties,
   LayerPropertiesSchema,
 } from "../gen/viewwire/v1/viewwire_pb.js";
+import { checkProps } from "./checks.ts";
 import {
   type Gradient,
   type Light,
@@ -122,11 +123,12 @@ export function isLook(props: Props): boolean {
   );
 }
 
-/** The properties as the protocol carries them. */
+/** The properties as the protocol carries them. Throws if they hold a
+ * value the display would reject. */
 export function propsMessage(props: Props): LayerProperties {
   const { text, transform, shadow, childLight } = props;
   const { backgroundGradient, subtreeEffect, backgroundImage } = props;
-  return create(LayerPropertiesSchema, {
+  const message = create(LayerPropertiesSchema, {
     frame: props.frame,
     opacity: props.opacity,
     backgroundColor: props.backgroundColor,
@@ -147,4 +149,6 @@ export function propsMessage(props: Props): LayerProperties {
     pointerTransparent: props.pointerTransparent,
     clipsChildren: props.clipsChildren,
   });
+  checkProps(message);
+  return message;
 }
