@@ -10,6 +10,7 @@ import {
 } from "../gen/viewwire/v1/viewwire_pb.js";
 import { Keyframes, type Transition, checkTransition } from "./animation.ts";
 import type { LayerId } from "./layer-id.ts";
+import { type Look, lookMessage } from "./look.ts";
 import { type Props, isEmpty, propsMessage, setTheSame } from "./props.ts";
 
 /** One operation of a transaction, as the protocol carries it. */
@@ -233,6 +234,28 @@ export class SceneProxy {
         autoreverse: transition.autoreverse ?? false,
         keyframes: frames,
         keyframeEasings,
+      },
+    });
+  }
+
+  /** Gives a layer the looks the display shows by itself, without a round
+   * trip: `hover` while a pointer that is not down is over the layer or
+   * one of its descendants, and `pressed` while a pointer that went down
+   * on them is down and still over them. `undefined` removes a look. The
+   * app still hears every pointer event, and the layer's own values do
+   * not change. */
+  setLooks(
+    id: LayerId,
+    hover: Look | undefined,
+    pressed: Look | undefined,
+  ): void {
+    this.node(id);
+    this.push({
+      case: "setLooks",
+      value: {
+        layerId: id,
+        hover: hover && lookMessage(hover),
+        pressed: pressed && lookMessage(pressed),
       },
     });
   }

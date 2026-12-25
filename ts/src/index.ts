@@ -18,6 +18,7 @@ export {
   shadow,
 } from "./effects.ts";
 export { LayerId } from "./layer-id.ts";
+export { Look } from "./look.ts";
 export type { Props } from "./props.ts";
 export { type OperationKind, SceneProxy, type Size } from "./scene-proxy.ts";
 export { Frames, MAX_MESSAGE_LENGTH, MessageTooLong, frame } from "./stream.ts";
