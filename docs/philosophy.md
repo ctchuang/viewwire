@@ -43,7 +43,9 @@ Consequences:
 - The app side must never depend on a display server, a GPU, or a font
   rasterizer being present on the host.
 - An app is an ordinary server process. It can be containerized, sandboxed,
-  and deployed like any other service.
+  and deployed like any other service. WireOS starts every app in a
+  sandbox
+  ([WireOS: processes and sandboxes](https://github.com/wireos-dev/wireos/blob/main/docs/multiprocess-sandbox.md#the-sandbox)).
 - An app is stateful, not RESTful: it keeps a session with each connected
   display, holding that display's scene graph and app state for as long as
   the display stays connected, idle or not. Every open display costs the
@@ -164,6 +166,11 @@ ViewWire is implemented in Rust. The same language covers the app library
 and, compiled to WebAssembly, the web display, so the protocol
 definition and layer model are shared code rather than two implementations
 kept in sync by hand.
+
+This holds up to the scene graph. The widgets and the apps above it are
+to be written in TypeScript, with the protocol as the boundary between
+the two languages; the decision and its reasons are in
+[WireOS's design decision 11](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md#11-widgets-and-everything-above-them-are-written-in-typescript).
 
 A rewrite in Rattle is a long-term goal. Rattle currently targets only x86,
 which rules it out for a display that must run in the browser and on mobile

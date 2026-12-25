@@ -51,5 +51,9 @@ WebGPU and HDR.
 - [WireOS's documentation](https://github.com/wireos-dev/wireos/blob/main/docs/overview.md):
   the system that runs apps, each in a process of its own, with a
   launcher; its security; and how to run the demo, also over HTTPS
+- [WireOS's design decisions](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md):
+  among them the language that widgets and apps are written in, and the
+  sandbox an app is started in. For both, WireOS's documents are the
+  ones to follow
 - [Changelog](../CHANGELOG.md)
 - [TODO](../TODO.md): planned work, by section and priority

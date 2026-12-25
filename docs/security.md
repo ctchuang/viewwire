@@ -8,7 +8,10 @@ principle behind it is
 This document is about one app and one display. What protects the
 processes of a whole system from each other, such as the launcher from the
 apps it shows, is described in
-[WireOS's security document](https://github.com/wireos-dev/wireos/blob/main/docs/security.md).
+[WireOS's security document](https://github.com/wireos-dev/wireos/blob/main/docs/security.md),
+which is the one to follow for the sandbox every app is started in, what
+an app's language and its packages mean for security, and what is
+planned next.
 
 ## Trust model
 
@@ -117,6 +120,10 @@ anything else from the device.
   process, shown with `RemoteApp`, can only name layers it created, but
   its host must still check the values it sends
   ([design decision 24](design-decisions.md#24-an-app-in-another-process-is-shown-by-an-app-that-stands-in-for-it)).
+  Nothing in ViewWire keeps such a process from the rest of its machine;
+  that is the host's business, and
+  [WireOS's sandbox](https://github.com/wireos-dev/wireos/blob/main/docs/security.md#the-sandbox-step-by-step)
+  is how WireOS does it.
 - **Bundled apps lose the placement.** An app shipped with a display and run
   on the same device keeps the boundary between the two processes, but its
   code and data are on the device.

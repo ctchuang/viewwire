@@ -3,6 +3,11 @@
 **Status:** Accepted; implemented\
 **Date:** 2026-12-21
 
+> The widgets are to be written again in TypeScript, keeping this design
+> ([WireOS's design decision 11](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md#11-widgets-and-everything-above-them-are-written-in-typescript)).
+> What this document says of Rust, such as why widgets send messages
+> instead of calling closures, describes the widgets as they are now.
+
 This document designs the widgets of `viewwire-sdk`: the objects an app
 builds its UI from. It sets out what a widget is, the basic widgets and how
 they fit together, how widgets are laid out and receive input, and what

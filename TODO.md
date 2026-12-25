@@ -122,17 +122,26 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 ## Apps
 
 - [x] Build the calculator, the cards, and the launcher from widgets. (P1)
-- [ ] Launcher: grow an app out of its rounded icon with clipping, instead
-  of over a copy of the icon. (P2)
+
+Work on the launcher is planned in
+[WireOS's TODO](https://github.com/wireos-dev/wireos/blob/main/TODO.md#launcher), where the launcher lives.
 
 ## Languages
 
-- [ ] Let apps be written in languages other than Rust. Python is the
-  likely first one, since Node is not wanted in the system yet; TypeScript
-  on Node is the likely long-term choice, for its tools and its fit with
-  AI applications. The protocol is ready for it, being Protocol Buffers;
-  the widgets, layout, and views exist only in Rust, so each language
-  needs them written again or bound to the Rust ones. (P1)
+Which language apps and widgets are written in is decided for the whole
+system, in
+[WireOS's design decision 11](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md#11-widgets-and-everything-above-them-are-written-in-typescript):
+TypeScript, with the protocol as the boundary between the two languages.
+That document is the one to follow; what is planned here comes from it.
+
+- [ ] Write the widgets, layout, and views again in TypeScript, as one
+  library that runs on any JavaScript runtime and depends on nothing but
+  the runtime of Protocol Buffers. The experiments that come first are in
+  [WireOS's TODO](https://github.com/wireos-dev/wireos/blob/main/TODO.md#typescript-apps). (P1)
+- [ ] Test that library against the display's scene, with
+  `viewwire-display` compiled to WebAssembly. (P1)
+- [ ] Remove the Rust widgets once the TypeScript ones replace them, so
+  that `viewwire-sdk` ends at `SceneGraphApp`. (P2)
 
 ## Protocol, before public release
 

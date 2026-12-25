@@ -66,6 +66,15 @@ Documents about the library live here; documents about the launcher, the
 whole system, or its environment live in `wireos` and link here for
 detail. This repository's CI covers the library only.
 
+Two decisions about the whole system shape this library, and `wireos`
+holds them; link there instead of repeating them here:
+
+- Widgets and everything above them are to be written in TypeScript,
+  and only the protocol, the scene graph, and the display stay in Rust
+  ([design decision 11](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md#11-widgets-and-everything-above-them-are-written-in-typescript)).
+- Every app is started in a sandbox
+  ([security](https://github.com/wireos-dev/wireos/blob/main/docs/security.md)).
+
 ## Build and run
 
 Requires the `wasm32-unknown-unknown` target and a `wasm-bindgen` CLI whose
