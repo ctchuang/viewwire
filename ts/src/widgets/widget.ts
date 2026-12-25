@@ -90,6 +90,8 @@ export interface Node<Msg> {
  * for the library's own use. */
 export interface Tree {
   node(id: WidgetId): Node<unknown>;
+  measure(ui: SceneProxy, id: WidgetId, constraints: Constraints): Size;
+  place(ui: SceneProxy, id: WidgetId, x: number, y: number): void;
   markDirty(id: WidgetId): void;
 }
 
@@ -116,9 +118,58 @@ export class LayoutCx {
     private readonly id: WidgetId,
   ) {}
 
+  /** The widget's children, in drawing order. */
+  get children(): readonly WidgetId[] {
+    return this.tree.node(this.id).children;
+  }
+
+  /** Measures a child within `constraints`, narrowed by the child's own
+   * sizing, and returns its size. */
+  measure(child: WidgetId, constraints: Constraints): Size {
+    this.checkChild(child);
+    return this.tree.measure(this.ui, child, constraints);
+  }
+
+  /** A child's sizing. */
+  sizing(child: WidgetId): Sizing {
+    return this.checkChild(child).sizing;
+  }
+
+  /** Whether a child takes a share of the space left over in a row or a
+   * column; see `Widget.flexible`. */
+  isFlexible(child: WidgetId): boolean {
+    return this.checkChild(child).flexible;
+  }
+
+  /** The size a child was last measured at. */
+  size(child: WidgetId): Size {
+    return this.checkChild(child).measured?.[1] ?? { width: 0, height: 0 };
+  }
+
+  /** Places a measured child with its top left corner at `x`, `y` in the
+   * widget's coordinates. */
+  place(child: WidgetId, x: number, y: number): void {
+    this.checkChild(child);
+    this.tree.place(this.ui, child, x, y);
+  }
+
   /** The widget's root layer. */
   get layer(): LayerId {
     return this.tree.node(this.id).layer;
+  }
+
+  /** A child's root layer, for a widget that binds it to a gesture
+   * value, as a scroll view binds its content. */
+  childLayer(child: WidgetId): LayerId {
+    return this.checkChild(child).layer;
+  }
+
+  private checkChild(child: WidgetId): Node<unknown> {
+    const node = this.tree.node(child);
+    if (node.parent !== this.id) {
+      throw new Error("a widget lays out only its own children");
+    }
+    return node;
   }
 }
 

@@ -41,7 +41,12 @@ function treeOf(widget: Ticker, ui: SceneProxy) {
     placed: false,
   };
   const dirty: WidgetId[] = [];
-  const tree: Tree = { node: () => node, markDirty: (id) => dirty.push(id) };
+  const tree: Tree = {
+    node: () => node,
+    markDirty: (id) => dirty.push(id),
+    measure: () => size(0, 0),
+    place: () => {},
+  };
   return { tree, id, node, dirty };
 }
 

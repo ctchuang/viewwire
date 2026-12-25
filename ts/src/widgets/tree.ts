@@ -2,11 +2,12 @@
 
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
-import { rect } from "../values.ts";
-import { Sizing } from "./layout.ts";
+import { type Rect, rect } from "../values.ts";
+import { Constraints, type Size, Sizing, size } from "./layout.ts";
 import {
   type Borrowed,
   type Editor,
+  LayoutCx,
   type Node,
   type Tree,
   type Widget,
@@ -24,8 +25,10 @@ const MAX_ID = 0xffff_ffff;
 /**
  * The widgets of one app, as a tree, and their layout.
  *
- * Changes reach the display through the `SceneProxy` passed in. `Msg` is
- * the type of the messages that the widgets send to the app.
+ * Changes reach the display through the `SceneProxy` passed in. Frames
+ * are set only by `layout`, which lays out again only the widgets that
+ * changed, and sends only the frames that moved. `Msg` is the type of
+ * the messages that the widgets send to the app.
  *
  * Referring to a widget that does not exist is a bug in the app and
  * throws.
@@ -40,6 +43,8 @@ export class Widgets<Msg> {
   private readonly tree: Tree = {
     node: (id) => this.node(id),
     markDirty: (id) => this.markDirty(id),
+    measure: (ui, id, constraints) => this.measure(ui, id, constraints),
+    place: (ui, id, x, y) => this.place(ui, id, x, y),
   };
 
   /** Adds a widget, with no parent, and creates its root layer. */
@@ -206,9 +211,29 @@ export class Widgets<Msg> {
     ui.setChildren(node.layer, layers);
   }
 
+  setSizing(id: WidgetId, sizing: Sizing): void {
+    const node = this.node(id);
+    if (
+      node.sizing.width !== sizing.width ||
+      node.sizing.height !== sizing.height
+    ) {
+      node.sizing = sizing;
+      this.markDirty(id);
+    }
+  }
+
+  sizing(id: WidgetId): Sizing {
+    return this.node(id).sizing;
+  }
+
   /** The widget's root layer. */
   layer(id: WidgetId): LayerId {
     return this.node(id).layer;
+  }
+
+  /** The frame layout last gave the widget, relative to its parent. */
+  frame(id: WidgetId): Rect {
+    return this.node(id).frame;
   }
 
   parent(id: WidgetId): WidgetId | undefined {
@@ -233,6 +258,59 @@ export class Widgets<Msg> {
     return this.nodes.size === 0;
   }
 
+  /** Lays out the widgets that changed, giving the root exactly the
+   * viewport, and sends the frames that moved. */
+  layout(ui: SceneProxy): void {
+    if (this.rootId === undefined) {
+      return;
+    }
+    const [width, height] = ui.viewport;
+    this.measure(ui, this.rootId, Constraints.tight(size(width, height)));
+    this.place(ui, this.rootId, 0, 0);
+  }
+
+  private measure(ui: SceneProxy, id: WidgetId, within: Constraints): Size {
+    const node = this.node(id);
+    const constraints = Sizing.apply(node.sizing, within);
+    if (!node.dirty && node.measured) {
+      const [last, measured] = node.measured;
+      if (
+        sameSize(last.min, constraints.min) &&
+        sameSize(last.max, constraints.max)
+      ) {
+        return measured;
+      }
+    }
+    const wanted = node.widget.measure(
+      new LayoutCx(this.tree, ui, id),
+      constraints,
+    );
+    const measured = Constraints.constrain(constraints, wanted);
+    node.measured = [constraints, measured];
+    return measured;
+  }
+
+  private place(ui: SceneProxy, id: WidgetId, x: number, y: number): void {
+    const node = this.node(id);
+    if (!node.measured) {
+      throw new Error("a widget is placed after it is measured");
+    }
+    const [, measured] = node.measured;
+    const resized = !sameSize(node.frame, measured);
+    const moved = node.frame.x !== x || node.frame.y !== y;
+    if (moved || resized || !node.placed) {
+      node.frame = rect(x, y, measured.width, measured.height);
+      ui.set(node.layer, { frame: node.frame });
+      node.placed = true;
+    }
+    // The children's places depend only on this widget's size and
+    // theirs, and their sizes changed only if one of them is dirty.
+    if (node.dirty || resized) {
+      node.widget.place?.(new LayoutCx(this.tree, ui, id), measured);
+    }
+    node.dirty = false;
+  }
+
   /** Marks a widget and its ancestors as needing layout. */
   private markDirty(id: WidgetId): void {
     for (
@@ -251,4 +329,8 @@ export class Widgets<Msg> {
     }
     return node;
   }
+}
+
+function sameSize(a: Size, b: Size): boolean {
+  return a.width === b.width && a.height === b.height;
 }
