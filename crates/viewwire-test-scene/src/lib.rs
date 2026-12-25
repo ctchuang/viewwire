@@ -6,7 +6,7 @@
 //! `scripts/build-test-scene.sh` compiles this to WebAssembly.
 
 use prost::Message;
-use viewwire_display::{Color, DrawCommand, Quad, Scene};
+use viewwire_display::{Color, DrawCommand, GesturePhase, Quad, Scene};
 use viewwire_protocol::v1::{AppToDisplay, app_to_display};
 use wasm_bindgen::prelude::*;
 
@@ -51,6 +51,45 @@ impl TestScene {
             .map(describe)
             .collect();
         format!("[{}]", drawn.join(","))
+    }
+
+    /// Whether what the scene draws at `now` is still changing by itself,
+    /// so that the display would draw another frame.
+    #[wasm_bindgen(js_name = isAnimating)]
+    pub fn is_animating(&self, now: f64) -> bool {
+        self.scene.draw(now, &mut Vec::new())
+    }
+
+    /// Turns a wheel over `layer`, or over no layer if it is 0, by `x` and
+    /// `y` logical pixels. Returns whether a gesture value moved.
+    pub fn wheel(&mut self, layer: u32, x: f32, y: f32, now: f64) -> bool {
+        self.scene.wheel((layer != 0).then_some(layer), (x, y), now)
+    }
+
+    /// Takes the gesture events the display would send to the app, as
+    /// JSON: an array of objects with `phase`, `layer`, `value`, and
+    /// `span`.
+    #[wasm_bindgen(js_name = takeGestureEvents)]
+    pub fn take_gesture_events(&mut self) -> String {
+        let events: Vec<String> = self
+            .scene
+            .take_gesture_events()
+            .iter()
+            .map(|event| {
+                let phase = match event.phase {
+                    GesturePhase::Began => "began",
+                    GesturePhase::Changed => "changed",
+                    GesturePhase::Ended => "ended",
+                };
+                format!(
+                    r#"{{"phase":"{phase}","layer":{},"value":{},"span":{}}}"#,
+                    event.layer,
+                    number(event.value),
+                    number(event.span)
+                )
+            })
+            .collect();
+        format!("[{}]", events.join(","))
     }
 }
 

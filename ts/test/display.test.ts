@@ -50,3 +50,36 @@ test("the display's scene rejects what the display would", () => {
   );
   expect(display.layerCount).toBe(0);
 });
+
+test("the display's scene says what moves by itself", () => {
+  const display = new Display();
+  display.apply(transaction(1), 0);
+  expect(display.isAnimating(0)).toBe(false);
+  const fade = { layerId: 1, to: { opacity: 0 }, durationMs: 100 };
+  const handle = { layerId: 1, start: 10, end: 40, wheel: true };
+  const message = create(AppToDisplaySchema, {
+    body: {
+      case: "transaction",
+      value: {
+        operations: [
+          { kind: { case: "animate", value: fade } },
+          { kind: { case: "setGestureValue", value: handle } },
+        ],
+      },
+    },
+  });
+  display.apply(toBinary(AppToDisplaySchema, message), 0);
+  expect(display.isAnimating(50)).toBe(true);
+  expect(display.isAnimating(200)).toBe(false);
+
+  // A wheel moves the gesture value, which the app would hear of.
+  expect(display.wheel(0, -15, 0, 300)).toBe(false);
+  expect(display.wheel(1, -15, 0, 300)).toBe(true);
+  expect(display.takeGestureEvents().at(-1)).toEqual({
+    phase: "ended",
+    layer: 1,
+    value: 0.5,
+    span: 30,
+  });
+  expect(display.takeGestureEvents()).toEqual([]);
+});

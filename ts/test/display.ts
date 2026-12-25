@@ -25,6 +25,16 @@ export interface Drawn {
   opacity?: number;
 }
 
+/** A gesture value that a pointer or a wheel changed on the display, as
+ * the display would report it to the app. */
+export interface DisplayGestureEvent {
+  phase: "began" | "changed" | "ended";
+  /** The ID of the handle. */
+  layer: number;
+  value: number;
+  span: number;
+}
+
 export class Display {
   private readonly scene = new TestScene();
 
@@ -46,6 +56,22 @@ export class Display {
   /** What the display draws at `now`, in drawing order. */
   draw(now: number): Drawn[] {
     return JSON.parse(this.scene.draw(now)) as Drawn[];
+  }
+
+  /** Whether what is drawn at `now` is still changing by itself. */
+  isAnimating(now: number): boolean {
+    return this.scene.isAnimating(now);
+  }
+
+  /** Turns a wheel over a layer, or over none if `layer` is 0, by `x` and
+   * `y` logical pixels. Returns whether a gesture value moved. */
+  wheel(layer: number, x: number, y: number, now: number): boolean {
+    return this.scene.wheel(layer, x, y, now);
+  }
+
+  /** Takes the gesture events the display would send to the app. */
+  takeGestureEvents(): DisplayGestureEvent[] {
+    return JSON.parse(this.scene.takeGestureEvents()) as DisplayGestureEvent[];
   }
 
   /** The texts drawn at `now`. */
