@@ -6,7 +6,7 @@
 // and standard error stay free for logs. Messages are framed as stream.ts
 // describes.
 
-import type { SceneGraphApp } from "./app.ts";
+import type { IntoSceneGraphApp } from "./into.ts";
 import { InputError, Session } from "./session.ts";
 import { Frames, MAX_MESSAGE_LENGTH, frame } from "./stream.ts";
 import type { Connect, Stream } from "./transport.ts";
@@ -35,15 +35,15 @@ export const SERVE_LIMITS: ServeLimits = {
 };
 
 /**
- * Runs `app` for the host at the other end of standard input, until the
- * host closes it. An app's main module needs nothing else:
- * `await serveOnStdin(app)`.
+ * Runs `app`, an `App` made of views or a `SceneGraphApp`, for the host
+ * at the other end of standard input, until the host closes it. An app's
+ * main module needs nothing else: `await serveOnStdin(new Counter())`.
  *
  * The promise is fulfilled when the host has closed the stream, and
  * rejected at once if standard input is not a socket, as when the program
  * is started from a shell, and later as `serve` says.
  */
-export async function serveOnStdin(app: SceneGraphApp): Promise<void> {
+export async function serveOnStdin(app: IntoSceneGraphApp): Promise<void> {
   // The one place where the runtimes differ. Each is loaded only where it
   // runs, so that the rest of the library needs no runtime's own modules.
   const transport =
@@ -66,7 +66,7 @@ export async function serveOnStdin(app: SceneGraphApp): Promise<void> {
  */
 export function serve(
   connect: Connect,
-  app: SceneGraphApp,
+  app: IntoSceneGraphApp,
   limits: ServeLimits = SERVE_LIMITS,
 ): Promise<void> {
   return new Promise((resolve, reject) => {

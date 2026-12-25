@@ -9,6 +9,7 @@ import {
   PointerEvent_Phase,
 } from "../gen/viewwire/v1/viewwire_pb.js";
 import type { GesturePhase, PointerPhase, SceneGraphApp } from "./app.ts";
+import { type IntoSceneGraphApp, intoSceneGraphApp } from "./into.ts";
 import { LayerId } from "./layer-id.ts";
 import { SceneProxy } from "./scene-proxy.ts";
 
@@ -55,8 +56,9 @@ export class Session {
   private readonly ui = new SceneProxy();
   private started = false;
 
-  constructor(app: SceneGraphApp) {
-    this.app = app;
+  /** `app` is an `App` made of views, or a `SceneGraphApp`. */
+  constructor(app: IntoSceneGraphApp) {
+    this.app = intoSceneGraphApp(app);
   }
 
   /** Lets the app build its initial UI, ideally after the display's first

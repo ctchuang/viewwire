@@ -25,6 +25,7 @@ export {
   shadow,
 } from "./effects.ts";
 export { Deceleration, type GestureBinding, GestureValue } from "./gesture.ts";
+export { type IntoSceneGraphApp, intoSceneGraphApp } from "./into.ts";
 export { LayerId } from "./layer-id.ts";
 export { Look } from "./look.ts";
 export type { Props } from "./props.ts";
@@ -99,6 +100,16 @@ export { Press, type PressChange } from "./widgets/press.ts";
 export { Stack, StackMut, type StackOptions } from "./widgets/stack.ts";
 export type { Style } from "./widgets/style.ts";
 export { type WidgetClass, Widgets } from "./widgets/tree.ts";
+export { type App, ViewAdapter, unreachable } from "./widgets/view-adapter.ts";
+export {
+  Element,
+  type ElementOptions,
+  InCell,
+  type Key,
+  Keyed,
+  View,
+  element,
+} from "./widgets/view.ts";
 export {
   type Borrowed,
   type CellOf,

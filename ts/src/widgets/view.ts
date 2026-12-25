@@ -14,6 +14,38 @@
 // shown only sometimes. `Keyed` gives views keys, and `Cell.with` a cell
 // in a grid.
 //
+//     type Msg = { kind: "add"; amount: number } | { kind: "reset" };
+//
+//     class Counter implements App<Msg> {
+//       private count = 0;
+//
+//       update(message: Msg): void {
+//         switch (message.kind) {
+//           case "add":
+//             this.count += message.amount;
+//             break;
+//           case "reset":
+//             this.count = 0;
+//             break;
+//           default:
+//             unreachable(message);
+//         }
+//       }
+//
+//       view(): View<Msg> {
+//         return element(new Column({ gap: 8 }), {
+//           children: [
+//             new Label(String(this.count)),
+//             new Button("+", STYLE, { onTap: { kind: "add", amount: 1 } }),
+//             this.count > 0 &&
+//               new Button("Reset", STYLE, { onTap: { kind: "reset" } }),
+//           ],
+//         });
+//       }
+//     }
+//
+//     await serveOnStdin(new Counter());
+//
 // This follows the architecture of Xilem
 // (https://github.com/linebender/xilem), where a tree of views is
 // compared with the last to change a retained tree of widgets, and iced
