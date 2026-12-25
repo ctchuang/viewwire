@@ -1,6 +1,6 @@
-// Passing pointer events to widgets: capture and hover.
+// Passing pointer events to widgets: capture, interception, and hover.
 
-import type { PointerEvent } from "../app.ts";
+import type { GestureEvent, PointerEvent } from "../app.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import type {
@@ -38,7 +38,7 @@ export class Input<Msg> {
     if (event.phase === "down") {
       this.press(ui, event, hit);
     } else if (captor !== undefined && event.phase === "move") {
-      this.deliver(ui, captor, event, hit);
+      this.drag(ui, event, hit, captor);
     } else if (event.phase === "move") {
       this.hoverAt(ui, event, hit);
     } else if (event.phase === "leave") {
@@ -46,6 +46,15 @@ export class Input<Msg> {
     } else if (captor !== undefined) {
       this.captures.delete(pointerId);
       this.deliver(ui, captor, event, hit);
+    }
+  }
+
+  /** Passes a gesture event from the display to the widget that owns
+   * its handle. */
+  gesture(ui: SceneProxy, event: GestureEvent): void {
+    const id = this.widgetAt(ui, event.layer);
+    if (id !== undefined) {
+      this.host.node(id).widget.gesture?.(this.host.cx(ui, id), event);
     }
   }
 
@@ -69,7 +78,14 @@ export class Input<Msg> {
     if (hit === undefined) {
       return;
     }
-    for (const id of this.ancestors(hit)) {
+    const chain = this.ancestors(hit);
+    for (const id of chain.toReversed()) {
+      if (this.intercepts(ui, id, event, hit)) {
+        this.captures.set(event.pointerId, id);
+        return;
+      }
+    }
+    for (const id of chain) {
       const response = this.deliver(ui, id, event, hit);
       if (response === "capture") {
         this.captures.set(event.pointerId, id);
@@ -78,6 +94,23 @@ export class Input<Msg> {
         return;
       }
     }
+  }
+
+  private drag(
+    ui: SceneProxy,
+    event: PointerEvent,
+    hit: WidgetId | undefined,
+    captor: WidgetId,
+  ): void {
+    // Ancestors may take the pointer over, the outermost first.
+    for (const id of this.ancestors(captor).slice(1).reverse()) {
+      if (this.intercepts(ui, id, event, hit)) {
+        this.deliver(ui, captor, { ...event, phase: "cancel" }, hit);
+        this.captures.set(event.pointerId, id);
+        return;
+      }
+    }
+    this.deliver(ui, captor, event, hit);
   }
 
   private hoverAt(
@@ -118,6 +151,17 @@ export class Input<Msg> {
     if (chain.length > 0) {
       this.hovered.set(pointerId, chain);
     }
+  }
+
+  private intercepts(
+    ui: SceneProxy,
+    id: WidgetId,
+    event: PointerEvent,
+    hit: WidgetId | undefined,
+  ): boolean {
+    const local = this.local(id, event, hit);
+    const widget = this.host.node(id).widget;
+    return widget.intercept?.(this.host.cx(ui, id), local) ?? false;
   }
 
   private deliver(

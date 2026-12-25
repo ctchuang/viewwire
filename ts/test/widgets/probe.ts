@@ -1,6 +1,7 @@
 // A widget that logs the events it receives, for the tests of input.
 
 import {
+  type GestureEvent,
   LayerId,
   type PointerEvent,
   type PointerPhase,
@@ -27,6 +28,8 @@ export class Probe implements Widget<string> {
   onPress: Response = "handled";
   /** Sends its name when a pointer it captured is released. */
   message = false;
+  /** Takes pointers that move further right than this. */
+  takePast: number | undefined;
 
   constructor(
     readonly name: string,
@@ -60,6 +63,20 @@ export class Probe implements Widget<string> {
       cx.send(this.name);
     }
     return phase === "down" ? this.onPress : "handled";
+  }
+
+  intercept(_cx: EventCx<string>, event: WidgetPointer): boolean {
+    const past = this.takePast;
+    const takes =
+      event.phase === "move" && past !== undefined && event.x > past;
+    if (takes) {
+      this.record(`${this.name} takes`);
+    }
+    return takes;
+  }
+
+  gesture(cx: EventCx<string>, event: GestureEvent): void {
+    cx.send(`${this.name} ${event.phase} ${event.value}`);
   }
 
   hover(_cx: EventCx<string>, inside: boolean): void {

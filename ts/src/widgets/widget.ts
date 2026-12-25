@@ -1,7 +1,7 @@
 // What a widget is, and what it is given by the tree that holds it.
 
 import type { Transition } from "../animation.ts";
-import type { PointerPhase } from "../app.ts";
+import type { GestureEvent, PointerPhase } from "../app.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import type { Rect } from "../values.ts";
@@ -42,9 +42,21 @@ export interface Widget<Msg> {
    * method, the widget ignores them all. */
   pointer?: (cx: EventCx<Msg>, event: WidgetPointer) => Response;
 
+  /** Called when a pointer changed a gesture value on one of the
+   * widget's layers, which the widget set with
+   * `SceneProxy.setGestureValue`. */
+  gesture?: (cx: EventCx<Msg>, event: GestureEvent) => void;
+
   /** Called when a pointer that is not down enters or leaves the widget,
    * or one of its descendants. */
   hover?: (cx: EventCx<Msg>, inside: boolean) => void;
+
+  /** Sees each press within the widget, and each movement of a pointer a
+   * descendant captured, before the descendant does. Returning true
+   * takes the pointer: the descendant gets a cancellation, and this
+   * widget the pointer's further events. For widgets that drag, such as
+   * a scroll view. */
+  intercept?: (cx: EventCx<Msg>, event: WidgetPointer) => boolean;
 
   /** How often the widget wants `tick`, in milliseconds, if at all. The
    * tree ticks every widget that wants it at the shortest interval any

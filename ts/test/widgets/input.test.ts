@@ -76,6 +76,38 @@ test("a pointer that is not down enters and leaves widgets", () => {
   expect(harness.log()).toEqual(["root leaves"]);
 });
 
+test("an ancestor takes over a captured pointer", () => {
+  const harness = new ProbeHarness((root, child) => {
+    root.takePast = 200;
+    child.onPress = "capture";
+  });
+  harness.pointer("down", 110, 110);
+  harness.pointer("move", 140, 110);
+  harness.pointer("move", 250, 110);
+  harness.pointer("up", 250, 110);
+  expect(harness.log()).toEqual([
+    "child down 10 10 true",
+    "child move 40 10 true",
+    "root takes",
+    "child cancel 150 10 false",
+    "root up 250 110 true",
+  ]);
+});
+
+test("a gesture event goes to the widget that owns its handle", () => {
+  const harness = new ProbeHarness();
+  const { ui, widgets } = harness;
+  // A layer the child made itself, as the handle of a gesture value.
+  const handle = ui.createLayer();
+  ui.setChildren(widgets.layer(harness.child), [handle]);
+  const event = { layer: handle, value: 0.5, span: 100 };
+  expect(widgets.gesture(ui, { ...event, phase: "changed" })).toEqual([
+    "child changed 0.5",
+  ]);
+  ui.remove(handle);
+  expect(widgets.gesture(ui, { ...event, phase: "ended" })).toEqual([]);
+});
+
 test("a removed widget loses its pointers", () => {
   const harness = new ProbeHarness((_root, child) => {
     child.onPress = "capture";

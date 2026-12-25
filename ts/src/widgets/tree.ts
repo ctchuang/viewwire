@@ -2,7 +2,7 @@
 
 import type { LayerId } from "../layer-id.ts";
 import type { Transition } from "../animation.ts";
-import type { PointerEvent } from "../app.ts";
+import type { GestureEvent, PointerEvent } from "../app.ts";
 import type { Props } from "../props.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import { type Rect, rect } from "../values.ts";
@@ -604,13 +604,21 @@ export class Widgets<Msg> {
    * the messages they sent.
    *
    * A press goes to the widget under the pointer, then to each ancestor,
-   * until one captures or handles it. The rest of a captured pointer
-   * goes to the widget that captured it. Movement of a pointer that is
+   * until one captures or handles it; an ancestor that intercepts sees
+   * it first. The rest of a captured pointer goes to the widget that
+   * captured it, unless an ancestor takes it over. Movement of a pointer that is
    * not down goes to the widget under it, then its ancestors, which are
    * told when it enters and leaves them.
    */
   pointer(ui: SceneProxy, event: PointerEvent): Msg[] {
     this.input.pointer(ui, event);
+    return this.takeMessages();
+  }
+
+  /** Passes a gesture event from the display to the widget that owns
+   * its handle, and returns the messages it sent. */
+  gesture(ui: SceneProxy, event: GestureEvent): Msg[] {
+    this.input.gesture(ui, event);
     return this.takeMessages();
   }
 
