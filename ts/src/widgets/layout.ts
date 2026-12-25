@@ -75,6 +75,16 @@ export const Insets = {
 
   symmetric,
 
+  /** Whether two insets keep the same space free. */
+  same(a: Insets, b: Insets): boolean {
+    return (
+      a.left === b.left &&
+      a.top === b.top &&
+      a.right === b.right &&
+      a.bottom === b.bottom
+    );
+  },
+
   /** Left and right together. */
   horizontal(insets: Insets): number {
     return insets.left + insets.right;

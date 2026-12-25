@@ -309,9 +309,10 @@ export class EventCx<Msg> {
 /**
  * A widget borrowed from its tree, to read or change it.
  *
- * Each kind of widget extends it with its own methods, which change its
- * layers through `ui` and call `requestLayout` when its size may have
- * changed, and returns that from `Widget.edit`.
+ * Each kind of widget extends it with its own methods, which change the
+ * widget through `state` and its layers through `ui`, and call
+ * `requestLayout` when its size may have changed; the widget returns
+ * that from `Widget.edit`.
  */
 export class WidgetMut<T> {
   private readonly tree: Tree;
@@ -327,6 +328,12 @@ export class WidgetMut<T> {
 
   get widget(): T {
     return this.tree.node(this.id).widget as T;
+  }
+
+  /** The widget, with what others can only read open to change: for the
+   * methods that a kind of widget adds. */
+  protected get state(): { -readonly [Key in keyof T]: T[Key] } {
+    return this.widget;
   }
 
   /** The widget's root layer. */
