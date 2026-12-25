@@ -22,7 +22,7 @@ export type OperationKind = NonNullable<
 >;
 
 /** A width and a height in logical pixels. */
-export type Size = readonly [width: number, height: number];
+export type ViewportSize = readonly [width: number, height: number];
 
 /** What `SceneProxy` records of a layer. */
 interface Node {
@@ -35,7 +35,7 @@ interface Embedding {
   /** The host's layer that the app's root goes into. */
   readonly slot: LayerId;
   /** The size of the slot, which the app sees as its viewport. */
-  readonly viewport: Size;
+  readonly viewport: ViewportSize;
   /** Every layer the app created while embedded. */
   readonly created: LayerId[];
 }
@@ -73,18 +73,18 @@ const MAX_ID = 0xffff_ffff;
  */
 export class SceneProxy {
   /** The viewport assumed until the display reports its own. */
-  static readonly DEFAULT_VIEWPORT: Size = [800, 600];
+  static readonly DEFAULT_VIEWPORT: ViewportSize = [800, 600];
 
   private nextId = 1;
   private readonly nodes = new Map<LayerId, Node>();
   private operations: Operation[] = [];
-  private size: Size = SceneProxy.DEFAULT_VIEWPORT;
+  private size: ViewportSize = SceneProxy.DEFAULT_VIEWPORT;
   /** Set while an embedded app is running in a layer of its host. */
   private embedding: Embedding | undefined;
 
   /** Size of the display's drawing area in logical pixels; for an
    * embedded app, the size of the layer it runs in. */
-  get viewport(): Size {
+  get viewport(): ViewportSize {
     return this.embedding ? this.embedding.viewport : this.size;
   }
 
@@ -93,7 +93,7 @@ export class SceneProxy {
    * created. Only for the library's own widgets. */
   embedded<R>(
     slot: LayerId,
-    viewport: Size,
+    viewport: ViewportSize,
     run: (ui: SceneProxy) => R,
   ): [result: R, created: LayerId[]] {
     this.node(slot);

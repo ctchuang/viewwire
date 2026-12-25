@@ -28,7 +28,11 @@ export { Deceleration, type GestureBinding, GestureValue } from "./gesture.ts";
 export { LayerId } from "./layer-id.ts";
 export { Look } from "./look.ts";
 export type { Props } from "./props.ts";
-export { type OperationKind, SceneProxy, type Size } from "./scene-proxy.ts";
+export {
+  type OperationKind,
+  SceneProxy,
+  type ViewportSize,
+} from "./scene-proxy.ts";
 export {
   SERVE_LIMITS,
   type ServeLimits,
