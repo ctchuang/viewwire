@@ -78,7 +78,9 @@ fn describe(command: &DrawCommand) -> String {
         DrawCommand::Gradient { quad, .. } => {
             format!(r#"{{"kind":"gradient",{}}}"#, rect(quad))
         }
-        DrawCommand::Image { quad, url, tint, .. } => format!(
+        DrawCommand::Image {
+            quad, url, tint, ..
+        } => format!(
             r#"{{"kind":"image",{},{},"url":{}}}"#,
             rect(quad),
             rgba(tint),
@@ -206,7 +208,11 @@ mod tests {
             r#"{"kind":"fill","rect":[10,20,30,40],"cornerRadius":0,"color":[1,0.5,0,1]}"#
         );
         assert!(drawn[1].starts_with(r#"{"kind":"text","rect":[10,20,30,40]"#));
-        assert!(drawn[1].contains(r#""text":"a \"b\"\u000a""#), "{}", drawn[1]);
+        assert!(
+            drawn[1].contains(r#""text":"a \"b\"\u000a""#),
+            "{}",
+            drawn[1]
+        );
     }
 
     #[test]
