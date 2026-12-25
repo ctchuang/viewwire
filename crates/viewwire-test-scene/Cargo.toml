@@ -1,0 +1,21 @@
+[package]
+name = "viewwire-test-scene"
+description = "The display's scene compiled to WebAssembly, for the tests of the TypeScript library."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+prost.workspace = true
+viewwire-protocol.workspace = true
+viewwire-display.workspace = true
+# Must match the version of the wasm-bindgen CLI exactly.
+wasm-bindgen = "=0.2.130"

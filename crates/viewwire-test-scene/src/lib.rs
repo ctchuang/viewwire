@@ -1,0 +1,218 @@
+//! The display's scene for tests written in TypeScript.
+//!
+//! What an app sends is applied to a [`Scene`] with the code the display
+//! runs, so a test fails if the display would reject it, and the tests
+//! ask what the display would draw and which layer is under a point.
+//! `scripts/build-test-scene.sh` compiles this to WebAssembly.
+
+use prost::Message;
+use viewwire_display::{Color, DrawCommand, Quad, Scene};
+use viewwire_protocol::v1::{AppToDisplay, app_to_display};
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct TestScene {
+    scene: Scene,
+}
+
+#[wasm_bindgen]
+impl TestScene {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> TestScene {
+        TestScene::default()
+    }
+
+    /// Applies one `AppToDisplay` message at time `now`, in milliseconds.
+    /// Fails, leaving the scene as it was, if the display would reject it.
+    pub fn apply(&mut self, message: &[u8], now: f64) -> Result<(), JsError> {
+        apply(&mut self.scene, message, now).map_err(|error| JsError::new(&error))
+    }
+
+    /// The ID of the topmost layer at a point, or 0 if there is none.
+    #[wasm_bindgen(js_name = hitTest)]
+    pub fn hit_test(&self, x: f32, y: f32, now: f64) -> u32 {
+        self.scene.hit_test(x, y, now).unwrap_or(0)
+    }
+
+    #[wasm_bindgen(js_name = layerCount)]
+    pub fn layer_count(&self) -> usize {
+        self.scene.layer_count()
+    }
+
+    /// What the scene draws at `now`, in drawing order, as JSON: an array
+    /// of objects, each with a `kind` and what [`describe`] gives it.
+    /// Layers drawn offscreen are given where they end up on screen.
+    pub fn draw(&self, now: f64) -> String {
+        let mut commands = Vec::new();
+        self.scene.draw(now, &mut commands);
+        let drawn: Vec<String> = DrawCommand::flatten_offscreen(&commands)
+            .iter()
+            .map(describe)
+            .collect();
+        format!("[{}]", drawn.join(","))
+    }
+}
+
+fn apply(scene: &mut Scene, message: &[u8], now: f64) -> Result<(), String> {
+    let message = AppToDisplay::decode(message).map_err(|error| error.to_string())?;
+    let Some(app_to_display::Body::Transaction(transaction)) = message.body else {
+        return Ok(());
+    };
+    scene
+        .apply(&transaction, now)
+        .map_err(|error| format!("invalid transaction: {error}"))
+}
+
+/// One draw command as a JSON object: its `kind`, the `rect` its quad
+/// covers on screen as `[x, y, width, height]`, and its color, text, or
+/// URL, where it has one.
+fn describe(command: &DrawCommand) -> String {
+    match command {
+        DrawCommand::Shadow { quad, color, .. } => {
+            format!(r#"{{"kind":"shadow",{},{}}}"#, rect(quad), rgba(color))
+        }
+        DrawCommand::Fill { quad, color, .. } => {
+            format!(r#"{{"kind":"fill",{},{}}}"#, rect(quad), rgba(color))
+        }
+        DrawCommand::Gradient { quad, .. } => {
+            format!(r#"{{"kind":"gradient",{}}}"#, rect(quad))
+        }
+        DrawCommand::Image { quad, url, tint, .. } => format!(
+            r#"{{"kind":"image",{},{},"url":{}}}"#,
+            rect(quad),
+            rgba(tint),
+            string(url)
+        ),
+        DrawCommand::Text {
+            quad, text, color, ..
+        } => format!(
+            r#"{{"kind":"text",{},{},"text":{},"fontSize":{}}}"#,
+            rect(quad),
+            rgba(color),
+            string(&text.content),
+            number(text.font.size)
+        ),
+        DrawCommand::BeginOffscreen { .. } => r#"{"kind":"beginOffscreen"}"#.to_owned(),
+        DrawCommand::EndOffscreen { quad, opacity, .. } => format!(
+            r#"{{"kind":"endOffscreen",{},"opacity":{}}}"#,
+            rect(quad),
+            number(*opacity)
+        ),
+    }
+}
+
+fn rect(quad: &Quad) -> String {
+    let corner = |x, y| {
+        let [x, y, _, w] = quad.transform.project(x, y);
+        (x / w, y / w)
+    };
+    let (x0, y0) = corner(0.0, 0.0);
+    let (x1, y1) = corner(quad.width, quad.height);
+    format!(
+        r#""rect":[{},{},{},{}],"cornerRadius":{}"#,
+        number(x0),
+        number(y0),
+        number(x1 - x0),
+        number(y1 - y0),
+        number(quad.corner_radius)
+    )
+}
+
+fn rgba(color: &Color) -> String {
+    format!(
+        r#""color":[{},{},{},{}]"#,
+        number(color.red),
+        number(color.green),
+        number(color.blue),
+        number(color.alpha)
+    )
+}
+
+/// A number as JSON, which has no infinity and no NaN.
+fn number(value: f32) -> String {
+    if value.is_finite() {
+        value.to_string()
+    } else {
+        "null".to_owned()
+    }
+}
+
+/// A string as JSON.
+fn string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use viewwire_protocol::v1::{
+        Color as WireColor, LayerProperties, Operation, Rect, SetLayer, SetRoot, Text, Transaction,
+        operation::Kind,
+    };
+
+    fn message(text: &str) -> Vec<u8> {
+        let set = Kind::SetLayer(SetLayer {
+            id: 1,
+            properties: Some(LayerProperties {
+                frame: Some(Rect {
+                    x: 10.0,
+                    y: 20.0,
+                    width: 30.0,
+                    height: 40.0,
+                }),
+                background_color: Some(WireColor {
+                    red: 1.0,
+                    green: 0.5,
+                    blue: 0.0,
+                    alpha: 1.0,
+                }),
+                text: Some(Text {
+                    content: text.to_owned(),
+                    ..Text::default()
+                }),
+                ..LayerProperties::default()
+            }),
+            children: None,
+        });
+        let root = Kind::SetRoot(SetRoot { id: 1 });
+        let operations = [set, root]
+            .map(|kind| Operation { kind: Some(kind) })
+            .to_vec();
+        let body = app_to_display::Body::Transaction(Transaction { operations });
+        AppToDisplay { body: Some(body) }.encode_to_vec()
+    }
+
+    #[test]
+    fn what_is_drawn_is_described_as_json() {
+        let mut scene = Scene::new();
+        apply(&mut scene, &message("a \"b\"\n"), 0.0).unwrap();
+        let mut commands = Vec::new();
+        scene.draw(0.0, &mut commands);
+        let drawn: Vec<String> = commands.iter().map(describe).collect();
+        assert_eq!(
+            drawn[0],
+            r#"{"kind":"fill","rect":[10,20,30,40],"cornerRadius":0,"color":[1,0.5,0,1]}"#
+        );
+        assert!(drawn[1].starts_with(r#"{"kind":"text","rect":[10,20,30,40]"#));
+        assert!(drawn[1].contains(r#""text":"a \"b\"\u000a""#), "{}", drawn[1]);
+    }
+
+    #[test]
+    fn what_the_display_would_reject_is_an_error() {
+        let mut scene = Scene::new();
+        assert!(apply(&mut scene, b"not a message", 0.0).is_err());
+        assert_eq!(number(f32::NAN), "null");
+    }
+}

@@ -691,6 +691,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "viewwire-test-scene"
+version = "0.3.0"
+dependencies = [
+ "prost",
+ "viewwire-display",
+ "viewwire-protocol",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "viewwire-web"
 version = "0.3.0"
 dependencies = [
