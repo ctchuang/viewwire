@@ -11,7 +11,8 @@
 // label. `element` gives any of them children, a sizing, a style, and
 // transitions. An array of views is a view of all their widgets, in
 // order, and `undefined` and `false` are views of no widget, for what is
-// shown only sometimes.
+// shown only sometimes. `Keyed` gives views keys, and `Cell.with` a cell
+// in a grid.
 //
 // This follows the architecture of Xilem
 // (https://github.com/linebender/xilem), where a tree of views is
@@ -23,6 +24,7 @@
 import { type Transition, sameTransition } from "../animation.ts";
 import { isEmpty } from "../props.ts";
 import type { Cx } from "./app.ts";
+import type { Cell } from "./grid.ts";
 import { Sizing } from "./layout.ts";
 import {
   type Style,
@@ -55,6 +57,7 @@ export type View<Msg> =
   | WidgetView<Msg>
   | Element<Msg>
   | Keyed<Msg>
+  | InCell<Msg>
   | readonly View<Msg>[]
   | undefined
   | false;
@@ -162,6 +165,20 @@ export class Keyed<Msg = never> {
   }
 }
 
+/** The widgets of a view, each in a cell of a grid, made by
+ * `Cell.with`. */
+export class InCell<Msg> {
+  constructor(
+    readonly cell: Cell,
+    readonly view: View<Msg>,
+  ) {}
+}
+
+/** `view` without the cell it asks for, if it asks for one. */
+function bare<Msg>(view: View<Msg>): Exclude<View<Msg>, InCell<Msg>> {
+  return view instanceof InCell ? bare(view.view) : view;
+}
+
 /** Whether `view` describes several views in a row. */
 function isList<Msg>(view: View<Msg>): view is readonly View<Msg>[] {
   return Array.isArray(view);
@@ -240,6 +257,7 @@ function buildOne<Msg>(view: Element<Msg>, cx: Cx<Msg>): WidgetId {
   if (children.length > 0) {
     cx.setChildren(id, children);
   }
+  setCells(view, cx, id, children);
   return id;
 }
 
@@ -313,6 +331,7 @@ function reconcileOne<Msg>(
   ) {
     cx.setChildren(id, children);
   }
+  setCells(view, cx, id, children);
 }
 
 /** How many widgets the view describes, not counting their
@@ -321,12 +340,51 @@ function count<Msg>(view: View<Msg>): number {
   if (!view) {
     return 0;
   }
+  if (view instanceof InCell) {
+    return count(view.view);
+  }
   const items = parts(view);
   return items ? items.reduce((sum, item) => sum + count(item), 0) : 1;
 }
 
+/** Adds, for each widget the view describes, the cell it asks for in a
+ * grid, if any. */
+function cells<Msg>(view: View<Msg>, wanted: (Cell | undefined)[]): void {
+  const items = parts(view);
+  if (view instanceof InCell || !items) {
+    const cell = view instanceof InCell ? view.cell : undefined;
+    wanted.push(...Array.from({ length: count(view) }, () => cell));
+    return;
+  }
+  for (const item of items) {
+    cells(item, wanted);
+  }
+}
+
+/** Tells a widget that uses them the cells its children ask for. */
+function setCells<Msg>(
+  view: Element<Msg>,
+  cx: Cx<Msg>,
+  id: WidgetId,
+  children: readonly WidgetId[],
+): void {
+  if (!view.widget.setCells) {
+    return;
+  }
+  const wanted: (Cell | undefined)[] = [];
+  cells(view.options.children, wanted);
+  const kind = view.widget.constructor as WidgetClass<Widget<Msg>>;
+  const widget = cx.get(cx.widgets.cast(kind, id));
+  const asked = children.map((child, index) => [child, wanted[index]] as const);
+  view.widget.setCells(widget as never, asked);
+}
+
 /** Makes the widgets, and adds them to `widgets`. */
 function build<Msg>(view: View<Msg>, cx: Cx<Msg>, widgets: WidgetId[]): void {
+  if (view instanceof InCell) {
+    build(view.view, cx, widgets);
+    return;
+  }
   if (!view || isList(view) || view instanceof Keyed) {
     for (const item of parts(view) ?? []) {
       build(item, cx, widgets);
@@ -368,6 +426,9 @@ function sameClass<Msg>(
   if (view instanceof Keyed || previous instanceof Keyed) {
     return undefined;
   }
+  if (view instanceof InCell || previous instanceof InCell) {
+    return undefined;
+  }
   const [now, before] = [alone(view), alone(previous)];
   const same = now.widget.constructor === before.widget.constructor;
   return same ? [now, before] : undefined;
@@ -386,6 +447,10 @@ function reconcile<Msg>(
   old: Iterator<WidgetId>,
   widgets: WidgetId[],
 ): void {
+  if (view instanceof InCell || previous instanceof InCell) {
+    reconcile(bare(view), bare(previous), cx, old, widgets);
+    return;
+  }
   if (isList(view) && isList(previous)) {
     view.forEach((item, index) => {
       if (index < previous.length) {
@@ -415,4 +480,4 @@ function reconcile<Msg>(
   }
 }
 
-export const View = { count, build, reconcile } as const;
+export const View = { count, cells, build, reconcile } as const;

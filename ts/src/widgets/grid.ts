@@ -9,6 +9,7 @@ import {
   size,
   smaller,
 } from "./layout.ts";
+import { InCell, type View } from "./view.ts";
 import {
   type Borrowed,
   type CellOf,
@@ -42,6 +43,11 @@ export const Cell = {
       throw new Error("a cell spans at least one row and column");
     }
     return { ...cell, rowSpan: rows, columnSpan: columns };
+  },
+
+  /** A view of the widgets of `view`, each in this cell of a grid. */
+  with<Msg = never>(cell: Cell, view: View<NoInfer<Msg>>): InCell<Msg> {
+    return new InCell(cell, view);
   },
 
   /** Whether two cells are the same place in a grid. */
