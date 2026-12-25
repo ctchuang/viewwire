@@ -1,9 +1,11 @@
 // What a widget is, and what it is given by the tree that holds it.
 
+import type { Transition } from "../animation.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import type { Rect } from "../values.ts";
 import type { Constraints, Size, Sizing } from "./layout.ts";
+import { type Style, styleProps } from "./style.ts";
 
 /**
  * Something on screen: the type every widget implements.
@@ -194,6 +196,20 @@ export class EventCx<Msg> {
   /** The widget's root layer. */
   get layer(): LayerId {
     return this.tree.node(this.id).layer;
+  }
+
+  /** The widget's size, as layout last gave it. */
+  get size(): Size {
+    const { width, height } = this.tree.node(this.id).frame;
+    return { width, height };
+  }
+
+  setStyle(style: Style): void {
+    this.ui.set(this.layer, styleProps(style));
+  }
+
+  animate(to: Style, transition: Transition): void {
+    this.ui.animate(this.layer, styleProps(to), transition);
   }
 
   /** Lays the widget out again at the next `Widgets.layout`. */

@@ -9,6 +9,7 @@ import { type Style, styleProps } from "./style.ts";
 import {
   type Borrowed,
   type Editor,
+  EventCx,
   LayoutCx,
   type Node,
   type Tree,
@@ -41,6 +42,8 @@ export class Widgets<Msg> {
   private rootId: WidgetId | undefined;
   /** The widget of each root layer. */
   private readonly layers = new Map<LayerId, WidgetId>();
+  /** Messages sent while handling the current event. */
+  private messages: Msg[] = [];
   /** What the objects handed to widgets and apps may do here. */
   private readonly tree: Tree = {
     node: (id) => this.node(id),
@@ -306,6 +309,44 @@ export class Widgets<Msg> {
       styleProps(to),
       transition,
     );
+  }
+
+  /** The shortest interval at which a widget wants to be ticked, in
+   * milliseconds. */
+  tickInterval(): number | undefined {
+    const intervals = [...this.nodes.values()]
+      .map((node) => node.widget.tickInterval?.())
+      .filter((interval) => interval !== undefined);
+    return intervals.length > 0 ? Math.min(...intervals) : undefined;
+  }
+
+  /** Ticks every widget that wants it, and returns the messages they
+   * sent. */
+  tick(ui: SceneProxy): Msg[] {
+    const ticking = [...this.nodes]
+      .filter(([, node]) => node.widget.tickInterval?.() !== undefined)
+      .map(([id]) => id);
+    for (const id of ticking) {
+      // A tick may remove other widgets.
+      this.nodes.get(id)?.widget.tick?.(this.cx(ui, id));
+    }
+    return this.takeMessages();
+  }
+
+  /** What widget `id` is given to handle an event with. */
+  private cx(ui: SceneProxy, id: WidgetId): EventCx<Msg> {
+    return new EventCx(
+      this.tree,
+      (message) => this.messages.push(message),
+      ui,
+      id,
+    );
+  }
+
+  private takeMessages(): Msg[] {
+    const messages = this.messages;
+    this.messages = [];
+    return messages;
   }
 
   /** Lays out the widgets that changed, giving the root exactly the
