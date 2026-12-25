@@ -4,8 +4,11 @@ import { Image } from "../../src/widgets/image.ts";
 import { Sizing } from "../../src/widgets/layout.ts";
 import { Stack } from "../../src/widgets/stack.ts";
 import { Widgets } from "../../src/widgets/tree.ts";
+import type { App } from "../../src/widgets/view-adapter.ts";
+import { type View, element } from "../../src/widgets/view.ts";
 import { Display } from "../display.ts";
 import { apply } from "../helpers.ts";
+import { Running } from "./model.ts";
 
 /** The paths of the images the display draws. */
 function urls(display: Display): (string | undefined)[] {
@@ -53,4 +56,32 @@ test("an image without a limit has no size along that axis", () => {
     width: 100,
     height: 0,
   });
+});
+
+/** Shows the picture it was last given. */
+class Album implements App<never> {
+  constructor(public path: string) {}
+
+  update(): void {}
+
+  view(): View<never> {
+    const sizing = Sizing.fixed(32, 32);
+    return element(new Stack(), {
+      children: element(new Image(this.path), { sizing }),
+    });
+  }
+}
+
+test("an image follows its view", () => {
+  const running = new Running<never, Album>(new Album("/images/one.png"));
+  expect(urls(running.display)).toEqual(["/images/one.png"]);
+  const layers = running.display.layerCount;
+
+  // The same view changes nothing.
+  expect(running.tick()).toBe(false);
+
+  running.state.path = "/images/two.png";
+  expect(running.tick()).toBe(true);
+  expect(urls(running.display)).toEqual(["/images/two.png"]);
+  expect(running.display.layerCount).toBe(layers);
 });

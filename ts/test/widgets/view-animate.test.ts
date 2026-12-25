@@ -8,11 +8,13 @@ import { Sizing } from "../../src/widgets/layout.ts";
 import { Column } from "../../src/widgets/linear.ts";
 import { Stack } from "../../src/widgets/stack.ts";
 import { Widgets } from "../../src/widgets/tree.ts";
+import type { App } from "../../src/widgets/view-adapter.ts";
 import { View, element } from "../../src/widgets/view.ts";
 import type { WidgetId } from "../../src/widgets/widget.ts";
 import { Display } from "../display.ts";
 import { apply } from "../helpers.ts";
 import { A_SECOND } from "./harness.ts";
+import { Running } from "./model.ts";
 
 /** One widget that follows one view after another, on a display. */
 class Shown {
@@ -118,4 +120,26 @@ test("the children of a widget enter and leave as its view says", () => {
   shown.show(column([red], false), 2000);
   shown.show(column([red, blue], false), 2000);
   expect(shown.alpha(blue, 2000)).toBe(1);
+});
+
+/** A panel that fades in when it appears. */
+class Appearing implements App<never> {
+  update(): void {}
+
+  view(): View<never> {
+    return element(new Stack(), {
+      sizing: Sizing.FILL,
+      style: { backgroundColor: hex(0x336699), opacity: 1 },
+      animate: A_SECOND,
+      enterFrom: { opacity: 0, cornerRadius: 8 },
+    });
+  }
+}
+
+test("the widget of an app enters from the style it is given", () => {
+  const running = new Running<never, Appearing>(new Appearing(), [100, 100]);
+  const opacity = (now: number) => running.fills(now)[0]?.alpha ?? 0;
+  expect(opacity(0)).toBe(0);
+  expect(opacity(500)).toBeCloseTo(0.5, 3);
+  expect(opacity(1000)).toBe(1);
 });
