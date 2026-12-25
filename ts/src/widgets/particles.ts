@@ -13,7 +13,7 @@ import { EASE_IN_OUT } from "../easing.ts";
 import { radialGradient } from "../effects.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
-import { type Color, brighter, rect, rgba } from "../values.ts";
+import { type Color, type Rect, brighter, rect, rgba } from "../values.ts";
 import { filling } from "./image.ts";
 import type { Constraints, Size } from "./layout.ts";
 import { type LayoutCx, type Widget } from "./widget.ts";
@@ -123,6 +123,8 @@ export class Particles implements Widget<never> {
   readonly gatherMs: number;
   /** Made when the widget is mounted. Only for the library's own use. */
   particles: readonly Particle[] = [];
+  /** The size of the area, from the last layout. */
+  private area: readonly [width: number, height: number] = [0, 0];
 
   /**
    * `count` particles, whose halos take the colors of `palette` in turn;
@@ -213,6 +215,31 @@ export class Particles implements Widget<never> {
     this.particles = particles;
   }
 
+  /** Where `particle` rests in the area. */
+  private rest({ place, size }: Particle): Rect {
+    const [width, height] = this.area;
+    const [x, y] = [place[0] * width, place[1] * height];
+    return rect(x - size / 2, y - size / 2, size, size);
+  }
+
+  /** Puts `particle` where it rests and starts it drifting from there. */
+  private drift(ui: SceneProxy, particle: Particle): void {
+    const rest = this.rest(particle);
+    ui.set(particle.drift, { frame: rest });
+    const [dx, dy] = particle.offset;
+    const frame = rect(rest.x + dx, rest.y + dy, rest.width, rest.height);
+    ui.animate(
+      particle.drift,
+      { frame },
+      {
+        durationMs: particle.driftMs,
+        easing: EASE_IN_OUT,
+        plays: "forever",
+        autoreverse: true,
+      },
+    );
+  }
+
   mount(ui: SceneProxy, layer: LayerId): void {
     this.create(ui, layer);
     if (this.scattered) {
@@ -222,5 +249,14 @@ export class Particles implements Widget<never> {
 
   measure(_cx: LayoutCx, constraints: Constraints): Size {
     return filling(constraints);
+  }
+
+  /** Spreads the particles over the area and starts them drifting from
+   * there. */
+  place(cx: LayoutCx, size: Size): void {
+    this.area = [size.width, size.height];
+    for (const particle of this.particles) {
+      this.drift(cx.ui, particle);
+    }
   }
 }

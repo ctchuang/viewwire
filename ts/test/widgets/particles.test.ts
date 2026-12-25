@@ -3,6 +3,8 @@ import { SceneProxy, hex } from "../../src/index.ts";
 import { Particles } from "../../src/widgets/particles.ts";
 import { Widgets } from "../../src/widgets/tree.ts";
 import type { WidgetRef } from "../../src/widgets/widget.ts";
+import { Display } from "../display.ts";
+import { apply } from "../helpers.ts";
 
 const PALETTE = [hex(0x7fb2ff), hex(0xffc56b)];
 
@@ -10,6 +12,7 @@ const PALETTE = [hex(0x7fb2ff), hex(0xffc56b)];
 class Harness {
   readonly ui = new SceneProxy();
   readonly widgets = new Widgets<never>();
+  readonly display = new Display();
   readonly id: WidgetRef<Particles>;
 
   constructor(count: number, seed: number) {
@@ -17,12 +20,48 @@ class Harness {
     this.id = widgets.add(ui, new Particles(count, PALETTE, seed));
     widgets.setRoot(ui, this.id);
     widgets.layout(ui);
+    apply(ui, this.display);
   }
 
   get particles(): Particles {
     return this.widgets.widget(this.id);
   }
 }
+
+/** The place, the size, and the opacity of each glow drawn at `now`,
+ * from its quad and its core's alpha. */
+function glows(display: Display, now: number) {
+  const drawn = display.draw(now).filter(({ kind }) => kind === "gradient");
+  return drawn.map(({ rect, color, blend }) => {
+    expect(blend).toBe("add");
+    const [x = NaN, y = NaN, width = NaN] = rect ?? [];
+    return { x, y, width, alpha: color?.[3] ?? NaN };
+  });
+}
+
+test("particles glow and keep moving", () => {
+  const { display } = new Harness(12, 7);
+  const start = glows(display, 0);
+  expect(display.isAnimating(0)).toBe(true);
+  expect(start).toHaveLength(12);
+  // An hour later they are still moving, and not all in step.
+  const later = glows(display, 3_600_000);
+  expect(display.isAnimating(3_600_000)).toBe(true);
+  expect(later).not.toEqual(start);
+  // Presses pass through them.
+  const [first] = start;
+  expect(display.hitTest((first?.x ?? 0) + 1, (first?.y ?? 0) + 1, 0)).toBe(0);
+});
+
+test("a breath fades as it grows", () => {
+  const harness = new Harness(1, 7);
+  const breath = harness.particles.particles[0]?.breath;
+  const start = breath?.delayMs ?? NaN;
+  const [bright] = glows(harness.display, start);
+  const [faint] = glows(harness.display, start + (breath?.durationMs ?? NaN));
+  expect(faint?.width).toBeGreaterThan(3 * (bright?.width ?? NaN));
+  expect(faint?.alpha).toBeLessThan((bright?.alpha ?? NaN) / 4);
+});
 
 test("the same seed gives the same particles", () => {
   const places = (seed: number) => {
