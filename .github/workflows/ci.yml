@@ -28,8 +28,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      - name: Check
-        run: ./scripts/check.sh
       # The wasm-bindgen CLI must match the wasm-bindgen crate exactly.
       - name: Find the wasm-bindgen version
         id: wasm-bindgen
@@ -40,6 +38,10 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
+      # After the wasm-bindgen CLI, which the tests in TypeScript build
+      # the display's scene with.
+      - name: Check
+        run: ./scripts/check.sh
       - name: Build the web display
         run: ./scripts/build-web.sh
 
