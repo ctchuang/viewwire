@@ -16,7 +16,10 @@ export {
   radialGradient,
   shadow,
 } from "./effects.ts";
+export { LayerId } from "./layer-id.ts";
+export type { Props } from "./props.ts";
 export { Frames, MAX_MESSAGE_LENGTH, MessageTooLong, frame } from "./stream.ts";
+export { BlendMode } from "../gen/viewwire/v1/viewwire_pb.js";
 export {
   DEFAULT_FONT,
   type Font,
