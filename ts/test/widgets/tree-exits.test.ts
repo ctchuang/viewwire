@@ -35,6 +35,56 @@ test("a removed child leaves before its layers go", () => {
   expect(widgets.tickInterval()).toBeUndefined();
 });
 
+/** The colors drawn, bottom first, as hex digits: 0xf00 is red. */
+function drawn(harness: Harness): number[] {
+  const digit = (channel: number) => Math.round(channel * 15);
+  return harness.display
+    .draw(1)
+    .flatMap((command) => (command.kind === "fill" ? [command.color] : []))
+    .map(([red = 0, green = 0, blue = 0] = [0, 0, 0, 0]) => {
+      return (digit(red) << 8) | (digit(green) << 4) | digit(blue);
+    });
+}
+
+test("a leaving child is drawn where it was among its siblings", () => {
+  const harness = new Harness();
+  const [pile, leaves] = harness.fadingPile([10, 10, 10, 10]);
+  const colors = [0xff0000, 0x00ff00, 0x0000ff, 0xffff00];
+  leaves.forEach((leaf, index) => harness.paint(leaf, colors[index] ?? 0));
+  harness.sync();
+  expect(drawn(harness)).toEqual([0xf00, 0x0f0, 0x00f, 0xff0]);
+
+  // As a view does: the widget is removed, then the rest are set again.
+  const left = [...leaves];
+  for (const gone of [1, 1, 0]) {
+    for (const leaf of left.splice(gone, 1)) {
+      harness.widgets.remove(harness.ui, leaf);
+    }
+    harness.setChildren(pile, left);
+    harness.sync();
+    expect(drawn(harness)).toEqual([0xf00, 0x0f0, 0x00f, 0xff0]);
+  }
+  const yellow = left[0]!;
+
+  // New children go around the last one, and the leaving layers stay
+  // before it, in their order.
+  const [first, last] = [
+    harness.add(new Leaf(5, 5)),
+    harness.add(new Leaf(5, 5)),
+  ];
+  harness.paint(first, 0xff00ff);
+  harness.paint(last, 0x00ffff);
+  harness.setChildren(pile, [first, yellow, last]);
+  harness.sync();
+  expect(drawn(harness)).toEqual([0xf00, 0x0f0, 0x00f, 0xf0f, 0xff0, 0x0ff]);
+
+  // When the yellow one moves to the front, what left before it does
+  // not follow it.
+  harness.setChildren(pile, [yellow, first, last]);
+  harness.sync();
+  expect(drawn(harness)).toEqual([0xf00, 0x0f0, 0x00f, 0xff0, 0xf0f, 0x0ff]);
+});
+
 test("children change while one is leaving", () => {
   const harness = new Harness();
   const [pile, [first, second]] = harness.fadingPile([30, 50]);
