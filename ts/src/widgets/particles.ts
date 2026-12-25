@@ -23,7 +23,7 @@ import {
   type Borrowed,
   type LayoutCx,
   WidgetMut,
-  type Widget,
+  type WidgetView,
 } from "./widget.ts";
 
 type Range = readonly [low: number, high: number];
@@ -102,8 +102,9 @@ export interface Particle {
 /** What particles are made with, besides their number, their colors, and
  * their seed. */
 export interface ParticlesOptions {
-  /** Whether the particles are flown off: a widget made scattered
-   * starts hidden. */
+  /** Whether the particles are flown off: as a view, they burst when
+   * this becomes true and gather back when it becomes false. A widget
+   * made scattered starts hidden. */
   readonly scattered?: boolean;
   /** How long gathering back fades the particles in, in milliseconds. */
   readonly gatherMs?: number;
@@ -123,8 +124,11 @@ function breathe(ui: SceneProxy, particle: Particle): void {
  *
  * The particles are decoration: presses pass through them, and through
  * the widget, to what lies beneath.
+ *
+ * As a view, `scattered` says whether they are flown off: they burst
+ * when it becomes true, and gather back when it becomes false.
  */
-export class Particles implements Widget<never> {
+export class Particles implements WidgetView<never> {
   readonly count: number;
   readonly palette: readonly Color[];
   readonly seed: number;
@@ -329,6 +333,16 @@ export class Particles implements Widget<never> {
   edit(borrowed: Borrowed<Particles>): ParticlesMut {
     return new ParticlesMut(borrowed);
   }
+
+  makeWidget(): Particles {
+    return new Particles(this.count, this.palette, this.seed, this);
+  }
+
+  reconcileWidget(previous: Particles, widget: ParticlesMut): void {
+    if (this.scattered !== previous.scattered) {
+      widget.follow(this.scattered, this.gatherMs);
+    }
+  }
 }
 
 /** Particles borrowed from their tree, to change them. */
@@ -343,5 +357,16 @@ export class ParticlesMut extends WidgetMut<Particles> {
    * them in over `fadeMs`. */
   gather(fadeMs: number): void {
     this.widget.gather(this.ui, this.layer, fadeMs);
+  }
+
+  /** Bursts or gathers the particles as a view says. Only for the
+   * library's own use. */
+  follow(scattered: boolean, gatherMs: number): void {
+    this.state.scattered = scattered;
+    if (scattered) {
+      this.burst();
+    } else {
+      this.gather(gatherMs);
+    }
   }
 }

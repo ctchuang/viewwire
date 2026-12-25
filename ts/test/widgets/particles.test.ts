@@ -1,10 +1,14 @@
 import { expect, test } from "bun:test";
 import { SceneProxy, hex } from "../../src/index.ts";
+import { Sizing } from "../../src/widgets/layout.ts";
 import { BURST_MS, Particles } from "../../src/widgets/particles.ts";
 import { Widgets } from "../../src/widgets/tree.ts";
+import type { App } from "../../src/widgets/view-adapter.ts";
+import { type View, element } from "../../src/widgets/view.ts";
 import type { WidgetRef } from "../../src/widgets/widget.ts";
 import { Display } from "../display.ts";
 import { apply } from "../helpers.ts";
+import { Running } from "./model.ts";
 
 const PALETTE = [hex(0x7fb2ff), hex(0xffc56b)];
 
@@ -101,4 +105,32 @@ test("particles burst away and gather back", () => {
   expect(glows(display, after + 300)).toHaveLength(12);
   // Breathing again.
   expect(display.isAnimating(after + 300)).toBe(true);
+});
+
+/** Particles that are scattered while the app says so. */
+class Scatter implements App<never> {
+  scattered = false;
+
+  update(): void {}
+
+  view(): View<never> {
+    const options = { scattered: this.scattered, gatherMs: 100 };
+    const particles = new Particles(8, PALETTE, 3, options);
+    return element(particles, { sizing: Sizing.FILL });
+  }
+}
+
+test("a view bursts and gathers its particles", () => {
+  const running = new Running<never, Scatter>(new Scatter());
+  const shown = (now: number) => glows(running.display, now).length;
+  expect(shown(0)).toBe(8);
+
+  running.state.scattered = true;
+  running.tick();
+  const afterBurst = BURST_MS[1] + 100;
+  expect(shown(afterBurst)).toBe(0);
+
+  running.state.scattered = false;
+  running.tick(afterBurst);
+  expect(shown(afterBurst + 200)).toBe(8);
 });
