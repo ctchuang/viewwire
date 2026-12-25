@@ -97,6 +97,115 @@ export class SceneProxy {
     this.push(kind);
   }
 
+  /** Why `setChildren` would throw, if it would, given layers that
+   * exist. Only for the library's own widgets. */
+  childrenError(
+    parent: LayerId,
+    children: readonly LayerId[],
+  ): string | undefined {
+    if (children.some((child, index) => children.indexOf(child) < index)) {
+      return "a layer is listed twice";
+    }
+    if (children.some((child) => this.isWithin(parent, child))) {
+      return "a layer would be its own ancestor";
+    }
+    return undefined;
+  }
+
+  /**
+   * Replaces the children of `parent`, back to front. A child that has
+   * another parent moves here.
+   *
+   * Throws if a child is listed twice or is `parent` or one of its
+   * ancestors.
+   */
+  setChildren(parent: LayerId, children: readonly LayerId[]): void {
+    const node = this.node(parent);
+    children.forEach((child, index) => {
+      this.node(child);
+      if (children.indexOf(child) < index) {
+        throw new Error(`setChildren lists layer ${child} twice`);
+      }
+    });
+    if (children.some((child) => this.isWithin(parent, child))) {
+      throw new Error("setChildren would create a cycle");
+    }
+
+    const previous = node.children;
+    node.children = [...children];
+    for (const id of previous) {
+      if (!children.includes(id)) {
+        this.node(id).parent = undefined;
+      }
+    }
+    for (const child of children) {
+      const childNode = this.node(child);
+      const oldParent = childNode.parent;
+      if (oldParent === parent) {
+        continue;
+      }
+      if (oldParent !== undefined) {
+        const old = this.node(oldParent);
+        old.children = old.children.filter((id) => id !== child);
+      }
+      childNode.parent = parent;
+    }
+    const list = { ids: [...children] };
+    this.push({ case: "setLayer", value: { id: parent, children: list } });
+  }
+
+  /** Removes a layer and all of its descendants. */
+  remove(id: LayerId): void {
+    const parent = this.node(id).parent;
+    if (parent !== undefined) {
+      const node = this.node(parent);
+      node.children = node.children.filter((child) => child !== id);
+    }
+    const pending = [id];
+    for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+      const node = this.nodes.get(next);
+      if (node) {
+        this.nodes.delete(next);
+        pending.push(...node.children);
+      }
+    }
+    this.push({ case: "removeLayer", value: { id } });
+  }
+
+  /** Makes `id` the root of the displayed tree. */
+  setRoot(id: LayerId): void {
+    this.node(id);
+    this.push({ case: "setRoot", value: { id } });
+  }
+
+  /** Shows nothing: no layer is the root. Only for the library's own
+   * widgets. */
+  clearRoot(): void {
+    this.push({ case: "setRoot", value: { id: 0 } });
+  }
+
+  /** Whether `layer` is `ancestor` or one of its descendants. Returns
+   * false for a layer that does not exist, so it is safe to call with IDs
+   * the display reported. */
+  isWithin(layer: LayerId, ancestor: LayerId): boolean {
+    for (
+      let current: LayerId | undefined = layer;
+      current !== undefined;
+      current = this.nodes.get(current)?.parent
+    ) {
+      if (current === ancestor) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** The layer's parent, if it has one. Only for the library's own
+   * widgets. */
+  parent(id: LayerId): LayerId | undefined {
+    return this.nodes.get(id)?.parent;
+  }
+
   exists(id: LayerId): boolean {
     return this.nodes.has(id);
   }
