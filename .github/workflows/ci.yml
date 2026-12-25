@@ -24,6 +24,10 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
+      # The version WireOS's tools.lock names.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
       - name: Check
         run: ./scripts/check.sh
       # The wasm-bindgen CLI must match the wasm-bindgen crate exactly.

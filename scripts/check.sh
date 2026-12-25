@@ -23,4 +23,13 @@ elif [ -n "${CI:-}" ]; then
 else
     echo "skipped: install it with cargo install --locked cargo-deny"
 fi
+echo "==> TypeScript"
+if command -v bun >/dev/null; then
+    ts/scripts/check.sh
+elif [ -n "${CI:-}" ]; then
+    echo "bun is not installed" >&2
+    exit 1
+else
+    echo "skipped: install Bun, or run WireOS's scripts/check-world.sh, which brings it"
+fi
 echo "All checks passed."
