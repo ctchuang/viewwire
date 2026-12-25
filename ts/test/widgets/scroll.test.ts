@@ -80,10 +80,105 @@ test("its range is the content beyond the view", () => {
   expect(harness.buttonAt(225, 0)).toBeUndefined();
 });
 
+test("a scroll view has one child", () => {
+  const harness = new Harness();
+  const { ui, widgets } = harness;
+  const [first, second] = [new Stack(), new Stack()].map((stack) =>
+    widgets.add(ui, stack),
+  );
+  widgets.setChildren(ui, harness.view, [first!, second!]);
+  expect(() => harness.sync()).toThrow("a scroll view has one child");
+  // With none, it is as small as its sizing allows, and scrolls nothing.
+  widgets.setChildren(ui, harness.view, []);
+  harness.sync();
+  expect(widgets.frame(harness.view).height).toBe(200);
+});
+
 test("the wheel scrolls", () => {
   const harness = new Harness();
   const layer = harness.display.hitTest(50, 75, 0);
   expect(harness.display.wheel(layer, 0, 120, 0)).toBe(true);
   harness.gestures();
   expect(harness.offset).toBeCloseTo(120, 3);
+});
+
+test("a drag scrolls the content on the display", () => {
+  const harness = new Harness();
+  harness.pointer("down", [50, 150], 0);
+  harness.pointer("move", [50, 50], 10);
+  // The display has moved the content: button 2 is under y = 25 now.
+  expect(harness.buttonAt(25, 10)).toBe(2);
+  // Held still, then released: no momentum, and no button was tapped.
+  expect(harness.pointer("up", [50, 50], 500)).toEqual([]);
+  expect(harness.offset).toBeCloseTo(100, 3);
+});
+
+test("a fling coasts and the app hears where it stops", () => {
+  const harness = new Harness();
+  harness.pointer("down", [50, 150], 0);
+  harness.pointer("move", [50, 130], 10);
+  harness.pointer("move", [50, 110], 20);
+  harness.pointer("up", [50, 110], 20);
+  // 2 logical pixels per millisecond carry it to the end.
+  expect(harness.offset).toBe(300);
+  // Where it was released, 40 down, it starts.
+  expect(harness.buttonAt(25, 20)).toBe(1);
+  expect(harness.buttonAt(25, 5000)).toBe(6);
+});
+
+test("a tap still reaches a button", () => {
+  const harness = new Harness();
+  harness.pointer("down", [50, 75], 0);
+  harness.pointer("move", [50, 77], 10);
+  expect(harness.pointer("up", [50, 77], 20)).toEqual([1]);
+});
+
+test("a value measured before the content changed keeps the offset", () => {
+  const harness = new Harness();
+  const { ui, widgets, display } = harness;
+  harness.pointer("down", [50, 150], 0);
+  harness.pointer("move", [50, 50], 10);
+  harness.pointer("up", [50, 50], 500);
+  expect(harness.offset).toBeCloseTo(100, 3);
+
+  // The display reports a value with the length of the track it is
+  // measured along, which is the range.
+  display.wheel(display.hitTest(50, 25, 600), 0, 30, 600);
+  const last = display.takeGestureEvents().at(-1);
+  if (!last) {
+    throw new Error("the wheel moved the value");
+  }
+  expect(last.span).toBe(300);
+  expect(last.value * last.span).toBeCloseTo(130, 3);
+
+  // Meanwhile the last button goes, which leaves 250 to scroll. The
+  // event, which measures the old range, still means 130 pixels.
+  for (const button of harness.buttons.splice(9)) {
+    widgets.remove(ui, button);
+  }
+  harness.sync(600);
+  expect(harness.range).toBe(250);
+  const layer = widgets.layer(harness.view);
+  widgets.gesture(ui, { ...last, phase: "ended", layer });
+  expect(harness.offset).toBeCloseTo(130, 3);
+});
+
+test("content dragged beyond its start stretches and springs back", () => {
+  const harness = new Harness();
+  // Dragged 100 down at the top, the content follows by about 43: the
+  // first button no longer reaches the top of the view.
+  harness.pointer("down", [50, 50], 0);
+  harness.pointer("move", [50, 100], 10);
+  harness.pointer("move", [50, 150], 20);
+  expect(harness.buttonAt(40, 20)).toBeUndefined();
+  expect(harness.buttonAt(45, 20)).toBe(0);
+  // For the app, it is still at the start.
+  expect(harness.offset).toBe(0);
+
+  // Released after holding still, it returns, and nothing was tapped.
+  harness.pointer("move", [50, 150], 300);
+  expect(harness.pointer("up", [50, 150], 400)).toEqual([]);
+  expect(harness.buttonAt(40, 400)).toBeUndefined();
+  expect(harness.buttonAt(1, 3000)).toBe(0);
+  expect(harness.offset).toBe(0);
 });

@@ -4,6 +4,7 @@ import type { GestureEvent } from "../app.ts";
 import { Deceleration, GestureValue } from "../gesture.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
+import { DRAG_SLOP } from "./drag.ts";
 import {
   Constraints,
   type Size,
@@ -62,7 +63,9 @@ function within(value: number, most: number): number {
  * tells the app where it will stop. Content dragged or flung beyond an
  * end follows on a rubber band and springs back, unless it all fits in
  * the view. The content's transform is the offset, so its own transform
- * is not shown.
+ * is not shown. A press on the content goes to it as usual, unless the
+ * pointer moves beyond `DRAG_SLOP` along the axis, which makes it a
+ * scroll: the content's widgets then get a cancellation.
  */
 export class ScrollView implements Widget<never> {
   /** `"vertical"` for a view that scrolls up and down, `"horizontal"`
@@ -79,6 +82,9 @@ export class ScrollView implements Widget<never> {
   /** The content's layer and the range, offset, and length last sent
    * with it. */
   private sent: [LayerId, number, number, number] | undefined;
+  /** Where each pointer that may start a scroll went down. */
+  private readonly presses = new Map<number, readonly [number, number]>();
+
   constructor(axis: "vertical" | "horizontal", options: ScrollOptions = {}) {
     this.axis = axis;
     this.scrollId = options.id;
@@ -167,6 +173,29 @@ export class ScrollView implements Widget<never> {
     this.reach = larger(this.along(cx.size(content)) - this.length, 0);
     this.scrolled = within(this.scrolled, this.reach);
     this.send(cx.ui, cx.childLayer(content));
+  }
+
+  intercept(_cx: EventCx<never>, event: WidgetPointer): boolean {
+    const press = this.presses.get(event.pointerId);
+    if (event.phase === "down") {
+      this.presses.set(event.pointerId, [event.x, event.y]);
+      return false;
+    }
+    if (event.phase !== "move") {
+      this.presses.delete(event.pointerId);
+      return false;
+    }
+    if (!press) {
+      return false;
+    }
+    const vertical = this.axis === "vertical";
+    const moved = vertical ? event.y - press[1] : event.x - press[0];
+    // The display is scrolling: the content's press is over.
+    const scrolls = Math.abs(moved) > DRAG_SLOP;
+    if (scrolls) {
+      this.presses.delete(event.pointerId);
+    }
+    return scrolls;
   }
 
   pointer(_cx: EventCx<never>, event: WidgetPointer): Response {
