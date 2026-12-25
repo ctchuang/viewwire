@@ -20,6 +20,10 @@ export interface Drawn {
   /** Red, green, blue, and alpha; of a gradient, those of its first
    * stop. */
   color?: [number, number, number, number];
+  /** Of a fill that a light gives a highlight: the highlight at its
+   * center, before it is multiplied by `brightness`, which is how bright
+   * it gets on HDR screens, as a multiple of SDR white. */
+  highlight?: { center: number; brightness: number };
   /** How a gradient is blended. */
   blend?: "normal" | "add";
   text?: string;

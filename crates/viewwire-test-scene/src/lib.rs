@@ -147,14 +147,32 @@ fn pointer_phase(name: &str) -> Result<PointerPhase, String> {
 /// One draw command as a JSON object: its `kind`, the `rect` its quad
 /// covers on screen as `[x, y, width, height]`, and its color, text, or
 /// URL, where it has one. A gradient has the color of its first stop, and
-/// how it is blended, `normal` or `add`.
+/// how it is blended, `normal` or `add`. A fill that a light gives a
+/// highlight has the highlight at its `center`, and its `brightness`.
 fn describe(command: &DrawCommand) -> String {
     match command {
         DrawCommand::Shadow { quad, color, .. } => {
             format!(r#"{{"kind":"shadow",{},{}}}"#, rect(quad), rgba(color))
         }
-        DrawCommand::Fill { quad, color, .. } => {
-            format!(r#"{{"kind":"fill",{},{}}}"#, rect(quad), rgba(color))
+        DrawCommand::Fill {
+            quad,
+            color,
+            highlight,
+            ..
+        } => {
+            // What a light adds where the layer reflects it toward the eye.
+            let highlight = highlight.map_or_else(String::new, |highlight| {
+                format!(
+                    r#","highlight":{{"center":{},"brightness":{}}}"#,
+                    number(highlight.at(quad.width / 2.0, quad.height / 2.0)),
+                    number(highlight.brightness)
+                )
+            });
+            format!(
+                r#"{{"kind":"fill",{},{}{highlight}}}"#,
+                rect(quad),
+                rgba(color)
+            )
         }
         DrawCommand::Gradient {
             quad,
@@ -359,6 +377,69 @@ mod tests {
             "{}",
             drawn[1]
         );
+    }
+
+    #[test]
+    fn a_lit_fill_is_described_with_its_highlight() {
+        use viewwire_protocol::v1::{LayerList, Light};
+        // A red layer under a light that shines from the eye, straight at
+        // it: the highlight is full at its center.
+        let lit = |specular: f32| {
+            let light = Light {
+                direction_z: 1.0,
+                specular: Some(specular),
+                highlight_brightness: Some(4.0),
+                ..Light::default()
+            };
+            let layer = |id, properties, children| {
+                let kind = Kind::SetLayer(SetLayer {
+                    id,
+                    properties: Some(properties),
+                    children,
+                });
+                Operation { kind: Some(kind) }
+            };
+            let frame = Some(Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 30.0,
+                height: 40.0,
+            });
+            let red = LayerProperties {
+                frame,
+                background_color: Some(WireColor {
+                    red: 1.0,
+                    green: 0.0,
+                    blue: 0.0,
+                    alpha: 1.0,
+                }),
+                ..LayerProperties::default()
+            };
+            let stage = LayerProperties {
+                frame,
+                child_light: Some(light),
+                ..LayerProperties::default()
+            };
+            let root = Kind::SetRoot(SetRoot { id: 1 });
+            let operations = vec![
+                layer(2, red, None),
+                layer(1, stage, Some(LayerList { ids: vec![2] })),
+                Operation { kind: Some(root) },
+            ];
+            let body = app_to_display::Body::Transaction(Transaction { operations });
+            let message = AppToDisplay { body: Some(body) }.encode_to_vec();
+            let mut scene = Scene::new();
+            apply(&mut scene, &message, 0.0).unwrap();
+            let mut commands = Vec::new();
+            scene.draw(0.0, &mut commands);
+            describe(&commands[0])
+        };
+        assert!(
+            lit(0.5).ends_with(r#","highlight":{"center":0.5,"brightness":4}}"#),
+            "{}",
+            lit(0.5)
+        );
+        assert!(!lit(0.0).contains("highlight"), "{}", lit(0.0));
     }
 
     #[test]
