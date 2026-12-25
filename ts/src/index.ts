@@ -69,6 +69,7 @@ export {
   type ButtonStyle,
 } from "./widgets/button.ts";
 export { Commands, ScrollId } from "./widgets/commands.ts";
+export { DRAG_SLOP, Drag, type DragChange } from "./widgets/drag.ts";
 export { Label, LabelMut, type LabelOptions } from "./widgets/label.ts";
 export {
   Align,
