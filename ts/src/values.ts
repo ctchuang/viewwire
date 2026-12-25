@@ -77,3 +77,13 @@ export function rect(
 
 /** A fully transparent color. */
 export const TRANSPARENT: Color = { red: 0, green: 0, blue: 0, alpha: 0 };
+
+/** Whether two colors have the same components. */
+export function sameColor(a: Color, b: Color): boolean {
+  return (
+    a.red === b.red &&
+    a.green === b.green &&
+    a.blue === b.blue &&
+    a.alpha === b.alpha
+  );
+}

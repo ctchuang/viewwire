@@ -5,6 +5,7 @@ import type { GestureEvent, PointerPhase } from "../app.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import type { Rect } from "../values.ts";
+import type { Cell } from "./grid.ts";
 import type { Constraints, Size, Sizing } from "./layout.ts";
 import { type Style, styleProps } from "./style.ts";
 
@@ -77,6 +78,42 @@ export interface Widget<Msg> {
    * returns a plain `WidgetMut`. */
   edit?: (borrowed: Borrowed<never>) => unknown;
 }
+
+/**
+ * The description of one widget, which makes it a view: how to make the
+ * widget, and how to make one match a newer description.
+ *
+ * The widgets of this library are their own descriptions: a `Label` is a
+ * view of one label. A description is never put in a tree itself, so it
+ * stays as the app made it.
+ */
+export interface WidgetView<Msg> extends Widget<Msg> {
+  /** Makes the widget that joins the tree. */
+  makeWidget(): Widget<Msg>;
+
+  /**
+   * Changes in `widget`, which is what `Widgets.get` returns for a widget
+   * that matches `previous`, a description of the same class, what
+   * differs in this description.
+   *
+   * `transition` is that of a view given one with `animate`: a widget
+   * with values of its own that the display can move, such as a
+   * slider's, then moves them to the new description's with it.
+   */
+  reconcileWidget(
+    previous: never,
+    widget: never,
+    transition: Transition | undefined,
+  ): void;
+
+  /** Gives the widget its children and the cell each asks for with
+   * `Cell.with`. Only a widget that places its children in cells has
+   * it. */
+  setCells?(widget: never, children: readonly CellOf[]): void;
+}
+
+/** A child, and the cell it asks for in a grid, if any. */
+export type CellOf = readonly [child: WidgetId, cell: Cell | undefined];
 
 declare const brand: unique symbol;
 declare const kind: unique symbol;

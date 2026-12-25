@@ -11,9 +11,9 @@ import {
 import {
   type Borrowed,
   type LayoutCx,
-  type Widget,
   type WidgetId,
   WidgetMut,
+  type WidgetView,
 } from "./widget.ts";
 
 /** What a row or a column is made with; what is left out is as in one
@@ -32,7 +32,7 @@ export interface LinearOptions {
 
 /** The layout shared by rows and columns, in terms of the main axis,
  * along which children line up, and the cross axis. */
-abstract class Linear implements Widget<never> {
+abstract class Linear implements WidgetView<never> {
   readonly gap: number;
   readonly padding: Insets;
   readonly horizontal: Align;
@@ -47,6 +47,20 @@ abstract class Linear implements Widget<never> {
     this.padding = options.padding ?? Insets.ZERO;
     this.horizontal = options.horizontal ?? (along ? "start" : "center");
     this.vertical = options.vertical ?? (along ? "center" : "start");
+  }
+
+  abstract makeWidget(): Row | Column;
+
+  /** What the row or the column was made with. */
+  protected get options(): Required<LinearOptions> {
+    const { gap, padding, horizontal, vertical } = this;
+    return { gap, padding, horizontal, vertical };
+  }
+
+  reconcileWidget(_previous: Linear, widget: LinearMut<Row | Column>): void {
+    widget.setGap(this.gap);
+    widget.setPadding(this.padding);
+    widget.setAlign(this.horizontal, this.vertical);
   }
 
   /** `[main, cross]` of a size. */
@@ -144,6 +158,10 @@ export class Row extends Linear {
   edit(borrowed: Borrowed<Row>): LinearMut<Row> {
     return new LinearMut(borrowed);
   }
+
+  makeWidget(): Row {
+    return new Row(this.options);
+  }
 }
 
 /**
@@ -161,6 +179,10 @@ export class Column extends Linear {
 
   edit(borrowed: Borrowed<Column>): LinearMut<Column> {
     return new LinearMut(borrowed);
+  }
+
+  makeWidget(): Column {
+    return new Column(this.options);
   }
 }
 
@@ -194,7 +216,7 @@ export class LinearMut<T extends Row | Column> extends WidgetMut<T> {
 
 /** Empty space that takes a share of what is left over in a `Row` or a
  * `Column`, pushing its neighbors apart. */
-export class Spacer implements Widget<never> {
+export class Spacer implements WidgetView<never> {
   flexible(): boolean {
     return true;
   }
@@ -202,4 +224,10 @@ export class Spacer implements Widget<never> {
   measure(): Size {
     return size(0, 0);
   }
+
+  makeWidget(): Spacer {
+    return new Spacer();
+  }
+
+  reconcileWidget(): void {}
 }

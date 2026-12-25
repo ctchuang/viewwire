@@ -6,7 +6,7 @@ import type { LayerId } from "../layer-id.ts";
 import { Look } from "../look.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import { type Font, HorizontalAlignment, type Text } from "../text.ts";
-import type { Color } from "../values.ts";
+import { type Color, sameColor } from "../values.ts";
 import { estimate, sameFont } from "./label.ts";
 import { Insets, type Size, size } from "./layout.ts";
 import { Press } from "./press.ts";
@@ -14,9 +14,9 @@ import {
   type Borrowed,
   type EventCx,
   type Response,
-  type Widget,
   WidgetMut,
   type WidgetPointer,
+  type WidgetView,
 } from "./widget.ts";
 
 /** Colors of a button. */
@@ -61,7 +61,7 @@ function setLooks(ui: SceneProxy, layer: LayerId, style: ButtonStyle): void {
  * background is a look, which the display shows as soon as the button is
  * pressed, without waiting for the app.
  */
-export class Button<Msg> implements Widget<Msg> {
+export class Button<Msg> implements WidgetView<Msg> {
   readonly text: string;
   readonly font: Font;
   readonly style: ButtonStyle;
@@ -124,15 +124,31 @@ export class Button<Msg> implements Widget<Msg> {
   edit(borrowed: Borrowed<Button<Msg>>): ButtonMut<Msg> {
     return new ButtonMut(borrowed);
   }
-}
 
-function sameColor(a: Color, b: Color): boolean {
-  return (
-    a.red === b.red &&
-    a.green === b.green &&
-    a.blue === b.blue &&
-    a.alpha === b.alpha
-  );
+  makeWidget(): Button<Msg> {
+    const { font, padding } = this;
+    const [onTap] = this.onTap;
+    const sends = this.onTap.length > 0 ? { onTap } : {};
+    return new Button(this.text, this.style, { font, padding, ...sends });
+  }
+
+  /** With a transition, the colors change with it, instead of the
+   * button's own short one. */
+  reconcileWidget(
+    _previous: Button<Msg>,
+    widget: ButtonMut<Msg>,
+    transition: Transition | undefined,
+  ): void {
+    widget.setText(this.text);
+    widget.setFont(this.font);
+    widget.setPadding(this.padding);
+    widget.animateStyle(this.style, transition ?? RESTYLE);
+    if (this.onTap.length > 0) {
+      widget.setOnTap(this.onTap[0] as Msg);
+    } else {
+      widget.clearOnTap();
+    }
+  }
 }
 
 /** A button borrowed from its tree, to change it. */

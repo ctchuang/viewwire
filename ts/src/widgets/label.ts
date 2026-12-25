@@ -9,9 +9,9 @@ import {
   HorizontalAlignment,
   type Text,
 } from "../text.ts";
-import { type Color, hex } from "../values.ts";
+import { type Color, hex, sameColor } from "../values.ts";
 import { type Size, size } from "./layout.ts";
-import { type Borrowed, type Widget, WidgetMut } from "./widget.ts";
+import { type Borrowed, WidgetMut, type WidgetView } from "./widget.ts";
 
 /** The width of an average character, as a share of the font size. The
  * app cannot measure text, since only the display has the fonts, so a
@@ -59,7 +59,7 @@ export interface LabelOptions {
  * an estimate, so a label whose width matters should fill its space or
  * have a fixed width, and be aligned within it.
  */
-export class Label implements Widget<never> {
+export class Label implements WidgetView<never> {
   readonly text: string;
   readonly font: Font;
   readonly alignment: HorizontalAlignment;
@@ -90,6 +90,30 @@ export class Label implements Widget<never> {
 
   edit(borrowed: Borrowed<Label>): LabelMut {
     return new LabelMut(borrowed);
+  }
+
+  makeWidget(): Label {
+    const { font, alignment, color } = this;
+    return new Label(this.text, { font, alignment, color });
+  }
+
+  /** The text's color changes with the transition, if there is one. */
+  reconcileWidget(
+    previous: Label,
+    widget: LabelMut,
+    transition: Transition | undefined,
+  ): void {
+    widget.setText(this.text);
+    widget.setFont(this.font);
+    widget.setAlignment(this.alignment);
+    if (sameColor(this.color, previous.color)) {
+      return;
+    }
+    if (transition) {
+      widget.animateColor(this.color, transition);
+    } else {
+      widget.setColor(this.color);
+    }
   }
 }
 

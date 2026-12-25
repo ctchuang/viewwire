@@ -101,6 +101,7 @@ export type { Style } from "./widgets/style.ts";
 export { type WidgetClass, Widgets } from "./widgets/tree.ts";
 export {
   type Borrowed,
+  type CellOf,
   type Editor,
   EventCx,
   LayoutCx,
@@ -110,4 +111,5 @@ export {
   WidgetMut,
   type WidgetPointer,
   type WidgetRef,
+  type WidgetView,
 } from "./widgets/widget.ts";

@@ -11,8 +11,8 @@ import {
 import {
   type Borrowed,
   type LayoutCx,
-  type Widget,
   WidgetMut,
+  type WidgetView,
 } from "./widget.ts";
 
 /** What a stack is made with; what is left out is as in a stack with no
@@ -29,7 +29,7 @@ export interface StackOptions {
  *
  * With a background in its style, a stack is also a panel.
  */
-export class Stack implements Widget<never> {
+export class Stack implements WidgetView<never> {
   readonly padding: Insets;
   readonly horizontal: Align;
   readonly vertical: Align;
@@ -70,6 +70,16 @@ export class Stack implements Widget<never> {
 
   edit(borrowed: Borrowed<Stack>): StackMut {
     return new StackMut(borrowed);
+  }
+
+  makeWidget(): Stack {
+    const { padding, horizontal, vertical } = this;
+    return new Stack({ padding, horizontal, vertical });
+  }
+
+  reconcileWidget(_previous: Stack, widget: StackMut): void {
+    widget.setPadding(this.padding);
+    widget.setAlign(this.horizontal, this.vertical);
   }
 }
 
