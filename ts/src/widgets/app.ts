@@ -1,11 +1,12 @@
 // Apps made of widgets.
 
 import type { Transition } from "../animation.ts";
+import type { GestureEvent, PointerEvent, SceneGraphApp } from "../app.ts";
 import type { SceneProxy, ViewportSize } from "../scene-proxy.ts";
 import type { Rect } from "../values.ts";
 import type { Sizing } from "./layout.ts";
 import type { Style } from "./style.ts";
-import type { Widgets } from "./tree.ts";
+import { Widgets } from "./tree.ts";
 import type { Editor, Widget, WidgetId, WidgetRef } from "./widget.ts";
 
 /**
@@ -112,5 +113,68 @@ export class Cx<Msg> {
   /** The size of the display's drawing area. */
   get viewport(): ViewportSize {
     return this.ui.viewport;
+  }
+}
+
+/** Runs an `ImperativeApp` as a `SceneGraphApp`: it passes pointer
+ * events to the widgets, hands their messages to the app, and lays the
+ * widgets out after every change. */
+export class ImperativeAdapter<
+  Msg,
+  A extends ImperativeApp<Msg> = ImperativeApp<Msg>,
+> implements SceneGraphApp {
+  /** The app, to read it, or to change it outside an event, as tests do. */
+  readonly app: A;
+  readonly widgets = new Widgets<Msg>();
+
+  constructor(app: A & ImperativeApp<Msg>) {
+    this.app = app;
+  }
+
+  /** Makes every layer of a removed widget that is still leaving due, so
+   * that the next tick removes it, as tests do instead of waiting. */
+  expireExits(): void {
+    this.widgets.expireExits();
+  }
+
+  start(ui: SceneProxy): void {
+    const root = this.app.start(new Cx(this.widgets, ui));
+    this.widgets.setRoot(ui, root);
+    this.widgets.layout(ui);
+  }
+
+  viewportChanged(ui: SceneProxy): void {
+    this.app.viewportChanged?.(new Cx(this.widgets, ui));
+    // No animation chases a window that is being resized.
+    this.widgets.layoutAtOnce(ui);
+  }
+
+  pointer(ui: SceneProxy, event: PointerEvent): void {
+    this.update(ui, this.widgets.pointer(ui, event));
+    this.widgets.layout(ui);
+  }
+
+  gesture(ui: SceneProxy, event: GestureEvent): void {
+    this.update(ui, this.widgets.gesture(ui, event));
+    this.widgets.layout(ui);
+  }
+
+  tickInterval(): number | undefined {
+    const intervals = [this.app.tickInterval?.(), this.widgets.tickInterval()];
+    const wanted = intervals.filter((interval) => interval !== undefined);
+    return wanted.length > 0 ? Math.min(...wanted) : undefined;
+  }
+
+  tick(ui: SceneProxy): void {
+    this.update(ui, this.widgets.tick(ui));
+    this.app.tick?.(new Cx(this.widgets, ui));
+    this.widgets.layout(ui);
+  }
+
+  /** Hands the app the messages its widgets sent. */
+  private update(ui: SceneProxy, messages: Msg[]): void {
+    for (const message of messages) {
+      this.app.update(new Cx(this.widgets, ui), message);
+    }
   }
 }
