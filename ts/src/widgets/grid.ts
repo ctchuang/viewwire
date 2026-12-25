@@ -1,6 +1,21 @@
 // Grids: equal rows and columns.
 
 import { type Rect, rect } from "../values.ts";
+import {
+  Constraints,
+  Insets,
+  type Size,
+  larger,
+  size,
+  smaller,
+} from "./layout.ts";
+import {
+  type Borrowed,
+  type LayoutCx,
+  type Widget,
+  type WidgetId,
+  WidgetMut,
+} from "./widget.ts";
 
 /** A position in a grid, possibly spanning several rows or columns. */
 export interface Cell {
@@ -100,5 +115,125 @@ export class GridLayout {
       spanned(columnWidth, cell.columnSpan, this.gap),
       spanned(rowHeight, cell.rowSpan, this.gap),
     );
+  }
+}
+
+/** What a grid is made with, besides its rows, columns, and gap. */
+export interface GridOptions {
+  readonly padding?: Insets;
+}
+
+/**
+ * Places its children in the cells of equal rows and columns, each
+ * centered in its cell. Children fill the cells in order, a row at a
+ * time, unless given a cell with `GridMut.setCell`, which may span
+ * several.
+ *
+ * A grid that fills its space divides it into the rows and columns; one
+ * that fits its content makes every row as high, and every column as
+ * wide, as the largest child needs.
+ */
+export class Grid implements Widget<never> {
+  readonly layout: GridLayout;
+  readonly padding: Insets;
+  /** The cells that children were given. Only for the library's own
+   * use. */
+  readonly cells = new Map<WidgetId, Cell>();
+
+  /** Throws if `rows` or `columns` is not a whole number above 0. */
+  constructor(
+    rows: number,
+    columns: number,
+    gap: number,
+    options: GridOptions = {},
+  ) {
+    this.layout = new GridLayout(rows, columns, gap);
+    this.padding = options.padding ?? Insets.ZERO;
+  }
+
+  /** The children with their cells. */
+  private placed(children: readonly WidgetId[]): [WidgetId, Cell][] {
+    const { columns } = this.layout;
+    return children.map((child, index) => {
+      const next = Cell.at(Math.floor(index / columns), index % columns);
+      return [child, this.cells.get(child) ?? next];
+    });
+  }
+
+  measure(cx: LayoutCx, constraints: Constraints): Size {
+    const children = cx.children;
+    for (const child of [...this.cells.keys()]) {
+      if (!children.includes(child)) {
+        this.cells.delete(child);
+      }
+    }
+    const { rows, columns, gap } = this.layout;
+    const inner = Constraints.deflate(constraints, this.padding);
+    // An axis the grid must fill gives fixed tracks; along another the
+    // tracks fit the children.
+    const fixed = (min: number, max: number, count: number) =>
+      Number.isFinite(max) && min >= max ? track(max, count, gap) : undefined;
+    const fixedWidth = fixed(inner.min.width, inner.max.width, columns);
+    const fixedHeight = fixed(inner.min.height, inner.max.height, rows);
+    let [widest, tallest] = [0, 0];
+    for (const [child, cell] of this.placed(children)) {
+      const limit = size(
+        fixedWidth === undefined
+          ? inner.max.width
+          : spanned(fixedWidth, cell.columnSpan, gap),
+        fixedHeight === undefined
+          ? inner.max.height
+          : spanned(fixedHeight, cell.rowSpan, gap),
+      );
+      const measured = cx.measure(child, Constraints.loose(limit));
+      widest = larger(widest, track(measured.width, cell.columnSpan, gap));
+      tallest = larger(tallest, track(measured.height, cell.rowSpan, gap));
+    }
+    const fit = (content: number, max: number, count: number) =>
+      smaller(content, track(max, count, gap));
+    const columnWidth = fixedWidth ?? fit(widest, inner.max.width, columns);
+    const rowHeight = fixedHeight ?? fit(tallest, inner.max.height, rows);
+    return size(
+      spanned(columnWidth, columns, gap) + Insets.horizontal(this.padding),
+      spanned(rowHeight, rows, gap) + Insets.vertical(this.padding),
+    );
+  }
+
+  place(cx: LayoutCx, size: Size): void {
+    const { padding } = this;
+    const area = rect(
+      padding.left,
+      padding.top,
+      size.width - Insets.horizontal(padding),
+      size.height - Insets.vertical(padding),
+    );
+    for (const [child, cell] of this.placed(cx.children)) {
+      const frame = this.layout.frame(area, cell);
+      const childSize = cx.size(child);
+      cx.place(
+        child,
+        frame.x + (frame.width - childSize.width) / 2,
+        frame.y + (frame.height - childSize.height) / 2,
+      );
+    }
+  }
+
+  edit(borrowed: Borrowed<Grid>): GridMut {
+    return new GridMut(borrowed);
+  }
+}
+
+/** A grid borrowed from its tree, to change it. */
+export class GridMut extends WidgetMut<Grid> {
+  /**
+   * Puts a child in `cell`, instead of the next free one in order.
+   *
+   * Throws if the cell is outside the grid.
+   */
+  setCell(child: WidgetId, cell: Cell): void {
+    // Throws if the cell is outside.
+    this.widget.layout.frame(rect(0, 0, 0, 0), cell);
+    this.widget.cells.set(child, cell);
+    this.requestLayout();
   }
 }
