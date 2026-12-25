@@ -7,7 +7,7 @@ import { Sizing } from "../../src/widgets/layout.ts";
 import { Row, Spacer } from "../../src/widgets/linear.ts";
 import { Stack } from "../../src/widgets/stack.ts";
 import { Widgets } from "../../src/widgets/tree.ts";
-import { View, element } from "../../src/widgets/view.ts";
+import { Keyed, View, element } from "../../src/widgets/view.ts";
 import type { Widget, WidgetId, WidgetRef } from "../../src/widgets/widget.ts";
 
 const STYLE = {
@@ -233,4 +233,59 @@ test("an element sends only messages its app takes", () => {
   const named = element<"more">(new Button("+", STYLE, { onTap: "more" }));
   const views: View<"more"> = [view(), quiet, named];
   expect(View.count(views)).toBe(3);
+});
+
+test("keyed views keep their widgets wherever they move", () => {
+  const shown = new Shown();
+  const view = (keys: number[]): View<string> => [
+    new Keyed(keys.map((key) => [key, new Label(String(key))])),
+    new Label("end"),
+  ];
+  shown.show(view([1, 2, 3]));
+  const [one, two, three] = [shown.id(0), shown.id(1), shown.id(2)];
+  const end = shown.id(3);
+  // 3 moves to the front, 2 goes, 4 comes; 1 and 3 keep their widgets.
+  shown.show(view([3, 1, 4]));
+  expect(shown.texts).toEqual(["3", "1", "4", "end"]);
+  expect([shown.id(0), shown.id(1), shown.id(3)]).toEqual([three, one, end]);
+  expect(shown.cx.widgets.exists(two)).toBe(false);
+  expect(shown.cx.widgets.length).toBe(4);
+  // The same keys in the same order change nothing.
+  expect(shown.show(view([3, 1, 4]))).toBe(0);
+  // In place of a view of another kind, every widget is new.
+  shown.show([[new Label("a")], new Label("end")]);
+  expect(shown.texts).toEqual(["a", "end"]);
+  expect(shown.cx.widgets.exists(three)).toBe(false);
+});
+
+test("a keyed view may describe several widgets, or none", () => {
+  const shown = new Shown();
+  const pair = (text: string) => [new Label(text), new Label(`${text}!`)];
+  shown.show(
+    new Keyed([
+      ["a", pair("a")],
+      ["b", false],
+      ["c", pair("c")],
+    ]),
+  );
+  const before = shown.ids;
+  shown.show(
+    new Keyed([
+      ["c", pair("c")],
+      ["b", new Label("b")],
+    ]),
+  );
+  expect(shown.texts).toEqual(["c", "c!", "b"]);
+  expect(shown.ids.slice(0, 2)).toEqual(before.slice(2));
+  expect(shown.cx.widgets.length).toBe(3);
+});
+
+test("keys are unique, and keyed views send what their app takes", () => {
+  const twice = [2, 2].map((key) => [key, new Label("a")] as const);
+  expect(() => new Keyed(twice)).toThrow("keys are unique");
+  const button = (onTap: string) => new Button("+", STYLE, { onTap });
+  const fits: View<string> = new Keyed([["a", button("more")]]);
+  // @ts-expect-error: these buttons would send text to an app of numbers.
+  const other: View<number> = new Keyed([["a", button("more")]]);
+  expect([View.count(fits), View.count(other)]).toEqual([1, 1]);
 });

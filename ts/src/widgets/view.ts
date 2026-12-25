@@ -52,7 +52,12 @@ import type { Widget, WidgetId, WidgetView } from "./widget.ts";
  * the middle changes every widget after it.
  */
 export type View<Msg> =
-  WidgetView<Msg> | Element<Msg> | readonly View<Msg>[] | undefined | false;
+  | WidgetView<Msg>
+  | Element<Msg>
+  | Keyed<Msg>
+  | readonly View<Msg>[]
+  | undefined
+  | false;
 
 /** What `element` gives a widget; what is left out is as in the widget
  * alone, which fits its content and has no children. */
@@ -134,9 +139,71 @@ export function element<Msg = never>(
   return new Element(widget, options);
 }
 
+/** What tells the views of a `Keyed` apart. */
+export type Key = string | number;
+
+/**
+ * Views with keys, in order. A view keeps the widgets of the view that
+ * had its key before, wherever it was, so items can be inserted,
+ * removed, and reordered without changing the widgets of the others:
+ * they keep their state, and an animation of their style starts from
+ * where they were.
+ */
+export class Keyed<Msg = never> {
+  readonly items: readonly (readonly [key: Key, view: View<Msg>])[];
+
+  /** Throws if two views have the same key. */
+  constructor(items: Iterable<readonly [Key, View<NoInfer<Msg>>]>) {
+    this.items = [...items];
+    const keys = new Set(this.items.map(([key]) => key));
+    if (keys.size !== this.items.length) {
+      throw new Error("keys are unique");
+    }
+  }
+}
+
 /** Whether `view` describes several views in a row. */
 function isList<Msg>(view: View<Msg>): view is readonly View<Msg>[] {
   return Array.isArray(view);
+}
+
+/** The views that `view` is made of, if it describes several in a row. */
+function parts<Msg>(view: View<Msg>): readonly View<Msg>[] | undefined {
+  if (view instanceof Keyed) {
+    return view.items.map(([, item]) => item);
+  }
+  return isList(view) ? view : undefined;
+}
+
+/** Makes the widgets of `previous` match `view`: each view takes the
+ * widgets of the view that had its key. */
+function reconcileKeyed<Msg>(
+  view: Keyed<Msg>,
+  previous: Keyed<Msg>,
+  cx: Cx<Msg>,
+  old: Iterator<WidgetId>,
+  widgets: WidgetId[],
+): void {
+  // The widgets of each previous view, by key.
+  const before = new Map<Key, [View<Msg>, WidgetId[]]>();
+  for (const [key, item] of previous.items) {
+    const ids = Array.from({ length: count(item) }, () => next(old));
+    before.set(key, [item, ids]);
+  }
+  for (const [key, item] of view.items) {
+    const kept = before.get(key);
+    if (kept) {
+      before.delete(key);
+      reconcile(item, kept[0], cx, kept[1][Symbol.iterator](), widgets);
+    } else {
+      build(item, cx, widgets);
+    }
+  }
+  for (const [, ids] of before.values()) {
+    for (const id of ids) {
+      cx.remove(id);
+    }
+  }
 }
 
 /** The view of one widget as an element: itself, or the widget with
@@ -254,19 +321,14 @@ function count<Msg>(view: View<Msg>): number {
   if (!view) {
     return 0;
   }
-  if (isList(view)) {
-    return view.reduce((sum, item) => sum + count(item), 0);
-  }
-  return 1;
+  const items = parts(view);
+  return items ? items.reduce((sum, item) => sum + count(item), 0) : 1;
 }
 
 /** Makes the widgets, and adds them to `widgets`. */
 function build<Msg>(view: View<Msg>, cx: Cx<Msg>, widgets: WidgetId[]): void {
-  if (!view) {
-    return;
-  }
-  if (isList(view)) {
-    for (const item of view) {
+  if (!view || isList(view) || view instanceof Keyed) {
+    for (const item of parts(view) ?? []) {
       build(item, cx, widgets);
     }
     return;
@@ -303,6 +365,9 @@ function sameClass<Msg>(
   if (!view || !previous || isList(view) || isList(previous)) {
     return undefined;
   }
+  if (view instanceof Keyed || previous instanceof Keyed) {
+    return undefined;
+  }
   const [now, before] = [alone(view), alone(previous)];
   const same = now.widget.constructor === before.widget.constructor;
   return same ? [now, before] : undefined;
@@ -332,6 +397,10 @@ function reconcile<Msg>(
     for (const gone of previous.slice(view.length)) {
       remove(gone, cx, old);
     }
+    return;
+  }
+  if (view instanceof Keyed && previous instanceof Keyed) {
+    reconcileKeyed(view, previous, cx, old, widgets);
     return;
   }
   const same = sameClass(view, previous);
