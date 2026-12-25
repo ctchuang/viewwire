@@ -82,6 +82,11 @@ export class Harness {
     return transaction !== undefined;
   }
 
+  /** The layer at `x` in the top row at `now`, or 0. */
+  at(x: number, now: number): number {
+    return this.display.hitTest(x, 5, now);
+  }
+
   measures(leaf: WidgetRef<Leaf>): number {
     return this.widgets.widget(leaf).measures;
   }

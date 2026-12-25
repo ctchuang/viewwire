@@ -30,8 +30,10 @@ const MAX_ID = 0xffff_ffff;
  *
  * Changes reach the display through the `SceneProxy` passed in. Frames
  * are set only by `layout`, which lays out again only the widgets that
- * changed, and sends only the frames that moved. `Msg` is the type of
- * the messages that the widgets send to the app.
+ * changed, and sends only the frames that moved. A widget that places
+ * children owns their frames, and decides whether they move at once or
+ * with a transition: see `setLayoutTransition`. `Msg` is the type of the
+ * messages that the widgets send to the app.
  *
  * Referring to a widget that does not exist is a bug in the app and
  * throws.
@@ -44,6 +46,8 @@ export class Widgets<Msg> {
   private readonly layers = new Map<LayerId, WidgetId>();
   /** Messages sent while handling the current event. */
   private messages: Msg[] = [];
+  /** Set during a layout pass that moves every frame at once. */
+  private atOnce = false;
   /** What the objects handed to widgets and apps may do here. */
   private readonly tree: Tree = {
     node: (id) => this.node(id),
@@ -73,6 +77,8 @@ export class Widgets<Msg> {
       measured: undefined,
       frame: rect(0, 0, 0, 0),
       placed: false,
+      moving: undefined,
+      layoutTransition: undefined,
     });
     return id;
   }
@@ -231,6 +237,36 @@ export class Widgets<Msg> {
     return this.node(id).sizing;
   }
 
+  /**
+   * Makes the frames of the children that the widget places change with
+   * `transition` when layout moves or resizes them, or at once with
+   * `undefined`, as they do at first. A widget without a transition
+   * takes that of the nearest ancestor that has one, so that what is
+   * inside a sliding widget moves with it.
+   *
+   * A child's first frame is always set at once, so that it appears
+   * where it belongs, and so is every frame in `layoutAtOnce`.
+   */
+  setLayoutTransition(id: WidgetId, transition: Transition | undefined): void {
+    this.node(id).layoutTransition = transition;
+  }
+
+  /** The transition the widget moves its children's frames with: its
+   * own, or that of the nearest ancestor that has one. */
+  layoutTransition(id: WidgetId): Transition | undefined {
+    for (
+      let current: WidgetId | undefined = id;
+      current !== undefined;
+      current = this.node(current).parent
+    ) {
+      const transition = this.node(current).layoutTransition;
+      if (transition) {
+        return transition;
+      }
+    }
+    return undefined;
+  }
+
   /** The widget's root layer. */
   layer(id: WidgetId): LayerId {
     return this.node(id).layer;
@@ -349,6 +385,18 @@ export class Widgets<Msg> {
     return messages;
   }
 
+  /** Like `layout`, but every frame changes at once, whatever
+   * transitions the widgets have: for when the viewport changed, so that
+   * a window being resized is not followed by animations chasing it. */
+  layoutAtOnce(ui: SceneProxy): void {
+    this.atOnce = true;
+    try {
+      this.layout(ui);
+    } finally {
+      this.atOnce = false;
+    }
+  }
+
   /** Lays out the widgets that changed, giving the root exactly the
    * viewport, and sends the frames that moved. */
   layout(ui: SceneProxy): void {
@@ -387,11 +435,20 @@ export class Widgets<Msg> {
       throw new Error("a widget is placed after it is measured");
     }
     const [, measured] = node.measured;
+    // The widget that places this one owns its frame.
+    const owner = this.atOnce ? undefined : node.parent;
+    const transition =
+      owner === undefined ? undefined : this.layoutTransition(owner);
+    node.moving = node.placed ? transition : undefined;
     const resized = !sameSize(node.frame, measured);
     const moved = node.frame.x !== x || node.frame.y !== y;
     if (moved || resized || !node.placed) {
       node.frame = rect(x, y, measured.width, measured.height);
-      ui.set(node.layer, { frame: node.frame });
+      if (node.moving) {
+        ui.animate(node.layer, { frame: node.frame }, node.moving);
+      } else {
+        ui.set(node.layer, { frame: node.frame });
+      }
       node.placed = true;
     }
     // The children's places depend only on this widget's size and

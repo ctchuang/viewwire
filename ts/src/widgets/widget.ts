@@ -86,6 +86,12 @@ export interface Node<Msg> {
   /** Whether the widget has been given a frame since it joined its
    * parent. Its first frame is set at once. */
   placed: boolean;
+  /** How the widget's own frame changes in the current layout pass, if
+   * not at once. */
+  moving: Transition | undefined;
+  /** How the frames of the children this widget places change, if not
+   * at once; see `Widgets.setLayoutTransition`. */
+  layoutTransition: Transition | undefined;
 }
 
 /** What a tree lets the objects it hands to widgets and apps do. Only
@@ -158,6 +164,28 @@ export class LayoutCx {
   /** The widget's root layer. */
   get layer(): LayerId {
     return this.tree.node(this.id).layer;
+  }
+
+  /** The transition the widget's own frame changes with in this layout
+   * pass, or `undefined` if it changes at once: its first frame, a pass
+   * for a new viewport, or a parent without a layout transition. A
+   * widget that places layers of its own inside its root layer moves
+   * them the same way, with `setFrame`, so that they keep up with a
+   * frame that slides or grows. */
+  get transition(): Transition | undefined {
+    return this.tree.node(this.id).moving;
+  }
+
+  /** Gives one of the widget's own layers its frame, in the widget's
+   * coordinates, changing it as the widget's own frame changes: see
+   * `transition`. */
+  setFrame(layer: LayerId, frame: Rect): void {
+    const transition = this.transition;
+    if (transition) {
+      this.ui.animate(layer, { frame }, transition);
+    } else {
+      this.ui.set(layer, { frame });
+    }
   }
 
   /** A child's root layer, for a widget that binds it to a gesture
