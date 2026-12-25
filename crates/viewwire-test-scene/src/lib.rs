@@ -6,7 +6,7 @@
 //! `scripts/build-test-scene.sh` compiles this to WebAssembly.
 
 use prost::Message;
-use viewwire_display::{Color, DrawCommand, GesturePhase, PointerPhase, Quad, Scene};
+use viewwire_display::{BlendMode, Color, DrawCommand, GesturePhase, PointerPhase, Quad, Scene};
 use viewwire_protocol::v1::{AppToDisplay, app_to_display};
 use wasm_bindgen::prelude::*;
 
@@ -146,7 +146,8 @@ fn pointer_phase(name: &str) -> Result<PointerPhase, String> {
 
 /// One draw command as a JSON object: its `kind`, the `rect` its quad
 /// covers on screen as `[x, y, width, height]`, and its color, text, or
-/// URL, where it has one.
+/// URL, where it has one. A gradient has the color of its first stop, and
+/// how it is blended, `normal` or `add`.
 fn describe(command: &DrawCommand) -> String {
     match command {
         DrawCommand::Shadow { quad, color, .. } => {
@@ -155,8 +156,23 @@ fn describe(command: &DrawCommand) -> String {
         DrawCommand::Fill { quad, color, .. } => {
             format!(r#"{{"kind":"fill",{},{}}}"#, rect(quad), rgba(color))
         }
-        DrawCommand::Gradient { quad, .. } => {
-            format!(r#"{{"kind":"gradient",{}}}"#, rect(quad))
+        DrawCommand::Gradient {
+            quad,
+            gradient,
+            blend,
+            ..
+        } => {
+            // The color of the first stop tells how opaque the layer is.
+            let first = gradient.stops().first();
+            let color = first.map_or_else(String::new, |stop| format!(",{}", rgba(&stop.color)));
+            let blend = match blend {
+                BlendMode::Normal => "normal",
+                BlendMode::Add => "add",
+            };
+            format!(
+                r#"{{"kind":"gradient",{}{color},"blend":"{blend}"}}"#,
+                rect(quad)
+            )
         }
         DrawCommand::Image {
             quad, url, tint, ..
@@ -244,27 +260,20 @@ mod tests {
         operation::Kind,
     };
 
-    fn message(text: &str) -> Vec<u8> {
+    /// A transaction that makes one layer, at (10, 20) and 30 by 40, with
+    /// `properties` besides.
+    fn layer(properties: LayerProperties) -> Vec<u8> {
+        let frame = Rect {
+            x: 10.0,
+            y: 20.0,
+            width: 30.0,
+            height: 40.0,
+        };
         let set = Kind::SetLayer(SetLayer {
             id: 1,
             properties: Some(LayerProperties {
-                frame: Some(Rect {
-                    x: 10.0,
-                    y: 20.0,
-                    width: 30.0,
-                    height: 40.0,
-                }),
-                background_color: Some(WireColor {
-                    red: 1.0,
-                    green: 0.5,
-                    blue: 0.0,
-                    alpha: 1.0,
-                }),
-                text: Some(Text {
-                    content: text.to_owned(),
-                    ..Text::default()
-                }),
-                ..LayerProperties::default()
+                frame: Some(frame),
+                ..properties
             }),
             children: None,
         });
@@ -274,6 +283,63 @@ mod tests {
             .to_vec();
         let body = app_to_display::Body::Transaction(Transaction { operations });
         AppToDisplay { body: Some(body) }.encode_to_vec()
+    }
+
+    fn message(text: &str) -> Vec<u8> {
+        layer(LayerProperties {
+            background_color: Some(WireColor {
+                red: 1.0,
+                green: 0.5,
+                blue: 0.0,
+                alpha: 1.0,
+            }),
+            text: Some(Text {
+                content: text.to_owned(),
+                ..Text::default()
+            }),
+            ..LayerProperties::default()
+        })
+    }
+
+    #[test]
+    fn a_gradient_is_described_by_its_first_color_and_its_blending() {
+        use viewwire_protocol::v1::{Gradient, GradientStop, RadialGradient, gradient::Shape};
+        let stop = |position, alpha| GradientStop {
+            position,
+            color: Some(WireColor {
+                red: 1.0,
+                green: 0.0,
+                blue: 0.0,
+                alpha,
+            }),
+        };
+        let gradient = Gradient {
+            shape: Some(Shape::Radial(RadialGradient {
+                center_x: 0.5,
+                center_y: 0.5,
+                radius_x: 0.5,
+                radius_y: 0.5,
+            })),
+            stops: vec![stop(0.0, 1.0), stop(1.0, 0.0)],
+        };
+        let mut scene = Scene::new();
+        let glow = LayerProperties {
+            background_gradient: Some(gradient),
+            blend_mode: Some(1),
+            opacity: Some(0.5),
+            ..LayerProperties::default()
+        };
+        apply(&mut scene, &layer(glow), 0.0).unwrap();
+        let mut commands = Vec::new();
+        scene.draw(0.0, &mut commands);
+        let drawn: Vec<String> = commands.iter().map(describe).collect();
+        assert_eq!(
+            drawn,
+            [concat!(
+                r#"{"kind":"gradient","rect":[10,20,30,40],"cornerRadius":0,"#,
+                r#""color":[1,0,0,0.5],"blend":"add"}"#
+            )]
+        );
     }
 
     #[test]

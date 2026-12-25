@@ -17,8 +17,11 @@ export interface Drawn {
   /** `[x, y, width, height]` on the screen. */
   rect?: [number, number, number, number];
   cornerRadius?: number;
-  /** Red, green, blue, and alpha. */
+  /** Red, green, blue, and alpha; of a gradient, those of its first
+   * stop. */
   color?: [number, number, number, number];
+  /** How a gradient is blended. */
+  blend?: "normal" | "add";
   text?: string;
   fontSize?: number;
   url?: string;
