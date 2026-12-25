@@ -41,7 +41,7 @@ Ways to get WebGPU:
 
   Then open `http://localhost:8080/`.
 - **Serve the page over HTTPS**, behind a reverse proxy, as
-  [Running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/running.md#serving-it-over-https)
+  [Building and running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/building-and-running.md#serving-it-over-https)
   describes. This is the way for a server that others connect to.
 
 ## "Not WebGPU: this browser does not offer WebGPU"

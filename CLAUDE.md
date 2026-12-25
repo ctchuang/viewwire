@@ -80,14 +80,19 @@ cargo test --workspace                 # native tests
 
 This repository is the library only. What runs it is in other
 repositories of the `wireos-dev` organization: the server and the launcher
-in [wireos](https://github.com/wireos-dev/wireos), and the apps in `builtin-apps` and `demo-apps`. To see a
-change here on screen, check those out next to this repository and, in
-`wireos`, run `./scripts/make-world.sh --local` and then
-`world/bin/wireos-server --web-dir world/web`. Without `--local`, the
-system is built with the revision of ViewWire that `world.lock` in
-`wireos` names, for the server, the launcher, and every app alike: after
-pushing a change here, run `./scripts/bump.sh` in `wireos` to move it
-forward.
+in [wireos](https://github.com/wireos-dev/wireos), and the apps in `builtin-apps` and `demo-apps`. The place
+to work on this repository is the checkout that `wireos` keeps of it, at
+`world/viewwire` there, next to the apps' checkouts in `world/apps/`:
+`./scripts/make-world.sh --local` in `wireos` builds all of them as they
+are, changes included, into `out/`, and `out/bin/wireos-server --web-dir
+out/web` runs the result. Without `--local`, that script builds the
+commits that `world.lock` in `wireos` names and refuses checkouts that
+differ: after pushing a change here, run `./scripts/bump-world.sh` in
+`wireos` to move the lock forward. Either way the server, the launcher,
+and every app are compiled with this checkout. Inside `wireos`, Cargo's
+output for this repository is in `out/target` there, not in `target/`
+here. See
+[Building and running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/building-and-running.md).
 
 `./scripts/check.sh` runs rustfmt, clippy for the native and WebAssembly
 targets with warnings as errors, all tests, and `cargo-deny`, which fails

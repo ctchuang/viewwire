@@ -105,7 +105,7 @@ anything else from the device.
 - **Use TLS.** Serve the display over HTTPS and the session over WSS, so
   that nobody on the network can read or change the scene graph or the
   input; see
-  [Running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/running.md#serving-it-over-https).
+  [Building and running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/building-and-running.md#serving-it-over-https).
 - **Control what image paths serve.** The display downloads any path on the
   origin that the app names, with the user's cookies for that origin.
 

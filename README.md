@@ -47,7 +47,7 @@ The quickest way is the demo at <https://demo.wireos.dev/>.
 
 The demo is [WireOS](https://github.com/wireos-dev/wireos), which runs a launcher and each
 app in a process of its own, all of them ViewWire apps. To run it
-yourself, follow [Running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/running.md); it
+yourself, follow [Building and running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/building-and-running.md); it
 builds this repository's web display too. The apps are in
 [builtin-apps](https://github.com/wireos-dev/builtin-apps) and
 [demo-apps](https://github.com/wireos-dev/demo-apps), and are the best

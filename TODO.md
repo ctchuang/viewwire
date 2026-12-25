@@ -153,7 +153,7 @@ Priorities: `(P1)` next, `(P2)` later, `(P3)` only if time allows.
 
 - [x] Support WSS (WebSocket Secure): serve the demo over HTTPS and WSS
   behind a reverse proxy that terminates TLS, documented in
-  [Running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/running.md#serving-it-over-https).
+  [Building and running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/building-and-running.md#serving-it-over-https).
   (P2)
 - [x] Move the demo server and its launcher to the
   [wireos](https://github.com/wireos-dev/wireos) repository, and the
