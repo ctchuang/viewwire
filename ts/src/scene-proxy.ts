@@ -1,0 +1,130 @@
+// The app's stand-in for the display's scene graph.
+
+import { type MessageInitShape, create } from "@bufbuild/protobuf";
+import {
+  type LayerProperties,
+  type Operation,
+  OperationSchema,
+  type Transaction,
+  TransactionSchema,
+} from "../gen/viewwire/v1/viewwire_pb.js";
+import type { LayerId } from "./layer-id.ts";
+import { type Props, propsMessage } from "./props.ts";
+
+/** One operation of a transaction, as the protocol carries it. */
+export type OperationKind = NonNullable<
+  MessageInitShape<typeof OperationSchema>["kind"]
+>;
+
+/** A width and a height in logical pixels. */
+export type Size = readonly [width: number, height: number];
+
+/** What `SceneProxy` records of a layer. */
+interface Node {
+  parent: LayerId | undefined;
+  children: LayerId[];
+}
+
+/** The largest ID a layer can have: the protocol carries 32 bits. */
+const MAX_ID = 0xffff_ffff;
+
+/**
+ * The app's stand-in for the display's scene graph.
+ *
+ * Every change is recorded as an operation and sent to the display as part
+ * of the next transaction. `SceneProxy` also records the structure of the
+ * tree, its parents and children but not property values, so that the app
+ * can tell which widget a hit layer belongs to.
+ *
+ * Referring to a layer that does not exist is a bug in the app and throws,
+ * because the display would reject the whole transaction anyway.
+ */
+export class SceneProxy {
+  /** The viewport assumed until the display reports its own. */
+  static readonly DEFAULT_VIEWPORT: Size = [800, 600];
+
+  private nextId = 1;
+  private readonly nodes = new Map<LayerId, Node>();
+  private operations: Operation[] = [];
+  private size: Size = SceneProxy.DEFAULT_VIEWPORT;
+
+  /** Size of the display's drawing area in logical pixels; for an
+   * embedded app, the size of the layer it runs in. */
+  get viewport(): Size {
+    return this.size;
+  }
+
+  /** Sets the size of the viewport. A `Session` sets it from what the
+   * display reports; a test sets it to try another size, and then tells
+   * the app with its `viewportChanged`. */
+  setViewport(width: number, height: number): void {
+    this.size = [width, height];
+  }
+
+  /** Creates a layer with the given properties and no parent. */
+  createLayer(props: Props = {}): LayerId {
+    return this.createLayerFrom(propsMessage(props));
+  }
+
+  /** Creates a layer from properties as the protocol carries them. Only
+   * for the library's own widgets. */
+  createLayerFrom(properties: LayerProperties): LayerId {
+    if (this.nextId > MAX_ID) {
+      throw new Error("layer IDs exhausted");
+    }
+    const id = this.nextId as LayerId;
+    this.nextId += 1;
+    this.nodes.set(id, { parent: undefined, children: [] });
+    this.push({ case: "setLayer", value: { id, properties } });
+    return id;
+  }
+
+  /** Sets properties immediately, cancelling their animations. */
+  set(id: LayerId, props: Props): void {
+    this.setFrom(id, propsMessage(props));
+  }
+
+  /** Sets properties as the protocol carries them. Only for the library's
+   * own widgets. */
+  setFrom(id: LayerId, properties: LayerProperties): void {
+    this.node(id);
+    this.push({ case: "setLayer", value: { id, properties } });
+  }
+
+  /** Records an operation whose layers the caller has checked. Only for
+   * the library's own widgets. */
+  pushOperation(kind: OperationKind): void {
+    this.push(kind);
+  }
+
+  exists(id: LayerId): boolean {
+    return this.nodes.has(id);
+  }
+
+  get layerCount(): number {
+    return this.nodes.size;
+  }
+
+  /** Takes the changes made since the last call as one transaction, or
+   * `undefined` if there are none. */
+  takeTransaction(): Transaction | undefined {
+    if (this.operations.length === 0) {
+      return undefined;
+    }
+    const operations = this.operations;
+    this.operations = [];
+    return create(TransactionSchema, { operations });
+  }
+
+  private push(kind: OperationKind): void {
+    this.operations.push(create(OperationSchema, { kind }));
+  }
+
+  private node(id: LayerId): Node {
+    const node = this.nodes.get(id);
+    if (!node) {
+      throw new Error(`layer ${id} does not exist`);
+    }
+    return node;
+  }
+}
