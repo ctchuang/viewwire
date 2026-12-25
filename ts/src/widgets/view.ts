@@ -8,10 +8,10 @@
 // hand, so no change of state can leave the screen out of date.
 //
 // The widgets themselves are the descriptions: a `Label` is a view of one
-// label. `element` gives any of them children, a sizing, and a style. An
-// array of views is a view of all their widgets, in order, and
-// `undefined` and `false` are views of no widget, for what is shown only
-// sometimes.
+// label. `element` gives any of them children, a sizing, a style, and
+// transitions. An array of views is a view of all their widgets, in
+// order, and `undefined` and `false` are views of no widget, for what is
+// shown only sometimes.
 //
 // This follows the architecture of Xilem
 // (https://github.com/linebender/xilem), where a tree of views is
@@ -20,10 +20,17 @@
 // `view` and its messages are plain values. "Reconcile" is React's word
 // for making the retained tree match.
 
+import { type Transition, sameTransition } from "../animation.ts";
 import { isEmpty } from "../props.ts";
 import type { Cx } from "./app.ts";
 import { Sizing } from "./layout.ts";
-import { type Style, sameProps, styleProps } from "./style.ts";
+import {
+  type Style,
+  changesFrom,
+  namedIn,
+  sameProps,
+  styleProps,
+} from "./style.ts";
 import type { WidgetClass } from "./tree.ts";
 import type { Widget, WidgetId, WidgetView } from "./widget.ts";
 
@@ -55,9 +62,53 @@ export interface ElementOptions<Msg> {
    * no longer names keeps its value: name it with its default to reset
    * it. */
   readonly style?: Style;
+  /**
+   * Animates, with this transition, what would otherwise change at once
+   * when the view is reconciled:
+   *
+   * - The style's changes. Properties that cannot be animated, or
+   *   animate only between values of the same kind, such as gradients,
+   *   are still set at once, and so is the first view's style.
+   * - The values of its own that the widget moves on the display, such
+   *   as a slider's value.
+   * - The frames of the children that the widget places: on a column, a
+   *   row, a grid, or a stack, the children slide to their new places
+   *   when one is added, removed, or resized. A widget inside it that
+   *   has no transition of its own slides its children the same way. A
+   *   child's first frame is set at once, and so are all frames when the
+   *   viewport changes. In an array, a view takes over the widget in its
+   *   place, so nothing moves when views are reordered; give them keys
+   *   with `Keyed` to make their widgets slide.
+   */
+  readonly animate?: Transition;
+  /** When the widget is built, the properties that this style names
+   * start at its values, and animate to those of `style` with the
+   * transition given as `animate`: a widget that appears can grow,
+   * slide, or fade in. Only properties that `style` names too animate.
+   * To make a widget appear again, give its view a new key, so that a
+   * new widget is built. */
+  readonly enterFrom?: Style;
+  /** Makes each child that is added later enter from this style, such
+   * as faded and shrunk, with the transition given as `animate`, while
+   * the other children slide to make room. The children the widget is
+   * built with do not enter. Only the opacity and the transform are
+   * used; they play on a layer of the widget's own around the child, so
+   * the child's style is free to animate too. */
+  readonly itemsEnterFrom?: Style;
+  /** Makes each child that is removed leave to this style, as
+   * `itemsEnterFrom` makes it enter: its widget goes at once, so it no
+   * longer takes presses, and what it showed stays until the transition
+   * has played, while the other children already slide into its
+   * place. */
+  readonly itemsExitTo?: Style;
   /** The views of the widget's children: one view, or an array of
    * them. */
   readonly children?: View<Msg>;
+}
+
+/** Whether two styles that may be left out are the same. */
+function sameStyle(a: Style | undefined, b: Style | undefined): boolean {
+  return a === undefined || b === undefined ? a === b : sameProps(a, b);
 }
 
 /** One widget with its children, sizing, and style, made by `element`. */
@@ -104,12 +155,47 @@ function buildOne<Msg>(view: Element<Msg>, cx: Cx<Msg>): WidgetId {
   if (!isEmpty(styleProps(style))) {
     cx.setStyle(id, style);
   }
+  const { animate, enterFrom, itemsEnterFrom, itemsExitTo } = view.options;
+  if (animate) {
+    cx.widgets.setLayoutTransition(id, animate);
+  }
+  if (itemsEnterFrom !== undefined || itemsExitTo !== undefined) {
+    cx.setItemEffects(id, itemsEnterFrom, itemsExitTo);
+  }
+  if (enterFrom && animate) {
+    const to = namedIn(styleProps(style), enterFrom);
+    if (!isEmpty(to)) {
+      cx.animateFrom(id, namedIn(enterFrom, to), to, animate);
+    }
+  }
   const children: WidgetId[] = [];
   build(view.options.children, cx, children);
   if (children.length > 0) {
     cx.setChildren(id, children);
   }
   return id;
+}
+
+/** Gives widget `id` the style `style` in place of `previous`: at once,
+ * or with `transition` for the properties that can be animated. */
+function restyle<Msg>(
+  cx: Cx<Msg>,
+  id: WidgetId,
+  style: Style,
+  previous: Style,
+  transition: Transition | undefined,
+): void {
+  if (!transition) {
+    cx.setStyle(id, style);
+    return;
+  }
+  const [animated, set] = changesFrom(styleProps(style), previous);
+  if (!isEmpty(animated)) {
+    cx.animate(id, animated, transition);
+  }
+  if (!isEmpty(set)) {
+    cx.setStyle(id, set);
+  }
 }
 
 /** Makes widget `id`, which matches `previous`, and its descendants
@@ -122,18 +208,28 @@ function reconcileOne<Msg>(
 ): void {
   const kind = view.widget.constructor as WidgetClass<Widget<Msg>>;
   const widget = cx.get(cx.widgets.cast(kind, id));
+  const { sizing = Sizing.FIT, style = {}, animate } = view.options;
+  const before = previous.options;
   view.widget.reconcileWidget(
     previous.widget as never,
     widget as never,
-    undefined,
+    animate,
   );
-  const { sizing = Sizing.FIT, style = {} } = view.options;
-  const before = previous.options;
   if (!Sizing.same(sizing, before.sizing ?? Sizing.FIT)) {
     cx.setSizing(id, sizing);
   }
+  if (!sameTransition(animate, before.animate)) {
+    cx.widgets.setLayoutTransition(id, animate);
+  }
+  const { itemsEnterFrom, itemsExitTo } = view.options;
+  if (
+    !sameStyle(itemsEnterFrom, before.itemsEnterFrom) ||
+    !sameStyle(itemsExitTo, before.itemsExitTo)
+  ) {
+    cx.setItemEffects(id, itemsEnterFrom, itemsExitTo);
+  }
   if (!sameProps(style, before.style ?? {})) {
-    cx.setStyle(id, style);
+    restyle(cx, id, style, before.style ?? {}, animate);
   }
   const old = cx.widgets.children(id);
   const children: WidgetId[] = [];

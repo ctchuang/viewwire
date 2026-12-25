@@ -1,5 +1,6 @@
 // The timing of animations, and the values they pass through.
 
+import { LINEAR } from "./easing.ts";
 import type { Props } from "./props.ts";
 import type { CubicBezier } from "./values.ts";
 
@@ -41,6 +42,27 @@ export function checkTransition(transition: Transition): void {
   if (!Number.isInteger(plays) || plays < 1 || plays > MAX_U32) {
     throw new Error(`an animation plays at least once, not ${plays} times`);
   }
+}
+
+/** Whether two transitions time an animation the same way. */
+export function sameTransition(
+  a: Transition | undefined,
+  b: Transition | undefined,
+): boolean {
+  if (a === undefined || b === undefined) {
+    return a === b;
+  }
+  const curve = (transition: Transition) => {
+    const { x1, y1, x2, y2 } = transition.easing ?? LINEAR;
+    return [x1, y1, x2, y2].join();
+  };
+  return (
+    a.durationMs === b.durationMs &&
+    (a.delayMs ?? 0) === (b.delayMs ?? 0) &&
+    curve(a) === curve(b) &&
+    (a.plays ?? 1) === (b.plays ?? 1) &&
+    (a.autoreverse ?? false) === (b.autoreverse ?? false)
+  );
 }
 
 /** Whether `transition` plays once, without a delay and without
