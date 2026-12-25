@@ -3,7 +3,10 @@ import {
   type App,
   Button,
   Column,
+  type Commands,
+  KNOB_SIZE,
   Label,
+  Slider,
   type View,
   element,
   hex,
@@ -42,4 +45,68 @@ test("a bench taps what the display draws", () => {
   expect(() => bench.rectOf("Less")).toThrow('"Less" is not drawn');
   const [x, y, width, height] = bench.rectOf("More");
   expect(x >= 0 && y >= 0 && x + width <= 400 && y + height <= 300).toBe(true);
+});
+
+/** A slider and its value in percent, and a button that shows "Late"
+ * a second after it is tapped. */
+class Mixer implements App<number | "wait" | "late"> {
+  private value = 0;
+  private late = false;
+
+  update(
+    message: number | "wait" | "late",
+    commands: Commands<number | "wait" | "late">,
+  ): void {
+    if (message === "wait") {
+      commands.after(1000, "late");
+    } else if (message === "late") {
+      this.late = true;
+    } else {
+      this.value = message;
+    }
+  }
+
+  view(): View<number | "wait" | "late"> {
+    const colors = {
+      track: hex(0x333333),
+      fill: hex(0x0000ff),
+      knob: STYLE.text,
+    };
+    return element(new Column({ gap: 8 }), {
+      children: [
+        new Label(`${Math.round(this.value * 100)}%`),
+        element(
+          new Slider(this.value, colors, { onChange: (value) => value }),
+          {
+            sizing: { width: "fill", height: "fit" },
+          },
+        ),
+        new Button(this.late ? "Late" : "Wait", STYLE, { onTap: "wait" }),
+      ],
+    });
+  }
+}
+
+test("a bench drags what the display moves by itself", () => {
+  const bench = new Bench(new Mixer(), 400, 300);
+  const [, top, , height] = bench.rectOf("0%");
+  // The slider is under the label, as wide as the viewport.
+  const y = top + height + 8 + KNOB_SIZE / 2;
+  bench.drag([KNOB_SIZE / 2, y], [200, y]);
+  expect(bench.texts()[0]).toBe("50%");
+  // A press on the track puts the value there, with no movement.
+  bench.tap(400 - KNOB_SIZE / 2, y);
+  expect(bench.texts()[0]).toBe("100%");
+});
+
+test("a bench ticks the app, and lets what it waits for be over", () => {
+  const bench = new Bench(new Mixer(), 400, 300);
+  expect(bench.tickInterval()).toBeUndefined();
+  bench.tapText("Wait");
+  expect(bench.tickInterval()).toBeGreaterThan(0);
+  bench.tick();
+  expect(bench.texts()).toContain("Wait");
+  bench.expire();
+  expect(bench.texts()).toContain("Late");
+  expect(bench.tickInterval()).toBeUndefined();
 });

@@ -1,14 +1,23 @@
 // A bench for testing an app: the app in a session, connected to the
-// display's real scene, with a pointer to tap where things are drawn.
+// display's real scene, with a pointer to tap and drag where things are
+// drawn. The display follows the pointer by itself, as a real one does.
 // Apps import it as "viewwire/testing". It needs the scene compiled to
 // WebAssembly, which ../scripts/build-test-scene.sh builds.
 
 import { create, toBinary } from "@bufbuild/protobuf";
 import {
   DisplayToAppSchema,
+  GestureEvent_Phase,
   PointerEvent_Phase,
 } from "../gen/viewwire/v1/viewwire_pb.js";
-import { type IntoSceneGraphApp, Session } from "../src/index.ts";
+import {
+  ImperativeAdapter,
+  type IntoSceneGraphApp,
+  type SceneGraphApp,
+  Session,
+  ViewAdapter,
+  intoSceneGraphApp,
+} from "../src/index.ts";
 import { Display, type Drawn } from "./display.ts";
 
 export type { Drawn } from "./display.ts";
@@ -19,15 +28,23 @@ const PHASES = {
   up: PointerEvent_Phase.UP,
 } as const;
 
+const GESTURE_PHASES = {
+  began: GestureEvent_Phase.BEGAN,
+  changed: GestureEvent_Phase.CHANGED,
+  ended: GestureEvent_Phase.ENDED,
+} as const;
+
 export class Bench {
   readonly display = new Display();
+  private readonly app: SceneGraphApp;
   private readonly session: Session;
   /** The display's time, in milliseconds. */
   now = 0;
 
   /** Starts `app` on a display with a viewport of this size. */
   constructor(app: IntoSceneGraphApp, width = 800, height = 600) {
-    this.session = new Session(app);
+    this.app = intoSceneGraphApp(app);
+    this.session = new Session(this.app);
     const viewport = { case: "viewport" as const, value: { width, height } };
     this.send(create(DisplayToAppSchema, { body: viewport }));
     this.session.start();
@@ -52,15 +69,79 @@ export class Bench {
     }
   }
 
-  /** Reports the pointer at a point, over the layer the display finds
-   * there. */
+  /** Puts the pointer at a point, over the layer the display finds
+   * there. The display follows it by itself first, so looks begin and
+   * end and gesture values are dragged, and then reports it to the app,
+   * with the gesture values it changed. */
   pointer(phase: keyof typeof PHASES, x: number, y: number): void {
     const layerId = this.display.hitTest(x, y, this.now);
+    this.display.pointer(phase, 1, layerId, x, y, this.now);
     const pointer = { phase: PHASES[phase], pointerId: 1, x, y, layerId };
     this.send(
       create(DisplayToAppSchema, { body: { case: "pointer", value: pointer } }),
     );
+    for (const event of this.display.takeGestureEvents()) {
+      const { layer: layerId, value, span } = event;
+      const gesture = {
+        phase: GESTURE_PHASES[event.phase],
+        layerId,
+        value,
+        span,
+      };
+      this.send(
+        create(DisplayToAppSchema, {
+          body: { case: "gesture", value: gesture },
+        }),
+      );
+    }
     this.sync();
+  }
+
+  /** Presses at one point, moves through `steps` points on the way to
+   * another, and releases there, letting `ms` pass after each event:
+   * slowly enough, by default, that nothing is flung. */
+  drag(
+    from: readonly [x: number, y: number],
+    to: readonly [x: number, y: number],
+    steps = 2,
+    ms = 100,
+  ): void {
+    const at = (step: number): [number, number] => [
+      from[0] + ((to[0] - from[0]) * step) / steps,
+      from[1] + ((to[1] - from[1]) * step) / steps,
+    ];
+    this.pointer("down", ...from);
+    for (let step = 1; step <= steps; step += 1) {
+      this.now += ms;
+      this.pointer("move", ...at(step));
+    }
+    this.now += ms;
+    this.pointer("up", ...to);
+    this.now += ms;
+  }
+
+  /** Ticks the app once, as its host does every `tickInterval`. */
+  tick(): void {
+    this.session.tick();
+    this.sync();
+  }
+
+  /** How often the app wants to be ticked, in milliseconds, if at all. */
+  tickInterval(): number | undefined {
+    return this.session.tickInterval();
+  }
+
+  /** Lets what the app waits for in real time be over, and ticks it: the
+   * timers of an app made of views fire, and what removed widgets left
+   * behind to play their exits goes. An app of layers is only ticked. */
+  expire(): void {
+    if (this.app instanceof ImperativeAdapter) {
+      this.app.expireExits();
+      if (this.app.app instanceof ViewAdapter) {
+        this.app.app.expireTimers();
+      }
+    }
+    this.tick();
   }
 
   /** Presses and releases at a point, then lets `ms` pass. */
