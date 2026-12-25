@@ -1,0 +1,186 @@
+// What a widget is, and what it is given by the tree that holds it.
+
+import type { LayerId } from "../layer-id.ts";
+import type { SceneProxy } from "../scene-proxy.ts";
+import type { Rect } from "../values.ts";
+import type { Constraints, Size, Sizing } from "./layout.ts";
+
+/**
+ * Something on screen: the type every widget implements.
+ *
+ * A widget owns one root layer, which the tree creates, and may create
+ * more layers under it to draw itself. The tree makes the root layers of
+ * the widget's children the children of its root layer, and sets every
+ * frame. `Msg` is the type of the messages that the widget sends to its
+ * app; a widget that sends none is a `Widget<never>`, which fits every
+ * app. Only `measure` is required.
+ */
+export interface Widget<Msg> {
+  /** Called once, when the widget joins a tree, with its root layer: the
+   * time to give the layer the widget's content. */
+  mount?: (ui: SceneProxy, layer: LayerId) => void;
+
+  /** Whether the widget takes a share of the space left over along a row
+   * or a column, as if it filled that axis, while fitting its content
+   * across. A spacer does. */
+  flexible?: () => boolean;
+
+  /** Returns the widget's size within `constraints`, measuring its
+   * children through `cx` as it needs. A size outside the constraints is
+   * brought within them. */
+  measure: (cx: LayoutCx, constraints: Constraints) => Size;
+
+  /** Places the children within `size`, the size that `measure` gave,
+   * through `cx`. A widget without children needs none. */
+  place?: (cx: LayoutCx, size: Size) => void;
+
+  /** How often the widget wants `tick`, in milliseconds, if at all. The
+   * tree ticks every widget that wants it at the shortest interval any
+   * of them asks for, so a widget may be ticked more often. */
+  tickInterval?: () => number | undefined;
+
+  /** Called regularly while `tickInterval` gives an interval. */
+  tick?: (cx: EventCx<Msg>) => void;
+
+  /** Called when the widget is removed, before its layers are: the time
+   * to clean up what the tree does not know about, such as layers the
+   * widget made outside its root layer. */
+  unmount?: (ui: SceneProxy) => void;
+
+  /** Returns the widget borrowed from its tree, with the methods that
+   * change this kind of widget: a class that extends `WidgetMut`, made
+   * from `borrowed`. `Widgets.get` returns it. Without it, `Widgets.get`
+   * returns a plain `WidgetMut`. */
+  edit?: (borrowed: Borrowed<never>) => unknown;
+}
+
+declare const brand: unique symbol;
+declare const kind: unique symbol;
+
+/** Identifies a widget in its tree. IDs are never reused. */
+export type WidgetId = number & { readonly [brand]: "WidgetId" };
+
+/** A widget's ID that remembers the widget's type, to get the widget
+ * back with `Widgets.get`. It is a `WidgetId` too, and goes wherever one
+ * does. */
+export type WidgetRef<T> = WidgetId & { readonly [kind]: () => T };
+
+/** What the tree records of a widget. Only for the library's own use. */
+export interface Node<Msg> {
+  readonly widget: Widget<Msg>;
+  readonly layer: LayerId;
+  parent: WidgetId | undefined;
+  children: WidgetId[];
+  sizing: Sizing;
+  /** What `Widget.flexible` returned. */
+  readonly flexible: boolean;
+  /** Whether the widget changed since it was last laid out. Every
+   * ancestor of a dirty widget is dirty too. */
+  dirty: boolean;
+  /** The constraints the widget was last measured within, and its size. */
+  measured: readonly [Constraints, Size] | undefined;
+  /** The frame last given to the root layer. */
+  frame: Rect;
+  /** Whether the widget has been given a frame since it joined its
+   * parent. Its first frame is set at once. */
+  placed: boolean;
+}
+
+/** What a tree lets the objects it hands to widgets and apps do. Only
+ * for the library's own use. */
+export interface Tree {
+  node(id: WidgetId): Node<unknown>;
+  markDirty(id: WidgetId): void;
+}
+
+/** A widget in its tree, as `Widget.edit` receives it, to make a
+ * `WidgetMut` from. */
+export interface Borrowed<T> {
+  readonly tree: Tree;
+  readonly ui: SceneProxy;
+  readonly id: WidgetRef<T>;
+}
+
+/** What `Widgets.get` returns for a widget of type `T`: what its `edit`
+ * makes, or a plain `WidgetMut`. */
+export type Editor<T> = T extends { edit: (borrowed: never) => infer E }
+  ? E
+  : WidgetMut<T>;
+
+/** What a widget can do while it is laid out. */
+export class LayoutCx {
+  constructor(
+    private readonly tree: Tree,
+    /** The layers, for a widget that draws itself with its own. */
+    readonly ui: SceneProxy,
+    private readonly id: WidgetId,
+  ) {}
+
+  /** The widget's root layer. */
+  get layer(): LayerId {
+    return this.tree.node(this.id).layer;
+  }
+}
+
+/** What a widget can do while it handles an event. */
+export class EventCx<Msg> {
+  constructor(
+    private readonly tree: Tree,
+    /** Takes what the widget sends. A property, and not a method, so
+     * that a context for one type of message is not taken for another's. */
+    private readonly deliver: (message: Msg) => void,
+    /** The layers, for a widget that draws itself with its own. */
+    readonly ui: SceneProxy,
+    private readonly id: WidgetId,
+  ) {}
+
+  /** Sends a message to the app, which the call that passed the event to
+   * the widgets returns. */
+  send(message: Msg): void {
+    this.deliver(message);
+  }
+
+  /** The widget's root layer. */
+  get layer(): LayerId {
+    return this.tree.node(this.id).layer;
+  }
+
+  /** Lays the widget out again at the next `Widgets.layout`. */
+  requestLayout(): void {
+    this.tree.markDirty(this.id);
+  }
+}
+
+/**
+ * A widget borrowed from its tree, to read or change it.
+ *
+ * Each kind of widget extends it with its own methods, which change its
+ * layers through `ui` and call `requestLayout` when its size may have
+ * changed, and returns that from `Widget.edit`.
+ */
+export class WidgetMut<T> {
+  private readonly tree: Tree;
+  /** The layers, to change those of the widget. */
+  readonly ui: SceneProxy;
+  private readonly id: WidgetRef<T>;
+
+  constructor(borrowed: Borrowed<T>) {
+    this.tree = borrowed.tree;
+    this.ui = borrowed.ui;
+    this.id = borrowed.id;
+  }
+
+  get widget(): T {
+    return this.tree.node(this.id).widget as T;
+  }
+
+  /** The widget's root layer. */
+  get layer(): LayerId {
+    return this.tree.node(this.id).layer;
+  }
+
+  /** Lays the widget out again at the next `Widgets.layout`. */
+  requestLayout(): void {
+    this.tree.markDirty(this.id);
+  }
+}
