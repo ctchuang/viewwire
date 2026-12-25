@@ -3,12 +3,15 @@
 import { type MessageInitShape, create } from "@bufbuild/protobuf";
 import {
   type LayerProperties,
+  SetGestureValue_Axis,
+  SetGestureValue_Tap,
   type Operation,
   OperationSchema,
   type Transaction,
   TransactionSchema,
 } from "../gen/viewwire/v1/viewwire_pb.js";
 import { Keyframes, type Transition, checkTransition } from "./animation.ts";
+import type { GestureValue } from "./gesture.ts";
 import type { LayerId } from "./layer-id.ts";
 import { type Look, lookMessage } from "./look.ts";
 import { type Props, isEmpty, propsMessage, setTheSame } from "./props.ts";
@@ -256,6 +259,45 @@ export class SceneProxy {
         layerId: id,
         hover: hover && lookMessage(hover),
         pressed: pressed && lookMessage(pressed),
+      },
+    });
+  }
+
+  /** Puts a gesture value on layer `handle`: a pointer that goes down on
+   * it or a descendant drags the value along an axis, on the display and
+   * without a round trip, and the bound layers follow. The app hears it
+   * through `SceneGraphApp.gesture`. Replaces the handle's earlier
+   * gesture value; the value given is shown unless a pointer is dragging
+   * it. */
+  setGestureValue(handle: LayerId, gesture: GestureValue): void {
+    const state = gesture.state;
+    this.node(handle);
+    for (const binding of state.bindings) {
+      this.node(binding.layer);
+    }
+    this.push({
+      case: "setGestureValue",
+      value: {
+        layerId: handle,
+        axis: state.vertical ? SetGestureValue_Axis.Y : SetGestureValue_Axis.X,
+        start: state.start,
+        end: state.end,
+        value: state.value,
+        bindings: state.bindings.map((binding) => ({
+          layerId: binding.layer,
+          atStart: propsMessage(binding.atStart),
+          atEnd: propsMessage(binding.atEnd),
+        })),
+        relative: state.relative,
+        snapPoints: [...state.snapPoints],
+        tap: state.tapToNext
+          ? SetGestureValue_Tap.NEXT_SNAP_POINT
+          : SetGestureValue_Tap.NEAREST,
+        transitionMs: state.transition?.durationMs ?? 0,
+        transitionEasing: state.transition?.easing,
+        decelerationRate: state.decelerationRate,
+        wheel: state.wheel,
+        rubberBand: state.rubberBand,
       },
     });
   }

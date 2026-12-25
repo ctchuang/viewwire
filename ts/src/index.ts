@@ -17,6 +17,7 @@ export {
   radialGradient,
   shadow,
 } from "./effects.ts";
+export { Deceleration, type GestureBinding, GestureValue } from "./gesture.ts";
 export { LayerId } from "./layer-id.ts";
 export { Look } from "./look.ts";
 export type { Props } from "./props.ts";
