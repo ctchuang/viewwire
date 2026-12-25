@@ -1,9 +1,11 @@
 // The widget tree of one app.
 
 import type { LayerId } from "../layer-id.ts";
+import type { Transition } from "../animation.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import { type Rect, rect } from "../values.ts";
 import { Constraints, type Size, Sizing, size } from "./layout.ts";
+import { type Style, styleProps } from "./style.ts";
 import {
   type Borrowed,
   type Editor,
@@ -236,6 +238,22 @@ export class Widgets<Msg> {
     return this.node(id).frame;
   }
 
+  /** The widget's frame in the viewport, through the frames of its
+   * ancestors but not their transforms. */
+  frameInViewport(id: WidgetId): Rect {
+    const frame = this.node(id).frame;
+    let [x, y] = [frame.x, frame.y];
+    for (
+      let current = this.node(id).parent;
+      current !== undefined;
+      current = this.node(current).parent
+    ) {
+      x += this.node(current).frame.x;
+      y += this.node(current).frame.y;
+    }
+    return rect(x, y, frame.width, frame.height);
+  }
+
   parent(id: WidgetId): WidgetId | undefined {
     return this.node(id).parent;
   }
@@ -256,6 +274,38 @@ export class Widgets<Msg> {
 
   get isEmpty(): boolean {
     return this.nodes.size === 0;
+  }
+
+  /** Sets the widget's style at once, cancelling animations of the
+   * properties it sets. */
+  setStyle(ui: SceneProxy, id: WidgetId, style: Style): void {
+    ui.set(this.layer(id), styleProps(style));
+  }
+
+  /** Animates the widget from its current style to `to`. */
+  animate(
+    ui: SceneProxy,
+    id: WidgetId,
+    to: Style,
+    transition: Transition,
+  ): void {
+    ui.animate(this.layer(id), styleProps(to), transition);
+  }
+
+  /** Animates the widget from `from` to `to`. */
+  animateFrom(
+    ui: SceneProxy,
+    id: WidgetId,
+    from: Style,
+    to: Style,
+    transition: Transition,
+  ): void {
+    ui.animateFrom(
+      this.layer(id),
+      styleProps(from),
+      styleProps(to),
+      transition,
+    );
   }
 
   /** Lays out the widgets that changed, giving the root exactly the
