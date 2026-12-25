@@ -80,6 +80,12 @@ function same(a: Props, b: Props, key: keyof Props): boolean {
   return equals(LayerPropertiesSchema, message(a), message(b));
 }
 
+/** Whether two sets of properties name the same properties, with the
+ * same values. */
+export function sameProps(a: Props, b: Props): boolean {
+  return ALL.every((key) => same(a, b, key));
+}
+
 /**
  * What changes from `previous` to `style`, as two sets of properties:
  * those to animate, and those to set at once. A property is set at once

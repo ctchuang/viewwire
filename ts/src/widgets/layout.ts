@@ -190,6 +190,11 @@ export const Sizing = {
     return { width, height };
   },
 
+  /** Whether two sizings ask for the same. */
+  same(a: Sizing, b: Sizing): boolean {
+    return a.width === b.width && a.height === b.height;
+  },
+
   /** The constraints a widget measures itself within, given its
    * parent's. */
   apply(sizing: Sizing, constraints: Constraints): Constraints {

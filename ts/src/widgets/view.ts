@@ -8,7 +8,8 @@
 // hand, so no change of state can leave the screen out of date.
 //
 // The widgets themselves are the descriptions: a `Label` is a view of one
-// label. An array of views is a view of all their widgets, in order, and
+// label. `element` gives any of them children, a sizing, and a style. An
+// array of views is a view of all their widgets, in order, and
 // `undefined` and `false` are views of no widget, for what is shown only
 // sometimes.
 //
@@ -19,7 +20,10 @@
 // `view` and its messages are plain values. "Reconcile" is React's word
 // for making the retained tree match.
 
+import { isEmpty } from "../props.ts";
 import type { Cx } from "./app.ts";
+import { Sizing } from "./layout.ts";
+import { type Style, sameProps, styleProps } from "./style.ts";
 import type { WidgetClass } from "./tree.ts";
 import type { Widget, WidgetId, WidgetView } from "./widget.ts";
 
@@ -41,11 +45,111 @@ import type { Widget, WidgetId, WidgetView } from "./widget.ts";
  * the middle changes every widget after it.
  */
 export type View<Msg> =
-  WidgetView<Msg> | readonly View<Msg>[] | undefined | false;
+  WidgetView<Msg> | Element<Msg> | readonly View<Msg>[] | undefined | false;
+
+/** What `element` gives a widget; what is left out is as in the widget
+ * alone, which fits its content and has no children. */
+export interface ElementOptions<Msg> {
+  readonly sizing?: Sizing;
+  /** The style of the widget's root layer. A property that a later view
+   * no longer names keeps its value: name it with its default to reset
+   * it. */
+  readonly style?: Style;
+  /** The views of the widget's children: one view, or an array of
+   * them. */
+  readonly children?: View<Msg>;
+}
+
+/** One widget with its children, sizing, and style, made by `element`. */
+export class Element<Msg> {
+  constructor(
+    readonly widget: WidgetView<Msg>,
+    readonly options: ElementOptions<Msg>,
+  ) {}
+}
+
+/**
+ * A view of the widget that `widget` describes, with what `options` give
+ * it: its children, a sizing, and a style.
+ *
+ * The messages its widgets may send are those of the view it becomes a
+ * part of, such as what an app's `view` returns. Where nothing says, as
+ * for a view kept in a variable, name them: `element<Msg>(...)`.
+ */
+export function element<Msg = never>(
+  widget: WidgetView<NoInfer<Msg>>,
+  options: ElementOptions<NoInfer<Msg>> = {},
+): Element<Msg> {
+  return new Element(widget, options);
+}
 
 /** Whether `view` describes several views in a row. */
 function isList<Msg>(view: View<Msg>): view is readonly View<Msg>[] {
   return Array.isArray(view);
+}
+
+/** The view of one widget as an element: itself, or the widget with
+ * nothing given to it. */
+function alone<Msg>(view: WidgetView<Msg> | Element<Msg>): Element<Msg> {
+  return view instanceof Element ? view : new Element(view, {});
+}
+
+/** Makes the widget of `view` and its descendants, and returns it. */
+function buildOne<Msg>(view: Element<Msg>, cx: Cx<Msg>): WidgetId {
+  const { sizing = Sizing.FIT, style = {} } = view.options;
+  const id = cx.add(view.widget.makeWidget());
+  if (!Sizing.same(sizing, Sizing.FIT)) {
+    cx.setSizing(id, sizing);
+  }
+  if (!isEmpty(styleProps(style))) {
+    cx.setStyle(id, style);
+  }
+  const children: WidgetId[] = [];
+  build(view.options.children, cx, children);
+  if (children.length > 0) {
+    cx.setChildren(id, children);
+  }
+  return id;
+}
+
+/** Makes widget `id`, which matches `previous`, and its descendants
+ * match `view`, which describes a widget of the same class. */
+function reconcileOne<Msg>(
+  view: Element<Msg>,
+  previous: Element<Msg>,
+  cx: Cx<Msg>,
+  id: WidgetId,
+): void {
+  const kind = view.widget.constructor as WidgetClass<Widget<Msg>>;
+  const widget = cx.get(cx.widgets.cast(kind, id));
+  view.widget.reconcileWidget(
+    previous.widget as never,
+    widget as never,
+    undefined,
+  );
+  const { sizing = Sizing.FIT, style = {} } = view.options;
+  const before = previous.options;
+  if (!Sizing.same(sizing, before.sizing ?? Sizing.FIT)) {
+    cx.setSizing(id, sizing);
+  }
+  if (!sameProps(style, before.style ?? {})) {
+    cx.setStyle(id, style);
+  }
+  const old = cx.widgets.children(id);
+  const children: WidgetId[] = [];
+  reconcile(
+    view.options.children,
+    before.children,
+    cx,
+    old[Symbol.iterator](),
+    children,
+  );
+  if (
+    children.length !== old.length ||
+    children.some((child, index) => child !== old[index])
+  ) {
+    cx.setChildren(id, children);
+  }
 }
 
 /** How many widgets the view describes, not counting their
@@ -71,7 +175,7 @@ function build<Msg>(view: View<Msg>, cx: Cx<Msg>, widgets: WidgetId[]): void {
     }
     return;
   }
-  widgets.push(cx.add(view.makeWidget()));
+  widgets.push(buildOne(alone(view), cx));
 }
 
 /** The next of the widgets of a previous view. */
@@ -92,6 +196,20 @@ function remove<Msg>(
   for (let left = count(gone); left > 0; left -= 1) {
     cx.remove(next(old));
   }
+}
+
+/** The two views as elements, if both describe one widget, of the same
+ * class. */
+function sameClass<Msg>(
+  view: View<Msg>,
+  previous: View<Msg>,
+): [now: Element<Msg>, before: Element<Msg>] | undefined {
+  if (!view || !previous || isList(view) || isList(previous)) {
+    return undefined;
+  }
+  const [now, before] = [alone(view), alone(previous)];
+  const same = now.widget.constructor === before.widget.constructor;
+  return same ? [now, before] : undefined;
 }
 
 /**
@@ -118,17 +236,12 @@ function reconcile<Msg>(
     for (const gone of previous.slice(view.length)) {
       remove(gone, cx, old);
     }
-  } else if (
-    view &&
-    previous &&
-    !isList(view) &&
-    !isList(previous) &&
-    view.constructor === previous.constructor
-  ) {
+    return;
+  }
+  const same = sameClass(view, previous);
+  if (same) {
     const id = next(old);
-    const kind = view.constructor as WidgetClass<Widget<Msg>>;
-    const widget = cx.get(cx.widgets.cast(kind, id));
-    view.reconcileWidget(previous as never, widget as never, undefined);
+    reconcileOne(...same, cx, id);
     widgets.push(id);
   } else {
     // A view of another kind: its widgets are replaced.

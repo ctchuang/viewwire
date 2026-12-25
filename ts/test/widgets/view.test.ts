@@ -3,9 +3,11 @@ import { SceneProxy, hex } from "../../src/index.ts";
 import { Cx } from "../../src/widgets/app.ts";
 import { Button } from "../../src/widgets/button.ts";
 import { Label } from "../../src/widgets/label.ts";
+import { Sizing } from "../../src/widgets/layout.ts";
 import { Row, Spacer } from "../../src/widgets/linear.ts";
+import { Stack } from "../../src/widgets/stack.ts";
 import { Widgets } from "../../src/widgets/tree.ts";
-import { View } from "../../src/widgets/view.ts";
+import { View, element } from "../../src/widgets/view.ts";
 import type { Widget, WidgetId, WidgetRef } from "../../src/widgets/widget.ts";
 
 const STYLE = {
@@ -156,4 +158,79 @@ test("reconciling needs the widgets of the previous view", () => {
   expect(() =>
     View.reconcile(view, view, cx, none[Symbol.iterator](), []),
   ).toThrow("a view's widget exists");
+});
+
+/** The frames, relative to their parents, of the widgets `ids`. */
+function frames(shown: Shown, ids: readonly WidgetId[]): number[][] {
+  shown.cx.widgets.layout(shown.cx.ui);
+  return ids.map((id) => {
+    const { x, y, width, height } = shown.cx.frame(id);
+    return [x, y, width, height];
+  });
+}
+
+test("an element gives a widget children, a sizing, and a style", () => {
+  const shown = new Shown();
+  const view = (color: number, wide: boolean, rows: string[]) =>
+    element<string>(new Row({ gap: 2 }), {
+      sizing: wide ? Sizing.FILL : Sizing.fixed(100, 50),
+      style: { backgroundColor: hex(color), opacity: 0.5 },
+      children: [
+        rows.map((row) => new Label(row)),
+        element(new Stack(), { sizing: Sizing.fixed(10, 10) }),
+      ],
+    });
+  shown.show(view(0xff0000, false, ["a"]));
+  const row = shown.id(0);
+  shown.cx.setRoot(row);
+  const { widgets } = shown.cx;
+  const children = widgets.children(row);
+  expect(children).toHaveLength(2);
+  expect(widgets.sizing(row)).toEqual(Sizing.fixed(100, 50));
+  expect(frames(shown, children)[1]).toEqual([11, 295, 10, 10]);
+  expect(shown.cx.ui.takeTransaction()).toBeDefined();
+
+  // The same view changes nothing; another style is set, whole.
+  expect(shown.show(view(0xff0000, false, ["a"]))).toBe(0);
+  expect(shown.show(view(0x00ff00, false, ["a"]))).toBe(1);
+  // Another sizing reaches the tree, and a new child joins the others.
+  expect(shown.show(view(0x00ff00, true, ["a", "b"]))).toBeGreaterThan(0);
+  expect(shown.ids).toEqual([row]);
+  expect(widgets.sizing(row)).toEqual(Sizing.FILL);
+  const after = widgets.children(row);
+  expect([after[0], after[2]]).toEqual([...children]);
+  expect(frames(shown, after)[2]).toEqual([22, 295, 10, 10]);
+});
+
+test("a widget alone is an element with nothing given to it", () => {
+  const shown = new Shown();
+  shown.show(new Row());
+  const row = shown.id(0);
+  shown.show(element(new Row(), { children: new Label("a") }));
+  expect(shown.ids).toEqual([row]);
+  expect(shown.cx.widgets.children(row)).toHaveLength(1);
+  shown.show(new Row({ gap: 4 }));
+  expect(shown.ids).toEqual([row]);
+  expect(shown.cx.widgets.children(row)).toEqual([]);
+  expect(shown.cx.widgets.length).toBe(1);
+});
+
+test("an element sends only messages its app takes", () => {
+  const view = (): View<"more"> =>
+    element(new Row(), {
+      children: [
+        new Button("+", STYLE, { onTap: "more" }),
+        // @ts-expect-error: this button would send a message the app lacks.
+        new Button("-", STYLE, { onTap: "less" }),
+        // @ts-expect-error: and so would this one, further down.
+        element(new Row(), { children: new Button("-", STYLE, { onTap: 1 }) }),
+      ],
+    });
+  // Where nothing says what the app takes, the element sends nothing.
+  const quiet = element(new Row(), { children: new Label("a") });
+  // @ts-expect-error: so a button that sends needs the messages named.
+  element(new Row(), { children: new Button("+", STYLE, { onTap: "more" }) });
+  const named = element<"more">(new Button("+", STYLE, { onTap: "more" }));
+  const views: View<"more"> = [view(), quiet, named];
+  expect(View.count(views)).toBe(3);
 });
