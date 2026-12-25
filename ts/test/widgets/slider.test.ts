@@ -6,8 +6,12 @@ import {
   type SliderStyle,
 } from "../../src/widgets/slider.ts";
 import { Stack } from "../../src/widgets/stack.ts";
+import type { App } from "../../src/widgets/view-adapter.ts";
+import { type View, element } from "../../src/widgets/view.ts";
 import type { WidgetRef } from "../../src/widgets/widget.ts";
 import { Gestures } from "./gestures.ts";
+import { A_SECOND } from "./harness.ts";
+import { Running } from "./model.ts";
 
 const STYLE: SliderStyle = {
   track: hex(0x444444),
@@ -143,4 +147,49 @@ test("a slider sends only messages its app takes", () => {
   const quiet: Slider<never> = new Slider(2, STYLE);
   expect(quiet.value).toBe(1);
   expect(harness.widgets.add(harness.ui, quiet)).toBeGreaterThan(0);
+});
+
+/** A slider whose value the app sets, gliding to it. */
+class Gliding implements App<number> {
+  value = 0;
+  style = STYLE;
+
+  update(value: number): void {
+    this.value = value;
+  }
+
+  view(): View<number> {
+    const onChange = (value: number) => value;
+    const slider = new Slider(this.value, this.style, { onChange });
+    return element(slider, { animate: A_SECOND });
+  }
+}
+
+test("an animated view glides the knob to the value the app sets", () => {
+  const running = new Running<number, Gliding>(new Gliding());
+  const knobX = (now: number) => {
+    const drawn = running.display.draw(now);
+    return drawn.find(({ color }) => color?.[0] === 1)?.rect?.[0] ?? NaN;
+  };
+  expect(knobX(0)).toBe(0);
+  // The same view changes nothing.
+  expect(running.tick()).toBe(false);
+
+  running.state.value = 1;
+  running.tick();
+  const end = knobX(1000);
+  expect(end).toBeGreaterThan(0);
+  expect(Math.abs(knobX(500) - end / 2)).toBeLessThan(0.5);
+});
+
+test("a slider's description makes a slider like it", () => {
+  const onChange = (value: number) => value;
+  const view = new Slider(0.5, STYLE, { onChange });
+  const made = view.makeWidget();
+  expect(made).not.toBe(view);
+  expect([made.value, made.style, made.onChange]).toEqual([
+    0.5,
+    STYLE,
+    onChange,
+  ]);
 });

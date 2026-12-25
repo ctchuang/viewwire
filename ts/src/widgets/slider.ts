@@ -6,16 +6,16 @@ import { shadow } from "../effects.ts";
 import { GestureValue, gestureTransition } from "../gesture.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
-import { type Color, rect, rgba } from "../values.ts";
+import { type Color, rect, rgba, sameColor } from "../values.ts";
 import { Constraints, type Size, larger, size } from "./layout.ts";
 import {
   type Borrowed,
   type EventCx,
   type LayoutCx,
   type Response,
-  type Widget,
   WidgetMut,
   type WidgetPointer,
+  type WidgetView,
 } from "./widget.ts";
 
 /** Colors of a slider. */
@@ -64,7 +64,7 @@ function clamped(value: number): number {
  * with the finger by itself, without waiting for the app, and tells the
  * app the value as it changes.
  */
-export class Slider<Msg> implements Widget<Msg> {
+export class Slider<Msg> implements WidgetView<Msg> {
   readonly onChange: ((value: number) => Msg) | undefined;
   private current: number;
   private colors: SliderStyle;
@@ -220,6 +220,41 @@ export class Slider<Msg> implements Widget<Msg> {
 
   edit(borrowed: Borrowed<Slider<Msg>>): SliderMut<Msg> {
     return new SliderMut(borrowed);
+  }
+
+  makeWidget(): Slider<Msg> {
+    return new Slider(this.value, this.style, { onChange: this.onChange });
+  }
+
+  /**
+   * The widget takes the value of the app's state. The display moves the
+   * widget's value first and the state follows with each message, so the
+   * two agree unless the app chose another value.
+   *
+   * With a transition, the knob glides to a value the app chose, and the
+   * colors change with the transition too.
+   */
+  reconcileWidget(
+    previous: Slider<Msg>,
+    widget: SliderMut<Msg>,
+    transition: Transition | undefined,
+  ): void {
+    const { value, style } = this;
+    const keys = ["track", "fill", "knob"] as const;
+    const restyled = keys.some(
+      (key) => !sameColor(style[key], previous.style[key]),
+    );
+    if (transition) {
+      widget.animateValue(value, transition);
+    } else {
+      widget.setValue(value);
+    }
+    if (restyled && transition) {
+      widget.animateStyle(style, transition);
+    } else if (restyled) {
+      widget.setStyle(style);
+    }
+    widget.setOnChange(this.onChange);
   }
 }
 
