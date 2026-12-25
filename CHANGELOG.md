@@ -9,6 +9,14 @@ a one-line summary.
 
 ## [Unreleased]
 
+### Added
+
+- The layer level of the app-side library in TypeScript, in `ts/`, ported
+  from `viewwire-sdk`: `SceneProxy` with properties, animations, looks,
+  and gesture values, `Session`, `SceneGraphApp`, and `serveOnStdin`,
+  which runs an app on the socket that is its standard input, on Bun or
+  Node. The widgets are not ported yet.
+
 ## [0.3.0] - 2026-12-26
 
 Apps can run as processes of their own, and the demo server, its
