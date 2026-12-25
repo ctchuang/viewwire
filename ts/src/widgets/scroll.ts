@@ -1,7 +1,8 @@
 // Scroll views: a part of some content, which the display scrolls.
 
+import type { Transition } from "../animation.ts";
 import type { GestureEvent } from "../app.ts";
-import { Deceleration, GestureValue } from "../gesture.ts";
+import { Deceleration, GestureValue, gestureTransition } from "../gesture.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import { DRAG_SLOP } from "./drag.ts";
@@ -13,11 +14,13 @@ import {
   size,
 } from "./layout.ts";
 import {
+  type Borrowed,
   type EventCx,
   type LayoutCx,
   type Response,
   type WidgetPointer,
-  type Widget,
+  type WidgetView,
+  WidgetMut,
 } from "./widget.ts";
 
 declare const brand: unique symbol;
@@ -66,13 +69,23 @@ function within(value: number, most: number): number {
  * is not shown. A press on the content goes to it as usual, unless the
  * pointer moves beyond `DRAG_SLOP` along the axis, which makes it a
  * scroll: the content's widgets then get a cancellation.
+ *
+ * As a view, it describes only the axis and its ID: where the content is
+ * scrolled is the widget's, moved by the display, and stays when the
+ * view is reconciled. The app scrolls it with a command,
+ * `Commands.scrollTo`, which finds it by the ID given as `id`.
  */
-export class ScrollView implements Widget<never> {
+export class ScrollView implements WidgetView<never> {
   /** `"vertical"` for a view that scrolls up and down, `"horizontal"`
    * for one that scrolls left and right. */
   readonly axis: "vertical" | "horizontal";
   /** The ID the view was given, if any. */
   readonly scrollId: ScrollId | undefined;
+  /** Where the app asked to scroll to, and how, until the next layout,
+   * which knows how far the content can be scrolled. */
+  private target: [offset: number, glide: Transition | undefined] | undefined;
+  /** How the offset sent next moves there, if not at once. */
+  private glide: Transition | undefined;
   private scrolled = 0;
   private reach = 0;
   private layer: LayerId | undefined;
@@ -137,7 +150,8 @@ export class ScrollView implements Widget<never> {
       .wheel()
       .rubberBand(length)
       .bind(content, shift(0), shift(-reach));
-    ui.setGestureValue(layer, gesture);
+    const { glide } = this;
+    ui.setGestureValue(layer, glide ? gesture.transition(glide) : gesture);
   }
 
   mount(ui: SceneProxy, layer: LayerId): void {
@@ -171,8 +185,14 @@ export class ScrollView implements Widget<never> {
     cx.place(content, 0, 0);
     this.length = this.along(size);
     this.reach = larger(this.along(cx.size(content)) - this.length, 0);
+    if (this.target) {
+      [this.scrolled, this.glide] = this.target;
+      this.target = undefined;
+    }
     this.scrolled = within(this.scrolled, this.reach);
     this.send(cx.ui, cx.childLayer(content));
+    // Only the offset asked for glides, not a later one.
+    this.glide = undefined;
   }
 
   intercept(_cx: EventCx<never>, event: WidgetPointer): boolean {
@@ -211,6 +231,64 @@ export class ScrollView implements Widget<never> {
     if (this.sent) {
       // What the display has already: no need to send it back.
       this.sent[2] = this.scrolled;
+    }
+  }
+
+  /** Asks to scroll to `offset` at the next layout. Only for the
+   * library's own use: see `ScrollViewMut`. */
+  aim(offset: number, glide: Transition | undefined): void {
+    this.target = [offset, glide];
+  }
+
+  /** Scrolls back to the start along another axis. Only for the
+   * library's own use: a view does it when it is reconciled. */
+  turn(axis: "vertical" | "horizontal"): void {
+    (this as { axis: string }).axis = axis;
+    this.scrolled = 0;
+    this.sent = undefined;
+    this.presses.clear();
+  }
+
+  edit(borrowed: Borrowed<ScrollView>): ScrollViewMut {
+    return new ScrollViewMut(borrowed);
+  }
+
+  makeWidget(): ScrollView {
+    return new ScrollView(this.axis, { id: this.scrollId });
+  }
+
+  /** Keeps the offset, unless the axis changed, which scrolls back to
+   * the start. */
+  reconcileWidget(_previous: ScrollView, widget: ScrollViewMut): void {
+    widget.follow(this);
+  }
+}
+
+/** A scroll view borrowed from its tree, to change it. */
+export class ScrollViewMut extends WidgetMut<ScrollView> {
+  /** Scrolls to `offset` logical pixels from the start, within the
+   * range, unless a finger holds the content. It happens at the next
+   * layout, so that the offset can lie in content added just before. */
+  scrollTo(offset: number): void {
+    this.widget.aim(offset, undefined);
+    this.requestLayout();
+  }
+
+  /** Like `scrollTo`, but the display moves the content there with
+   * `transition`, from wherever it is. Only the transition's duration
+   * and easing are used. */
+  glideTo(offset: number, transition: Transition): void {
+    this.widget.aim(offset, gestureTransition(transition));
+    this.requestLayout();
+  }
+
+  /** Takes the ID and the axis of `view`, a description. Only for the
+   * library's own use. */
+  follow(view: ScrollView): void {
+    this.state.scrollId = view.scrollId;
+    if (this.widget.axis !== view.axis) {
+      this.widget.turn(view.axis);
+      this.requestLayout();
     }
   }
 }

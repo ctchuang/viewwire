@@ -182,3 +182,50 @@ test("content dragged beyond its start stretches and springs back", () => {
   expect(harness.buttonAt(1, 3000)).toBe(0);
   expect(harness.offset).toBe(0);
 });
+
+test("the app can scroll the content", () => {
+  const harness = new Harness();
+  harness.widgets.get(harness.ui, harness.view).scrollTo(1000);
+  harness.sync();
+  expect(harness.offset).toBe(300);
+  expect(harness.buttonAt(25, 0)).toBe(6);
+});
+
+test("the app can let the content glide", () => {
+  const harness = new Harness();
+  const view = () => harness.widgets.get(harness.ui, harness.view);
+  view().glideTo(200, { durationMs: 1000, delayMs: 50 });
+  harness.sync();
+  expect(harness.offset).toBe(200);
+  // Halfway there, the third button is at the top; then the fifth.
+  expect(harness.buttonAt(25, 500)).toBe(2);
+  expect(harness.buttonAt(25, 1000)).toBe(4);
+
+  // A later scroll is at once again.
+  view().scrollTo(0);
+  harness.sync(2000);
+  expect(harness.buttonAt(25, 2000)).toBe(0);
+});
+
+test("reconciling keeps the offset unless the axis changes", () => {
+  const harness = new Harness();
+  harness.pointer("down", [50, 150], 0);
+  harness.pointer("move", [50, 50], 10);
+  harness.pointer("up", [50, 50], 500);
+  const { offset } = harness;
+  expect(offset).toBeCloseTo(100, 3);
+
+  const view = () => harness.widgets.get(harness.ui, harness.view);
+  const vertical = new ScrollView("vertical");
+  vertical.reconcileWidget(new ScrollView("vertical"), view());
+  harness.sync(600);
+  expect(harness.offset).toBe(offset);
+  expect(harness.buttonAt(25, 600)).toBe(2);
+
+  new ScrollView("horizontal").reconcileWidget(vertical, view());
+  harness.sync(700);
+  expect(harness.offset).toBe(0);
+  // The content no longer scrolls along its length.
+  expect(harness.range).toBe(0);
+  expect(harness.buttonAt(25, 700)).toBe(0);
+});
