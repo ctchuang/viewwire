@@ -32,11 +32,16 @@ case "$build_id" in
 esac
 VIEWWIRE_BUILD_ID="$build_id" \
     cargo build -p viewwire-web --target wasm32-unknown-unknown --release
+# Cargo's output is not always in ./target: a configuration file above
+# this repository, or CARGO_TARGET_DIR, can put it elsewhere.
+target=$(cargo metadata --format-version 1 --no-deps |
+    sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
+test -n "$target"
 wasm-bindgen \
     --target web \
     --no-typescript \
     --out-dir web/pkg \
-    target/wasm32-unknown-unknown/release/viewwire_web.wasm
+    "$target/wasm32-unknown-unknown/release/viewwire_web.wasm"
 printf '%s\n' "$build_id" > web/pkg/build-id
 
 echo "Built web/pkg ($(du -h web/pkg/viewwire_web_bg.wasm | cut -f1) of WebAssembly)"
