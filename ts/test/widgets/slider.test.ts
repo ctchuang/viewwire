@@ -1,14 +1,13 @@
 import { expect, test } from "bun:test";
-import { SceneProxy, hex, rect } from "../../src/index.ts";
+import { type PointerPhase, hex } from "../../src/index.ts";
 import {
   KNOB_SIZE,
   Slider,
   type SliderStyle,
 } from "../../src/widgets/slider.ts";
 import { Stack } from "../../src/widgets/stack.ts";
-import { Widgets } from "../../src/widgets/tree.ts";
-import { Display } from "../display.ts";
-import { apply } from "../helpers.ts";
+import type { WidgetRef } from "../../src/widgets/widget.ts";
+import { Gestures } from "./gestures.ts";
 
 const STYLE: SliderStyle = {
   track: hex(0x444444),
@@ -16,39 +15,132 @@ const STYLE: SliderStyle = {
   knob: hex(0xffffff),
 };
 
+/** A slider 228 wide, so 200 of travel, at the top left of the viewport,
+ * that sends its value in hundredths. */
+class Harness extends Gestures<number> {
+  readonly slider: WidgetRef<Slider<number>>;
+
+  constructor(value: number) {
+    super();
+    const { ui, widgets } = this;
+    const corner = { horizontal: "start", vertical: "start" } as const;
+    const root = widgets.add(ui, new Stack(corner));
+    const onChange = (value: number) => Math.round(value * 100);
+    this.slider = widgets.add(ui, new Slider(value, STYLE, { onChange }));
+    widgets.setSizing(this.slider, { width: 200 + KNOB_SIZE, height: "fit" });
+    widgets.setChildren(ui, root, [this.slider]);
+    widgets.setRoot(ui, root);
+    this.sync();
+  }
+
+  /** Reports a pointer event at `x` to the widgets; the display drags
+   * the gesture value and reports it after the pointer event. */
+  pointer(phase: PointerPhase, x: number): number[] {
+    const at = [x, KNOB_SIZE / 2] as const;
+    const messages = this.widgets.pointer(this.ui, this.event(phase, at));
+    this.displayPointer(phase, at);
+    messages.push(...this.gestures());
+    this.sync();
+    return messages;
+  }
+
+  get value(): number {
+    return this.widgets.widget(this.slider).value;
+  }
+
+  /** Where the display draws the knob's left edge: the knob is the only
+   * white layer. */
+  get knobX(): number | undefined {
+    const drawn = this.display.draw(0);
+    return drawn.find(({ kind, color }) => kind === "fill" && color?.[0] === 1)
+      ?.rect?.[0];
+  }
+}
+
 test("the knob starts at the value", () => {
-  // A slider 228 wide, so 200 of travel, at the top left of the viewport.
-  const ui = new SceneProxy();
-  const widgets = new Widgets<number>();
-  const corner = { horizontal: "start", vertical: "start" } as const;
-  const root = widgets.add(ui, new Stack(corner));
-  const onChange = (value: number) => Math.round(value * 100);
-  const slider = widgets.add(ui, new Slider(0.25, STYLE, { onChange }));
-  widgets.setSizing(slider, { width: 200 + KNOB_SIZE, height: "fit" });
-  widgets.setChildren(ui, root, [slider]);
-  widgets.setRoot(ui, root);
-  widgets.layout(ui);
-  const display = new Display();
-  apply(ui, display);
-  expect(widgets.frame(slider)).toEqual(rect(0, 0, 228, KNOB_SIZE));
+  const harness = new Harness(0.25);
+  expect(harness.knobX).toBe(50);
   // The track, the fill up to the knob's center, and the knob.
-  const fills = display.draw(0).filter(({ kind }) => kind === "fill");
+  const fills = harness.display.draw(0).filter(({ kind }) => kind === "fill");
   expect(fills.map((fill) => fill.rect)).toEqual([
     [14, 12, 200, 4],
     [14, 12, 50, 4],
     [50, 0, 28, 28],
   ]);
-  expect(widgets.widget(slider).isDragging).toBe(false);
+});
+
+test("pressing the track moves the knob there", () => {
+  const harness = new Harness(0);
+  // The knob's center follows the pointer: 14 + 150 is three quarters.
+  const messages = harness.pointer("down", KNOB_SIZE / 2 + 150);
+  expect(messages).toEqual([75]);
+  expect(harness.value).toBe(0.75);
+  expect(harness.knobX).toBe(150);
+  expect(harness.pointer("up", KNOB_SIZE / 2 + 150)).toEqual([]);
+});
+
+test("dragging follows the pointer even outside the slider", () => {
+  const harness = new Harness(0.5);
+  const start = KNOB_SIZE / 2 + 100;
+  expect(harness.pointer("down", start)).toEqual([]);
+  expect(harness.pointer("move", start + 20)).toEqual([60]);
+  // Far past the end, the value stops at 1.
+  expect(harness.pointer("move", 1000)).toEqual([100]);
+  expect(harness.knobX).toBe(200);
+  expect(harness.pointer("up", 1000)).toEqual([]);
+  expect(harness.widgets.widget(harness.slider).isDragging).toBe(false);
+});
+
+test("the knob follows the finger before the app hears it", () => {
+  const harness = new Harness(0);
+  harness.displayPointer("down", [KNOB_SIZE / 2 + 50, KNOB_SIZE / 2]);
+  expect(harness.knobX).toBe(50);
+  harness.displayPointer("move", [KNOB_SIZE / 2 + 120, KNOB_SIZE / 2]);
+  expect(harness.knobX).toBe(120);
+  // The app has not heard yet.
+  expect(harness.value).toBe(0);
+});
+
+test("the app cannot move the knob from under the finger", () => {
+  const harness = new Harness(0);
+  harness.pointer("down", KNOB_SIZE / 2 + 50);
+  harness.widgets.get(harness.ui, harness.slider).setValue(1);
+  harness.sync();
+  expect(harness.knobX).toBe(50);
+  // The release reports where the finger left it, which is a change from
+  // the value the app set.
+  expect(harness.pointer("up", KNOB_SIZE / 2 + 50)).toEqual([25]);
+  expect(harness.value).toBe(0.25);
+  expect(harness.widgets.widget(harness.slider).isDragging).toBe(false);
+});
+
+test("setting the value moves the knob without a message", () => {
+  const harness = new Harness(0);
+  const slider = harness.widgets.get(harness.ui, harness.slider);
+  slider.setValue(2);
+  harness.sync();
+  expect(harness.value).toBe(1);
+  expect(harness.knobX).toBe(200);
+  // It can glide there, change its colors, and send something else.
+  slider.animateValue(0.5, { durationMs: 1000, delayMs: 50 });
+  slider.animateStyle({ ...STYLE, knob: hex(0xff0000) }, { durationMs: 1000 });
+  slider.setStyle({ ...STYLE, track: hex(0x00ff00) });
+  slider.setOnChange((value) => value * 10);
+  harness.sync();
+  expect(harness.knobX).toBe(200);
+  expect(harness.display.draw(500)[2]?.rect?.[0]).toBe(150);
+  expect(harness.pointer("down", KNOB_SIZE / 2)).toEqual([0]);
+  slider.setOnChange(undefined);
+  expect(harness.pointer("move", KNOB_SIZE / 2 + 20)).toEqual([]);
 });
 
 test("a slider sends only messages its app takes", () => {
-  const ui = new SceneProxy();
-  const widgets = new Widgets<number>();
+  const harness = new Harness(0);
   const text = new Slider(0, STYLE, { onChange: (value) => `${value}` });
   // @ts-expect-error: this slider would send text to an app of numbers.
-  widgets.add(ui, text);
+  harness.widgets.add(harness.ui, text);
   // Without a message to make, it sends none, and fits every app.
   const quiet: Slider<never> = new Slider(2, STYLE);
   expect(quiet.value).toBe(1);
-  expect(widgets.add(ui, quiet)).toBeGreaterThan(0);
+  expect(harness.widgets.add(harness.ui, quiet)).toBeGreaterThan(0);
 });

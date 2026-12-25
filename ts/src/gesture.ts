@@ -202,3 +202,9 @@ export class GestureValue {
     return this.with({ bindings: [...bindings, { layer, atStart, atEnd }] });
   }
 }
+
+/** The part of `transition` that a gesture value can take: its duration
+ * and easing, played once without a delay. */
+export function gestureTransition(transition: Transition): Transition {
+  return { durationMs: transition.durationMs, easing: transition.easing };
+}

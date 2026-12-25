@@ -100,6 +100,7 @@ export { Press, type PressChange } from "./widgets/press.ts";
 export {
   KNOB_SIZE,
   Slider,
+  SliderMut,
   type SliderOptions,
   type SliderStyle,
 } from "./widgets/slider.ts";

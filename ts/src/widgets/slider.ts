@@ -3,16 +3,18 @@
 import type { Transition } from "../animation.ts";
 import type { GestureEvent } from "../app.ts";
 import { shadow } from "../effects.ts";
-import { GestureValue } from "../gesture.ts";
+import { GestureValue, gestureTransition } from "../gesture.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import { type Color, rect, rgba } from "../values.ts";
 import { Constraints, type Size, larger, size } from "./layout.ts";
 import {
+  type Borrowed,
   type EventCx,
   type LayoutCx,
   type Response,
   type Widget,
+  WidgetMut,
   type WidgetPointer,
 } from "./widget.ts";
 
@@ -188,5 +190,66 @@ export class Slider<Msg> implements Widget<Msg> {
     if (this.onChange) {
       cx.send(this.onChange(event.value));
     }
+  }
+
+  /** Moves the knob to `value`, at once or with `transition`. Only for
+   * the library's own use: see `SliderMut`. */
+  moveTo(
+    ui: SceneProxy,
+    value: number,
+    transition: Transition | undefined,
+  ): void {
+    const next = clamped(value);
+    if (this.value !== next) {
+      this.current = next;
+      this.transition = transition;
+      this.arrange(ui);
+    }
+  }
+
+  /** Changes the colors, at once or with `transition`. Only for the
+   * library's own use: see `SliderMut`. */
+  restyle(
+    ui: SceneProxy,
+    style: SliderStyle,
+    transition: Transition | undefined,
+  ): void {
+    this.colors = style;
+    this.color(ui, transition);
+  }
+
+  edit(borrowed: Borrowed<Slider<Msg>>): SliderMut<Msg> {
+    return new SliderMut(borrowed);
+  }
+}
+
+/** A slider borrowed from its tree, to change it. */
+export class SliderMut<Msg> extends WidgetMut<Slider<Msg>> {
+  /** Moves the knob to `value`, from 0 to 1, without sending a message.
+   * While the slider is being dragged, the knob stays under the
+   * finger. */
+  setValue(value: number): void {
+    this.widget.moveTo(this.ui, value, undefined);
+  }
+
+  /** Glides the knob to `value` with `transition`, without sending a
+   * message. Only the transition's duration and easing are used. */
+  animateValue(value: number, transition: Transition): void {
+    this.widget.moveTo(this.ui, value, gestureTransition(transition));
+  }
+
+  setStyle(style: SliderStyle): void {
+    this.widget.restyle(this.ui, style, undefined);
+  }
+
+  /** Changes the colors with `transition`. */
+  animateStyle(style: SliderStyle, transition: Transition): void {
+    this.widget.restyle(this.ui, style, transition);
+  }
+
+  /** Sets what makes the message the slider sends when its value
+   * changes, or makes it send none. */
+  setOnChange(onChange: ((value: number) => Msg) | undefined): void {
+    this.state.onChange = onChange;
   }
 }
