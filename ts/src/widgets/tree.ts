@@ -33,6 +33,7 @@ const MAX_ID = 0xffff_ffff;
 export class Widgets<Msg> {
   private nextId = 1;
   private readonly nodes = new Map<WidgetId, Node<Msg>>();
+  private rootId: WidgetId | undefined;
   /** The widget of each root layer. */
   private readonly layers = new Map<LayerId, WidgetId>();
   /** What the objects handed to widgets and apps may do here. */
@@ -109,9 +110,114 @@ export class Widgets<Msg> {
     return undefined;
   }
 
+  /** Makes `id` the widget that fills the viewport. */
+  setRoot(ui: SceneProxy, id: WidgetId): void {
+    if (this.node(id).parent !== undefined) {
+      throw new Error("the root has no parent");
+    }
+    ui.setRoot(this.node(id).layer);
+    this.rootId = id;
+    this.markDirty(id);
+  }
+
+  get root(): WidgetId | undefined {
+    return this.rootId;
+  }
+
+  /**
+   * Replaces the children of `parent`, which are drawn in this order, the
+   * last on top. A child that had another parent moves; a former child
+   * stays, without a parent.
+   *
+   * Throws if the root is among the children, a child is listed twice,
+   * or a child is `parent` or one of its ancestors.
+   */
+  setChildren(
+    ui: SceneProxy,
+    parent: WidgetId,
+    children: readonly WidgetId[],
+  ): void {
+    if (this.rootId !== undefined && children.includes(this.rootId)) {
+      throw new Error("the root cannot be a child");
+    }
+    children.forEach((child, index) => {
+      this.node(child);
+      if (children.indexOf(child) < index) {
+        throw new Error(`setChildren lists widget ${child} twice`);
+      }
+    });
+
+    const node = this.node(parent);
+    const previous = node.children;
+    node.children = [...children];
+    for (const id of previous) {
+      if (!children.includes(id)) {
+        this.node(id).parent = undefined;
+      }
+    }
+    for (const child of children) {
+      const childNode = this.node(child);
+      const old = childNode.parent;
+      if (old === parent) {
+        continue;
+      }
+      if (old !== undefined) {
+        const oldNode = this.node(old);
+        oldNode.children = oldNode.children.filter((id) => id !== child);
+        this.markDirty(old);
+      }
+      childNode.parent = parent;
+      // Its last frame was in another widget's coordinates.
+      childNode.placed = false;
+    }
+    // Refuses cycles.
+    this.attachChildren(ui, parent);
+    this.markDirty(parent);
+  }
+
+  /** Removes a widget, its descendants, and their layers. */
+  remove(ui: SceneProxy, id: WidgetId): void {
+    const { layer, parent } = this.node(id);
+    if (parent !== undefined) {
+      const node = this.node(parent);
+      node.children = node.children.filter((child) => child !== id);
+      this.markDirty(parent);
+    }
+    if (this.rootId === id) {
+      this.rootId = undefined;
+    }
+    const pending = [id];
+    for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+      const node = this.nodes.get(next);
+      if (node) {
+        this.nodes.delete(next);
+        this.layers.delete(node.layer);
+        pending.push(...node.children);
+        node.widget.unmount?.(ui);
+      }
+    }
+    ui.remove(layer);
+  }
+
+  /** Gives the widget's layer its children's layers. */
+  private attachChildren(ui: SceneProxy, id: WidgetId): void {
+    const node = this.node(id);
+    const layers = node.children.map((child) => this.node(child).layer);
+    ui.setChildren(node.layer, layers);
+  }
+
   /** The widget's root layer. */
   layer(id: WidgetId): LayerId {
     return this.node(id).layer;
+  }
+
+  parent(id: WidgetId): WidgetId | undefined {
+    return this.node(id).parent;
+  }
+
+  /** The widget's children, in drawing order. */
+  children(id: WidgetId): readonly WidgetId[] {
+    return this.node(id).children;
   }
 
   exists(id: WidgetId): boolean {
