@@ -2,9 +2,11 @@
 
 import type { LayerId } from "../layer-id.ts";
 import type { Transition } from "../animation.ts";
+import type { PointerEvent } from "../app.ts";
 import type { Props } from "../props.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import { type Rect, rect } from "../values.ts";
+import { Input } from "./input.ts";
 import { Constraints, type Size, Sizing, size } from "./layout.ts";
 import { type Style, itemEffect, styleProps } from "./style.ts";
 import {
@@ -73,6 +75,12 @@ export class Widgets<Msg> {
   private atOnce = false;
   /** The layers of removed widgets that are still leaving. */
   private exits: Exit[] = [];
+  /** Which widget each pointer belongs to. */
+  private readonly input = new Input<Msg>({
+    node: (id) => this.node(id),
+    widgetOf: (layer) => this.layers.get(layer),
+    cx: (ui, id) => this.cx(ui, id),
+  });
   /** What the objects handed to widgets and apps may do here. */
   private readonly tree: Tree = {
     node: (id) => this.node(id),
@@ -271,6 +279,8 @@ export class Widgets<Msg> {
         node.widget.unmount?.(ui);
       }
     }
+    // Pointers on removed widgets are forgotten.
+    this.input.forget((id) => this.nodes.has(id));
     if (exit) {
       const [from, to, transition] = exit;
       ui.animate(layer, to, transition);
@@ -586,6 +596,19 @@ export class Widgets<Msg> {
       // A tick may remove other widgets.
       this.nodes.get(id)?.widget.tick?.(this.cx(ui, id));
     }
+    return this.takeMessages();
+  }
+
+  /**
+   * Passes a pointer event from the display to the widgets, and returns
+   * the messages they sent.
+   *
+   * A press goes to the widget under the pointer, then to each ancestor,
+   * until one captures or handles it. The rest of a captured pointer
+   * goes to the widget that captured it.
+   */
+  pointer(ui: SceneProxy, event: PointerEvent): Msg[] {
+    this.input.pointer(ui, event);
     return this.takeMessages();
   }
 

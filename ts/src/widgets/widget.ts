@@ -1,6 +1,7 @@
 // What a widget is, and what it is given by the tree that holds it.
 
 import type { Transition } from "../animation.ts";
+import type { PointerPhase } from "../app.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import type { Rect } from "../values.ts";
@@ -36,6 +37,11 @@ export interface Widget<Msg> {
    * through `cx`. A widget without children needs none. */
   place?: (cx: LayoutCx, size: Size) => void;
 
+  /** Handles a press or a movement offered to the widget, or any event
+   * of a pointer it captured. Returns what it did with it; without this
+   * method, the widget ignores them all. */
+  pointer?: (cx: EventCx<Msg>, event: WidgetPointer) => Response;
+
   /** How often the widget wants `tick`, in milliseconds, if at all. The
    * tree ticks every widget that wants it at the shortest interval any
    * of them asks for, so a widget may be ticked more often. */
@@ -66,6 +72,33 @@ export type WidgetId = number & { readonly [brand]: "WidgetId" };
  * back with `Widgets.get`. It is a `WidgetId` too, and goes wherever one
  * does. */
 export type WidgetRef<T> = WidgetId & { readonly [kind]: () => T };
+
+/** A pointer event as a widget sees it. */
+export interface WidgetPointer {
+  /** `"down"`, `"move"`, `"up"`, or `"cancel"`; leaving is reported
+   * through `Widget.hover`. */
+  readonly phase: PointerPhase;
+  readonly pointerId: number;
+  /** Position in the widget's coordinates, through frames only: a widget
+   * with a transform sees positions as if it had none. */
+  readonly x: number;
+  readonly y: number;
+  /** Whether the pointer is over the widget or one of its descendants. */
+  readonly inside: boolean;
+  /** The layer the display found under the pointer, which may be one the
+   * widget made itself, or a descendant's; `undefined` over nothing. */
+  readonly layer: LayerId | undefined;
+}
+
+/**
+ * What a widget did with a press or a movement offered to it.
+ *
+ * - `"ignored"`: not for this widget: offer it to the parent.
+ * - `"handled"`: used, and not offered further.
+ * - `"capture"`: for a press: the widget takes the pointer, and receives
+ *   its movements and its release or cancellation, wherever they happen.
+ */
+export type Response = "ignored" | "handled" | "capture";
 
 /** What the tree records of a widget. Only for the library's own use. */
 export interface Node<Msg> {
