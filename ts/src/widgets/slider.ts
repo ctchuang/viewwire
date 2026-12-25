@@ -1,0 +1,192 @@
+// Sliders: a value from 0 to 1, chosen by dragging a knob.
+
+import type { Transition } from "../animation.ts";
+import type { GestureEvent } from "../app.ts";
+import { shadow } from "../effects.ts";
+import { GestureValue } from "../gesture.ts";
+import type { LayerId } from "../layer-id.ts";
+import type { SceneProxy } from "../scene-proxy.ts";
+import { type Color, rect, rgba } from "../values.ts";
+import { Constraints, type Size, larger, size } from "./layout.ts";
+import {
+  type EventCx,
+  type LayoutCx,
+  type Response,
+  type Widget,
+  type WidgetPointer,
+} from "./widget.ts";
+
+/** Colors of a slider. */
+export interface SliderStyle {
+  /** The track to the right of the knob. */
+  readonly track: Color;
+  /** The track to the left of the knob, which shows the value. */
+  readonly fill: Color;
+  readonly knob: Color;
+}
+
+/** The knob's diameter, which is also the slider's height. */
+export const KNOB_SIZE = 28;
+/** The track's thickness. */
+const TRACK_HEIGHT = 4;
+/** The slider's width unless its sizing says otherwise. */
+const DEFAULT_WIDTH = 200;
+
+/** What a slider is made with, besides its value and its colors. */
+export interface SliderOptions<Msg> {
+  /** Makes the message to send with the new value when the value
+   * changes. Left out, the slider sends none. */
+  readonly onChange?: (value: number) => Msg;
+}
+
+/** The layers of a slider. */
+interface Parts {
+  /** The widget's root layer, the handle of the gesture value. */
+  readonly root: LayerId;
+  readonly track: LayerId;
+  readonly fill: LayerId;
+  readonly knob: LayerId;
+}
+
+/** `value` brought within 0 to 1. */
+function clamped(value: number): number {
+  return Math.min(Math.max(value, 0), 1);
+}
+
+/**
+ * Chooses a value from 0 to 1 by dragging a knob along a track, or by
+ * pressing the track where the value should be. Sends a message each
+ * time the value changes.
+ *
+ * The value is a gesture value: the display moves the knob and the fill
+ * with the finger by itself, without waiting for the app, and tells the
+ * app the value as it changes.
+ */
+export class Slider<Msg> implements Widget<Msg> {
+  readonly onChange: ((value: number) => Msg) | undefined;
+  private current: number;
+  private colors: SliderStyle;
+  private dragging = false;
+  private width = 0;
+  /** How the knob moves to a value the app sets, if it glides. */
+  private transition: Transition | undefined;
+  private layers: Parts | undefined;
+
+  constructor(
+    value: number,
+    style: SliderStyle,
+    options: SliderOptions<Msg> = {},
+  ) {
+    this.current = clamped(value);
+    this.colors = style;
+    this.onChange = options.onChange;
+  }
+
+  /** The value, from 0 to 1, as the app last heard or set it. */
+  get value(): number {
+    return this.current;
+  }
+
+  get style(): SliderStyle {
+    return this.colors;
+  }
+
+  get isDragging(): boolean {
+    return this.dragging;
+  }
+
+  /** Places the track, the fill, and the knob, and gives the root layer
+   * the gesture value that moves the knob and stretches the fill. */
+  private arrange(ui: SceneProxy): void {
+    const parts = this.layers;
+    if (!parts) {
+      return;
+    }
+    const trackY = (KNOB_SIZE - TRACK_HEIGHT) / 2;
+    const travel = larger(this.width - KNOB_SIZE, 0);
+    const track = rect(KNOB_SIZE / 2, trackY, travel, TRACK_HEIGHT);
+    ui.set(parts.track, { frame: track });
+    // The fill covers the track, scaled from its left edge to end at the
+    // knob's center.
+    ui.set(parts.fill, { frame: track });
+    ui.set(parts.knob, { frame: rect(0, 0, KNOB_SIZE, KNOB_SIZE) });
+    const scaleX = (x: number) => {
+      return { transform: { anchor: [0, 0.5], scale: [x, 1] } } as const;
+    };
+    const moveX = (x: number) => {
+      return { transform: { translate: [x, 0, 0] } } as const;
+    };
+    // The knob's center follows the pointer. A slider too narrow to move
+    // still needs two different ends.
+    const start = KNOB_SIZE / 2;
+    const end = start + larger(travel, 1);
+    const gesture = GestureValue.horizontal(start, end, this.value)
+      .bind(parts.fill, scaleX(0), scaleX(1))
+      .bind(parts.knob, moveX(0), moveX(travel));
+    const { transition } = this;
+    const moving = transition ? gesture.transition(transition) : gesture;
+    ui.setGestureValue(parts.root, moving);
+  }
+
+  /** Colors the track, the fill, and the knob, at once or with
+   * `transition`. */
+  private color(ui: SceneProxy, transition: Transition | undefined): void {
+    const parts = this.layers;
+    if (!parts) {
+      return;
+    }
+    const { track, fill, knob } = this.style;
+    const colors = [
+      [parts.track, track],
+      [parts.fill, fill],
+      [parts.knob, knob],
+    ] as const;
+    for (const [layer, backgroundColor] of colors) {
+      if (transition) {
+        ui.animate(layer, { backgroundColor }, transition);
+      } else {
+        ui.set(layer, { backgroundColor });
+      }
+    }
+  }
+
+  mount(ui: SceneProxy, layer: LayerId): void {
+    const rounded = { cornerRadius: TRACK_HEIGHT / 2 };
+    const track = ui.createLayer(rounded);
+    const fill = ui.createLayer(rounded);
+    const knob = ui.createLayer({
+      cornerRadius: KNOB_SIZE / 2,
+      shadow: shadow(rgba(0, 0, 0, 0.3), 0, 1, 4),
+    });
+    ui.setChildren(layer, [track, fill, knob]);
+    this.layers = { root: layer, track, fill, knob };
+    this.color(ui, undefined);
+  }
+
+  measure(_cx: LayoutCx, constraints: Constraints): Size {
+    return Constraints.constrain(constraints, size(DEFAULT_WIDTH, KNOB_SIZE));
+  }
+
+  place(cx: LayoutCx, size: Size): void {
+    this.width = size.width;
+    this.arrange(cx.ui);
+  }
+
+  pointer(_cx: EventCx<Msg>, event: WidgetPointer): Response {
+    // The display drags the value; the slider only keeps the pointer
+    // from reaching the widgets around it.
+    return event.phase === "down" ? "capture" : "handled";
+  }
+
+  gesture(cx: EventCx<Msg>, event: GestureEvent): void {
+    this.dragging = event.phase !== "ended";
+    // Compared as the protocol carries them, in single precision.
+    if (Math.fround(event.value) === Math.fround(this.value)) {
+      return;
+    }
+    this.current = event.value;
+    if (this.onChange) {
+      cx.send(this.onChange(event.value));
+    }
+  }
+}

@@ -97,6 +97,12 @@ export {
   Spacer,
 } from "./widgets/linear.ts";
 export { Press, type PressChange } from "./widgets/press.ts";
+export {
+  KNOB_SIZE,
+  Slider,
+  type SliderOptions,
+  type SliderStyle,
+} from "./widgets/slider.ts";
 export { Stack, StackMut, type StackOptions } from "./widgets/stack.ts";
 export type { Style } from "./widgets/style.ts";
 export { type WidgetClass, Widgets } from "./widgets/tree.ts";
