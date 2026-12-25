@@ -119,6 +119,11 @@ export {
   type ToggleStyle,
 } from "./widgets/toggle.ts";
 export { Layers, LayersMut } from "./widgets/layers.ts";
+export {
+  BURST_MS,
+  Particles,
+  type ParticlesOptions,
+} from "./widgets/particles.ts";
 export { type WidgetClass, Widgets } from "./widgets/tree.ts";
 export { type App, ViewAdapter, unreachable } from "./widgets/view-adapter.ts";
 export {
