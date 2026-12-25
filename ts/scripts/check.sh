@@ -14,6 +14,8 @@ if [ -n "$(git status --porcelain gen)" ]; then
     echo "gen/ is not what the .proto files generate; commit it" >&2
     exit 1
 fi
+echo "==> the display's scene, for the tests"
+../scripts/build-test-scene.sh
 echo "==> format"
 bun fmt --check src test
 echo "==> lint"

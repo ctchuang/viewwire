@@ -1,0 +1,57 @@
+// The display's real scene, compiled to WebAssembly by
+// ../scripts/build-test-scene.sh: what a test sends is applied by the
+// code the display runs, and the test reads back what would be drawn.
+
+import { TestScene } from "./scene/viewwire_test_scene.js";
+
+/** One thing the display draws, where it ends up on the screen. */
+export interface Drawn {
+  kind:
+    | "shadow"
+    | "fill"
+    | "gradient"
+    | "image"
+    | "text"
+    | "beginOffscreen"
+    | "endOffscreen";
+  /** `[x, y, width, height]` on the screen. */
+  rect?: [number, number, number, number];
+  cornerRadius?: number;
+  /** Red, green, blue, and alpha. */
+  color?: [number, number, number, number];
+  text?: string;
+  fontSize?: number;
+  url?: string;
+  opacity?: number;
+}
+
+export class Display {
+  private readonly scene = new TestScene();
+
+  /** Applies one `AppToDisplay` message at `now`, in milliseconds. Throws
+   * if the display would reject it, leaving the scene as it was. */
+  apply(message: Uint8Array, now: number): void {
+    this.scene.apply(message, now);
+  }
+
+  /** The ID of the topmost layer at a point, or 0 if there is none. */
+  hitTest(x: number, y: number, now: number): number {
+    return this.scene.hitTest(x, y, now);
+  }
+
+  get layerCount(): number {
+    return this.scene.layerCount();
+  }
+
+  /** What the display draws at `now`, in drawing order. */
+  draw(now: number): Drawn[] {
+    return JSON.parse(this.scene.draw(now)) as Drawn[];
+  }
+
+  /** The texts drawn at `now`. */
+  texts(now: number): string[] {
+    return this.draw(now).flatMap((drawn) =>
+      drawn.kind === "text" ? [drawn.text ?? ""] : [],
+    );
+  }
+}
