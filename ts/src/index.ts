@@ -1,5 +1,6 @@
 // The library ViewWire apps are written with.
 
+export { Keyframes, type Transition } from "./animation.ts";
 export * as easing from "./easing.ts";
 export {
   GRADIENT_NONE,

@@ -8,8 +8,9 @@ import {
   type Transaction,
   TransactionSchema,
 } from "../gen/viewwire/v1/viewwire_pb.js";
+import { Keyframes, type Transition, checkTransition } from "./animation.ts";
 import type { LayerId } from "./layer-id.ts";
-import { type Props, propsMessage } from "./props.ts";
+import { type Props, isEmpty, propsMessage, setTheSame } from "./props.ts";
 
 /** One operation of a transaction, as the protocol carries it. */
 export type OperationKind = NonNullable<
@@ -33,6 +34,23 @@ interface Embedding {
   readonly viewport: Size;
   /** Every layer the app created while embedded. */
   readonly created: LayerId[];
+}
+
+/** Throws if `props` sets a property that cannot be animated. */
+function assertAnimatable(props: Props): void {
+  const fixed: [unknown, string][] = [
+    [props.text, "text"],
+    [props.backfaceVisible, "backface visibility"],
+    [props.blendMode, "blend mode"],
+    [props.backgroundImage, "background image"],
+    [props.pointerTransparent, "pointer transparency"],
+    [props.clipsChildren, "clipping"],
+  ];
+  for (const [value, what] of fixed) {
+    if (value !== undefined) {
+      throw new Error(`${what} cannot be animated`);
+    }
+  }
 }
 
 /** The largest ID a layer can have: the protocol carries 32 bits. */
@@ -131,6 +149,92 @@ export class SceneProxy {
    * the library's own widgets. */
   pushOperation(kind: OperationKind): void {
     this.push(kind);
+  }
+
+  /**
+   * Animates properties to the values in `to`.
+   *
+   * Throws if `to` sets no properties, or sets text, backface visibility,
+   * blend mode, a background image, pointer transparency, or clipping,
+   * which cannot be animated.
+   */
+  animate(id: LayerId, to: Props, transition: Transition): void {
+    this.animateFrom(id, {}, to, transition);
+  }
+
+  /**
+   * Animates properties from the values in `from` to those in `to`. A
+   * property animated without a value in `from` starts from what the
+   * display is showing.
+   *
+   * Throws as `animate` does, for `from` as for `to`.
+   */
+  animateFrom(
+    id: LayerId,
+    from: Props,
+    to: Props,
+    transition: Transition,
+  ): void {
+    this.animateThrough(id, from, new Keyframes(), to, transition);
+  }
+
+  /**
+   * Animates properties from the values in `from`, through `keyframes`,
+   * to those in `to`. A property animated without a value in `from`
+   * starts from what the display is showing.
+   *
+   * Throws as `animate` does, for `from` and every keyframe as for `to`,
+   * and if a keyframe does not set exactly the properties that `to` sets.
+   */
+  animateThrough(
+    id: LayerId,
+    from: Props,
+    keyframes: Keyframes,
+    to: Props,
+    transition: Transition,
+  ): void {
+    this.node(id);
+    checkTransition(transition);
+    assertAnimatable(from);
+    assertAnimatable(to);
+    for (const [, props] of keyframes.frames) {
+      assertAnimatable(props);
+    }
+    const start = propsMessage(from);
+    const target = propsMessage(to);
+    if (isEmpty(to)) {
+      throw new Error("an animation needs a target");
+    }
+    const frames = keyframes.frames.map(([offset, props]) => {
+      const values = propsMessage(props);
+      if (!setTheSame(props, to)) {
+        throw new Error("a keyframe sets exactly the properties of the target");
+      }
+      return { offset, values };
+    });
+    // One easing for each segment, which number one more than the
+    // keyframes.
+    const easing = frames.length > 0 ? keyframes.easing : undefined;
+    const keyframeEasings = easing
+      ? Array.from({ length: frames.length + 1 }, () => easing)
+      : [];
+    const plays = transition.plays ?? 1;
+    this.push({
+      case: "animate",
+      value: {
+        layerId: id,
+        to: target,
+        from: isEmpty(from) ? undefined : start,
+        durationMs: transition.durationMs,
+        delayMs: transition.delayMs ?? 0,
+        easing: transition.easing,
+        repeatCount: plays === "forever" ? 0 : plays - 1,
+        repeatForever: plays === "forever",
+        autoreverse: transition.autoreverse ?? false,
+        keyframes: frames,
+        keyframeEasings,
+      },
+    });
   }
 
   /** Why `setChildren` would throw, if it would, given layers that
