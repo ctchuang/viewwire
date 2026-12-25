@@ -9,6 +9,14 @@ a one-line summary.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+Apps can run as processes of their own, and the demo server, its
+launcher, and the example apps moved to repositories of their own. From
+this version on, ViewWire carries the version of the whole system
+([WireOS's design decision 13](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md#13-all-repositories-carry-the-version-of-the-system)),
+which is why this is not 0.2.4.
+
 ### Changed
 
 - `AppView` takes the type of its host's messages, `AppView<M>`.
@@ -558,7 +566,8 @@ First version: the protocol, a viewer core, and a WebGL web viewer.
   WebSocket, reconnecting when the connection drops.
 - `viewwire-demo-server`: serves the viewer and runs an animation demo.
 
-[Unreleased]: https://github.com/wireos-dev/viewwire/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/wireos-dev/viewwire/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/wireos-dev/viewwire/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/wireos-dev/viewwire/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/wireos-dev/viewwire/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/wireos-dev/viewwire/compare/v0.2.0...v0.2.1

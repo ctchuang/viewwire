@@ -108,6 +108,17 @@ scripts that each of them has: `scripts/build.sh DIR`, which here puts
 the web display in `DIR/web`; `scripts/check.sh`; and `scripts/clean.sh`.
 Keep their names and arguments.
 
+This repository has no version of its own: all repositories carry the
+version of the system
+([WireOS's design decision 13](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md#13-all-repositories-carry-the-version-of-the-system)).
+Never change the version or make a tag here by hand.
+`scripts/release-world.sh VERSION` in `wireos` does both, in every
+repository at once, by calling `scripts/set-version.sh VERSION` here. It
+refuses unless [CHANGELOG.md](CHANGELOG.md) has a section for that
+version already: before a release, give what is under `Unreleased` the
+heading `## [VERSION] - DATE` and a one-line summary, add its link at the
+end of the file, and commit that.
+
 `./scripts/check.sh` runs rustfmt, clippy for the native and WebAssembly
 targets with warnings as errors, all tests, and `cargo-deny`, which fails
 on known vulnerabilities in the dependencies
