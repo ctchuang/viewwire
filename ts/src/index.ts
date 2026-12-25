@@ -97,7 +97,7 @@ export {
   Spacer,
 } from "./widgets/linear.ts";
 export { Press, type PressChange } from "./widgets/press.ts";
-export { ScrollId } from "./widgets/scroll.ts";
+export { ScrollId, type ScrollOptions, ScrollView } from "./widgets/scroll.ts";
 export {
   KNOB_SIZE,
   Slider,
