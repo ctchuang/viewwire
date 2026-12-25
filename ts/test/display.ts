@@ -76,6 +76,21 @@ export class Display {
     return this.scene.wheel(layer, x, y, now);
   }
 
+  /** Follows a pointer event at `now`, as the display does before it
+   * reports the event to the app: looks begin and end, and gesture
+   * values are dragged. `layer` is the layer under the pointer, or 0.
+   * Returns whether anything displayed changed. */
+  pointer(
+    phase: "down" | "move" | "up" | "cancel" | "leave",
+    pointerId: number,
+    layer: number,
+    x: number,
+    y: number,
+    now: number,
+  ): boolean {
+    return this.scene.pointer(phase, pointerId, layer, x, y, now);
+  }
+
   /** Takes the gesture events the display would send to the app. */
   takeGestureEvents(): DisplayGestureEvent[] {
     return JSON.parse(this.scene.takeGestureEvents()) as DisplayGestureEvent[];

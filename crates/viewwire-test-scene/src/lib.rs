@@ -6,7 +6,7 @@
 //! `scripts/build-test-scene.sh` compiles this to WebAssembly.
 
 use prost::Message;
-use viewwire_display::{Color, DrawCommand, GesturePhase, Quad, Scene};
+use viewwire_display::{Color, DrawCommand, GesturePhase, PointerPhase, Quad, Scene};
 use viewwire_protocol::v1::{AppToDisplay, app_to_display};
 use wasm_bindgen::prelude::*;
 
@@ -76,6 +76,25 @@ impl TestScene {
         self.scene.wheel((layer != 0).then_some(layer), (x, y), now)
     }
 
+    /// Follows a pointer event at `now`, as the display does before it
+    /// reports the event to the app: looks begin and end, and gesture
+    /// values are dragged. `phase` is `down`, `move`, `up`, `cancel`, or
+    /// `leave`, and `layer` the layer under the pointer, or 0 for none.
+    /// Returns whether anything displayed changed.
+    pub fn pointer(
+        &mut self,
+        phase: &str,
+        pointer_id: u32,
+        layer: u32,
+        x: f32,
+        y: f32,
+        now: f64,
+    ) -> Result<bool, JsError> {
+        let phase = pointer_phase(phase).map_err(|error| JsError::new(&error))?;
+        let layer = (layer != 0).then_some(layer);
+        Ok(self.scene.pointer(phase, pointer_id, layer, (x, y), now))
+    }
+
     /// Takes the gesture events the display would send to the app, as
     /// JSON: an array of objects with `phase`, `layer`, `value`, and
     /// `span`.
@@ -111,6 +130,18 @@ fn apply(scene: &mut Scene, message: &[u8], now: f64) -> Result<(), String> {
     scene
         .apply(&transaction, now)
         .map_err(|error| format!("invalid transaction: {error}"))
+}
+
+/// The phase of a pointer event that a test names.
+fn pointer_phase(name: &str) -> Result<PointerPhase, String> {
+    match name {
+        "down" => Ok(PointerPhase::Down),
+        "move" => Ok(PointerPhase::Move),
+        "up" => Ok(PointerPhase::Up),
+        "cancel" => Ok(PointerPhase::Cancel),
+        "leave" => Ok(PointerPhase::Leave),
+        other => Err(format!("unknown pointer phase: {other}")),
+    }
 }
 
 /// One draw command as a JSON object: its `kind`, the `rect` its quad
@@ -262,6 +293,13 @@ mod tests {
             "{}",
             drawn[1]
         );
+    }
+
+    #[test]
+    fn a_pointer_phase_is_named_as_the_app_side_names_it() {
+        assert_eq!(pointer_phase("down"), Ok(PointerPhase::Down));
+        assert_eq!(pointer_phase("leave"), Ok(PointerPhase::Leave));
+        assert!(pointer_phase("Down").is_err());
     }
 
     #[test]

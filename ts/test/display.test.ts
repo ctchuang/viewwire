@@ -101,3 +101,24 @@ test("the display's scene counts what it draws offscreen", () => {
   // The layer's fill is still described, where it ends up on the screen.
   expect(display.draw(0)[0]).toMatchObject({ kind: "fill" });
 });
+
+test("the display's scene follows a pointer, and shows looks", () => {
+  const display = new Display();
+  display.apply(transaction(1), 0);
+  const blue = { red: 0, green: 0, blue: 1, alpha: 1 };
+  const pressed = { properties: { backgroundColor: blue }, enterMs: 100 };
+  const looks = { layerId: 1, pressed };
+  const message = create(AppToDisplaySchema, {
+    body: {
+      case: "transaction",
+      value: { operations: [{ kind: { case: "setLooks", value: looks } }] },
+    },
+  });
+  display.apply(toBinary(AppToDisplaySchema, message), 0);
+  expect(display.pointer("down", 1, 1, 15, 25, 0)).toBe(true);
+  expect(display.draw(100)[0]?.color).toEqual([0, 0, 1, 1]);
+  display.pointer("up", 1, 1, 15, 25, 100);
+  expect(display.draw(100)[0]?.color).toEqual([1, 0, 0, 1]);
+  // @ts-expect-error: the scene knows the five phases only.
+  expect(() => display.pointer("press", 1, 1, 15, 25, 0)).toThrow("unknown");
+});
