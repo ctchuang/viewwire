@@ -2,7 +2,7 @@
 // the tests of views.
 
 import { SceneProxy, hex } from "../../src/index.ts";
-import { Cx } from "../../src/widgets/app.ts";
+import { Cx, ImperativeAdapter } from "../../src/widgets/app.ts";
 import { Button, type ButtonStyle } from "../../src/widgets/button.ts";
 import { Label } from "../../src/widgets/label.ts";
 import { Sizing } from "../../src/widgets/layout.ts";
@@ -16,7 +16,7 @@ import {
 import { type View, element } from "../../src/widgets/view.ts";
 import type { WidgetId } from "../../src/widgets/widget.ts";
 import { Display } from "../display.ts";
-import { encode } from "../helpers.ts";
+import { apply, encode } from "../helpers.ts";
 
 export const STYLE: ButtonStyle = {
   background: hex(0x333333),
@@ -144,5 +144,57 @@ export class Harness<M, A extends App<M>> {
   /** The text of the label `id`. */
   text(id: WidgetId): string {
     return this.widgets.widget(this.widgets.cast(Label, id)).text;
+  }
+}
+
+/** Runs an `App` as a served app is run, against a display's scene. */
+export class Running<M, A extends App<M>> {
+  readonly ui = new SceneProxy();
+  readonly display = new Display();
+  readonly app: ImperativeAdapter<M, ViewAdapter<M, A>>;
+
+  constructor(app: A & App<M>, viewport?: [width: number, height: number]) {
+    if (viewport) {
+      this.ui.setViewport(...viewport);
+    }
+    this.app = new ImperativeAdapter(new ViewAdapter<M, A>(app));
+    this.app.start(this.ui);
+    apply(this.ui, this.display);
+  }
+
+  /** The app, to change its state outside an event; the widgets follow
+   * at the next tick. */
+  get state(): A {
+    return this.app.app.app;
+  }
+
+  get widgets(): Widgets<M> {
+    return this.app.widgets;
+  }
+
+  /** Ticks, which makes the widgets match the app's view again, applies
+   * what changed at `now`, and returns whether anything did. */
+  tick(now = 0): boolean {
+    this.app.tick(this.ui);
+    const transaction = this.ui.takeTransaction();
+    if (transaction) {
+      this.display.apply(encode(transaction), now);
+    }
+    return transaction !== undefined;
+  }
+
+  /** The layer the display finds at a point at `now`. */
+  at(x: number, y: number, now: number): number {
+    return this.display.hitTest(x, y, now);
+  }
+
+  /** How opaque each thing filled at `now` is, with its blue, which
+   * tells the colors of a test apart. */
+  fills(now: number): { alpha: number; blue: number }[] {
+    const fills = this.display.draw(now).filter(({ kind }) => kind === "fill");
+    return fills.map(({ color }) => ({
+      alpha: color?.[3] ?? 0,
+      blue: color?.[2] ?? 0,
+    }));
   }
 }
