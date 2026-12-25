@@ -159,3 +159,52 @@ test("the root can be taken away again", () => {
   expect(display.hitTest(5, 5, 0)).toBe(0);
   expect(display.layerCount).toBe(1);
 });
+
+test("an embedded app sees a layer of its host as the display", () => {
+  const ui = new SceneProxy();
+  const display = new Display();
+  const root = ui.createLayer({ frame: rect(0, 0, 400, 300) });
+  const slot = ui.createLayer({ frame: rect(100, 100, 200, 100) });
+  ui.setChildren(root, [slot]);
+  ui.setRoot(root);
+
+  const [result, created] = ui.embedded(slot, [200, 100], (inner) => {
+    const [width, height] = inner.viewport;
+    const own = inner.createLayer({ frame: rect(0, 0, width, height) });
+    inner.setRoot(own);
+    // An app embedded in the embedded app is given part of its layer.
+    const [, nested] = inner.embedded(own, [50, 50], (innermost) => {
+      expect(innermost.viewport).toEqual([50, 50]);
+      innermost.setRoot(innermost.createLayer({ frame: rect(0, 0, 50, 50) }));
+    });
+    expect(inner.viewport).toEqual([200, 100]);
+    return [own, ...nested];
+  });
+  expect(created).toEqual(result);
+  expect(ui.viewport).toEqual([800, 600]);
+  const [own, nested] = created as [LayerId, LayerId];
+  expect(ui.parent(own)).toBe(slot);
+  expect(ui.parent(nested)).toBe(own);
+
+  // The host's root is still the display's.
+  apply(ui, display);
+  expect(display.hitTest(10, 10, 0)).toBe(root);
+  expect(display.hitTest(110, 110, 0)).toBe(nested);
+  expect(display.hitTest(250, 150, 0)).toBe(own);
+
+  ui.embedded(slot, [200, 100], (inner) => inner.clearRoot());
+  apply(ui, display);
+  expect(ui.parent(own)).toBeUndefined();
+  expect(display.hitTest(250, 150, 0)).toBe(slot);
+});
+
+test("the view of the host returns when an embedded app throws", () => {
+  const ui = new SceneProxy();
+  const slot = ui.createLayer();
+  expect(() =>
+    ui.embedded(slot, [1, 1], () => {
+      throw new Error("a bug in the embedded app");
+    }),
+  ).toThrow("a bug");
+  expect(ui.viewport).toEqual([800, 600]);
+});

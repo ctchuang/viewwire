@@ -25,6 +25,16 @@ interface Node {
   children: LayerId[];
 }
 
+/** What an embedded app sees in place of the whole display. */
+interface Embedding {
+  /** The host's layer that the app's root goes into. */
+  readonly slot: LayerId;
+  /** The size of the slot, which the app sees as its viewport. */
+  readonly viewport: Size;
+  /** Every layer the app created while embedded. */
+  readonly created: LayerId[];
+}
+
 /** The largest ID a layer can have: the protocol carries 32 bits. */
 const MAX_ID = 0xffff_ffff;
 
@@ -47,11 +57,36 @@ export class SceneProxy {
   private readonly nodes = new Map<LayerId, Node>();
   private operations: Operation[] = [];
   private size: Size = SceneProxy.DEFAULT_VIEWPORT;
+  /** Set while an embedded app is running in a layer of its host. */
+  private embedding: Embedding | undefined;
 
   /** Size of the display's drawing area in logical pixels; for an
    * embedded app, the size of the layer it runs in. */
   get viewport(): Size {
-    return this.size;
+    return this.embedding ? this.embedding.viewport : this.size;
+  }
+
+  /** Runs `run` as an embedded app would see the UI, then restores the
+   * previous view. Returns what `run` returned, and the layers it
+   * created. Only for the library's own widgets. */
+  embedded<R>(
+    slot: LayerId,
+    viewport: Size,
+    run: (ui: SceneProxy) => R,
+  ): [result: R, created: LayerId[]] {
+    this.node(slot);
+    const outer = this.embedding;
+    const inner: Embedding = { slot, viewport, created: [] };
+    this.embedding = inner;
+    let result: R;
+    try {
+      result = run(this);
+    } finally {
+      this.embedding = outer;
+    }
+    // Layers of a nested app belong to the app around it too.
+    outer?.created.push(...inner.created);
+    return [result, inner.created];
   }
 
   /** Sets the size of the viewport. A `Session` sets it from what the
@@ -75,6 +110,7 @@ export class SceneProxy {
     const id = this.nextId as LayerId;
     this.nextId += 1;
     this.nodes.set(id, { parent: undefined, children: [] });
+    this.embedding?.created.push(id);
     this.push({ case: "setLayer", value: { id, properties } });
     return id;
   }
@@ -172,16 +208,26 @@ export class SceneProxy {
     this.push({ case: "removeLayer", value: { id } });
   }
 
-  /** Makes `id` the root of the displayed tree. */
+  /** Makes `id` the root of the displayed tree. For an embedded app, it
+   * becomes the only child of the layer the app runs in. */
   setRoot(id: LayerId): void {
     this.node(id);
-    this.push({ case: "setRoot", value: { id } });
+    if (this.embedding) {
+      this.setChildren(this.embedding.slot, [id]);
+    } else {
+      this.push({ case: "setRoot", value: { id } });
+    }
   }
 
-  /** Shows nothing: no layer is the root. Only for the library's own
+  /** Shows nothing: no layer is the root. For an embedded app, the layer
+   * it runs in is left without children. Only for the library's own
    * widgets. */
   clearRoot(): void {
-    this.push({ case: "setRoot", value: { id: 0 } });
+    if (this.embedding) {
+      this.setChildren(this.embedding.slot, []);
+    } else {
+      this.push({ case: "setRoot", value: { id: 0 } });
+    }
   }
 
   /** Whether `layer` is `ancestor` or one of its descendants. Returns
