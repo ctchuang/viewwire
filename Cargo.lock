@@ -667,14 +667,14 @@ checksum = "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af"
 
 [[package]]
 name = "viewwire-display"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "viewwire-protocol",
 ]
 
 [[package]]
 name = "viewwire-protocol"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "prost",
  "prost-build",
@@ -683,7 +683,7 @@ dependencies = [
 
 [[package]]
 name = "viewwire-sdk"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "prost",
  "viewwire-display",
@@ -692,7 +692,7 @@ dependencies = [
 
 [[package]]
 name = "viewwire-web"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "console_error_panic_hook",
  "js-sys",
