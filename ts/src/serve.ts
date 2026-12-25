@@ -35,6 +35,25 @@ export const SERVE_LIMITS: ServeLimits = {
 };
 
 /**
+ * Runs `app` for the host at the other end of standard input, until the
+ * host closes it. An app's main module needs nothing else:
+ * `await serveOnStdin(app)`.
+ *
+ * The promise is fulfilled when the host has closed the stream, and
+ * rejected at once if standard input is not a socket, as when the program
+ * is started from a shell, and later as `serve` says.
+ */
+export async function serveOnStdin(app: SceneGraphApp): Promise<void> {
+  // The one place where the runtimes differ. Each is loaded only where it
+  // runs, so that the rest of the library needs no runtime's own modules.
+  const transport =
+    "Bun" in globalThis
+      ? await import("./transport-bun.ts")
+      : await import("./transport-node.ts");
+  await serve(transport.connectStdin, app);
+}
+
+/**
  * Runs `app` for the host at the other end of the stream that `connect`
  * opens, until the host closes it, which fulfills the promise.
  *
