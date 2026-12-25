@@ -106,6 +106,11 @@ export {
 } from "./widgets/slider.ts";
 export { Stack, StackMut, type StackOptions } from "./widgets/stack.ts";
 export type { Style } from "./widgets/style.ts";
+export {
+  Toggle,
+  type ToggleOptions,
+  type ToggleStyle,
+} from "./widgets/toggle.ts";
 export { type WidgetClass, Widgets } from "./widgets/tree.ts";
 export { type App, ViewAdapter, unreachable } from "./widgets/view-adapter.ts";
 export {
