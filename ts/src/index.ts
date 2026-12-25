@@ -29,6 +29,7 @@ export { LayerId } from "./layer-id.ts";
 export { Look } from "./look.ts";
 export type { Props } from "./props.ts";
 export { type OperationKind, SceneProxy, type Size } from "./scene-proxy.ts";
+export { SERVE_LIMITS, type ServeLimits, serve } from "./serve.ts";
 export { InputError, Session } from "./session.ts";
 export { Frames, MAX_MESSAGE_LENGTH, MessageTooLong, frame } from "./stream.ts";
 export { BlendMode } from "../gen/viewwire/v1/viewwire_pb.js";
@@ -39,6 +40,7 @@ export {
   type Text,
   VerticalAlignment,
 } from "./text.ts";
+export type { Connect, Stream, StreamHandlers } from "./transport.ts";
 export { IDENTITY, type Transform } from "./transform.ts";
 export {
   type Color,
