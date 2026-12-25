@@ -1,0 +1,9 @@
+# Generates the protocol's types from ../proto: JavaScript with
+# declarations, which every runtime can load without compiling.
+version: v2
+plugins:
+  - local: protoc-gen-es
+    out: gen
+    opt:
+      - target=js+dts
+      - import_extension=js

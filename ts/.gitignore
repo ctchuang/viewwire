@@ -1,0 +1,3 @@
+node_modules/
+# The display's scene compiled for the tests, by scripts/build-test-scene.sh.
+/test/scene/

@@ -1,0 +1,21 @@
+{
+  "name": "viewwire",
+  "description": "The library ViewWire apps are written with, in TypeScript: widgets, layout, and views.",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./protocol": "./gen/viewwire/v1/viewwire_pb.js"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.17.0"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "1.76.0",
+    "@bufbuild/protoc-gen-es": "2.17.0",
+    "@types/bun": "1.5.0",
+    "typescript": "7.1.2"
+  }
+}
