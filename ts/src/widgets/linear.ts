@@ -8,7 +8,13 @@ import {
   larger,
   size,
 } from "./layout.ts";
-import type { LayoutCx, Widget, WidgetId } from "./widget.ts";
+import {
+  type Borrowed,
+  type LayoutCx,
+  type Widget,
+  type WidgetId,
+  WidgetMut,
+} from "./widget.ts";
 
 /** What a row or a column is made with; what is left out is as in one
  * with no gap and no padding. */
@@ -134,6 +140,10 @@ export class Row extends Linear {
   constructor(options: LinearOptions = {}) {
     super("horizontal", options);
   }
+
+  edit(borrowed: Borrowed<Row>): LinearMut<Row> {
+    return new LinearMut(borrowed);
+  }
 }
 
 /**
@@ -147,5 +157,49 @@ export class Row extends Linear {
 export class Column extends Linear {
   constructor(options: LinearOptions = {}) {
     super("vertical", options);
+  }
+
+  edit(borrowed: Borrowed<Column>): LinearMut<Column> {
+    return new LinearMut(borrowed);
+  }
+}
+
+/** A row or a column borrowed from its tree, to change it. */
+export class LinearMut<T extends Row | Column> extends WidgetMut<T> {
+  setGap(gap: number): void {
+    if (this.widget.gap !== gap) {
+      this.state.gap = gap;
+      this.requestLayout();
+    }
+  }
+
+  setPadding(padding: Insets): void {
+    if (!Insets.same(this.widget.padding, padding)) {
+      this.state.padding = padding;
+      this.requestLayout();
+    }
+  }
+
+  /** Where the children go when there is space left over, and where
+   * each goes across. */
+  setAlign(horizontal: Align, vertical: Align): void {
+    const linear = this.state;
+    if (linear.horizontal !== horizontal || linear.vertical !== vertical) {
+      linear.horizontal = horizontal;
+      linear.vertical = vertical;
+      this.requestLayout();
+    }
+  }
+}
+
+/** Empty space that takes a share of what is left over in a `Row` or a
+ * `Column`, pushing its neighbors apart. */
+export class Spacer implements Widget<never> {
+  flexible(): boolean {
+    return true;
+  }
+
+  measure(): Size {
+    return size(0, 0);
   }
 }
