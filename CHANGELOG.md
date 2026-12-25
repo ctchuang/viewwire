@@ -15,7 +15,13 @@ a one-line summary.
   from `viewwire-sdk`: `SceneProxy` with properties, animations, looks,
   and gesture values, `Session`, `SceneGraphApp`, and `serveOnStdin`,
   which runs an app on the socket that is its standard input, on Bun or
-  Node. The widgets are not ported yet.
+  Node.
+- The core of the widgets in TypeScript, ported from `viewwire-sdk`: the
+  widget tree `Widgets` with layout, layout transitions, item effects,
+  and pointer input, `Stack`, `Row`, `Column`, `Spacer`, `Label`, and
+  `Button`, `Press`, `Commands`, and `ImperativeApp` with
+  `ImperativeAdapter`. Views, and the widgets not named here, are not
+  ported yet.
 
 ## [0.3.0] - 2026-12-26
 
