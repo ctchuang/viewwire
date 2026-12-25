@@ -24,7 +24,12 @@ export {
   radialGradient,
   shadow,
 } from "./effects.ts";
-export { Deceleration, type GestureBinding, GestureValue } from "./gesture.ts";
+export {
+  Deceleration,
+  type GestureBinding,
+  GestureValue,
+  gestureTransition,
+} from "./gesture.ts";
 export { type IntoSceneGraphApp, intoSceneGraphApp } from "./into.ts";
 export { LayerId } from "./layer-id.ts";
 export { Look } from "./look.ts";

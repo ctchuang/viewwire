@@ -16,6 +16,7 @@ import {
   Session,
   type View,
   element,
+  gestureTransition,
   hex,
   intoSceneGraphApp,
   serve,
@@ -111,4 +112,10 @@ test("a kind of message without a case is an error", () => {
   };
   expect(handle({ kind: "add", amount: 2 })).toBe(2);
   expect(() => handle({ kind: "reset" })).toThrow('unreachable: {"kind"');
+});
+
+test("only the duration and the easing reach a gesture value", () => {
+  const easing = { x1: 0.1, y1: 0.2, x2: 0.3, y2: 0.4 };
+  const full = { durationMs: 300, easing, delayMs: 50, autoreverse: true };
+  expect(gestureTransition(full)).toEqual({ durationMs: 300, easing });
 });

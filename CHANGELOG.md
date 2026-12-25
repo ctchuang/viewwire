@@ -20,8 +20,19 @@ a one-line summary.
   widget tree `Widgets` with layout, layout transitions, item effects,
   and pointer input, `Stack`, `Row`, `Column`, `Spacer`, `Label`, and
   `Button`, `Press`, `Commands`, and `ImperativeApp` with
-  `ImperativeAdapter`. Views, and the widgets not named here, are not
-  ported yet.
+  `ImperativeAdapter`.
+- The other widgets in TypeScript: `Grid` with `Cell`, `Image`, `Slider`,
+  `Toggle`, `ScrollView`, `Layers`, and `Particles`, and `Drag`. Only
+  `AppView`, `Embed`, and the widgets of remote apps are not ported.
+- Views in TypeScript: an `App` has an `update` and a `view`, and
+  `serveOnStdin(app)` runs it. A widget's constructor is its view, and
+  `element` gives it children, a sizing, a style, and transitions; an
+  array of views, `undefined`, and `false` are views too, `Keyed` keeps
+  widgets by key, and `Cell.with` puts a view in a cell of a grid. A
+  view that would send a message its app does not take is a type error,
+  and `unreachable` makes a `switch` that misses a kind of message one.
+- The scene that the TypeScript tests draw with describes a gradient by
+  the color of its first stop and by how it is blended.
 
 ## [0.3.0] - 2026-12-26
 
