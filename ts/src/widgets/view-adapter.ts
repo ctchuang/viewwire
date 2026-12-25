@@ -3,6 +3,7 @@
 import type { ViewportSize } from "../scene-proxy.ts";
 import type { Cx, ImperativeApp } from "./app.ts";
 import { Commands } from "./commands.ts";
+import { ScrollView } from "./scroll.ts";
 import { View } from "./view.ts";
 import type { WidgetId } from "./widget.ts";
 
@@ -80,6 +81,9 @@ export class ViewAdapter<
    * for, with when that is, in milliseconds as `performance.now` counts
    * them. */
   private timers: [due: number, message: Msg][] = [];
+  /** The scrolling the app asked for, to do when the widgets match its
+   * view again. */
+  private scrolls: Commands<Msg>["scrolls"] = [];
 
   constructor(app: A & App<Msg>) {
     this.app = app;
@@ -102,6 +106,7 @@ export class ViewAdapter<
     for (const [delayMs, later] of commands.timers) {
       this.timers.push([now + delayMs, later]);
     }
+    this.scrolls.push(...commands.scrolls);
   }
 
   private reconcile(cx: Cx<Msg>): void {
@@ -117,6 +122,18 @@ export class ViewAdapter<
       cx.setRoot(newRoot);
     }
     this.shown = [view, newRoot];
+    for (const [id, offset, transition] of this.scrolls.splice(0)) {
+      const named = (scroll: ScrollView) => scroll.scrollId === id;
+      const found = cx.widgets.find(ScrollView, named);
+      if (found === undefined) {
+        continue;
+      }
+      if (transition) {
+        cx.get(found).glideTo(offset, transition);
+      } else {
+        cx.get(found).scrollTo(offset);
+      }
+    }
   }
 
   start(cx: Cx<Msg>): WidgetId {
