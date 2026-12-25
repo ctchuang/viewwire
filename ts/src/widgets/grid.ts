@@ -11,10 +11,11 @@ import {
 } from "./layout.ts";
 import {
   type Borrowed,
+  type CellOf,
   type LayoutCx,
-  type Widget,
   type WidgetId,
   WidgetMut,
+  type WidgetView,
 } from "./widget.ts";
 
 /** A position in a grid, possibly spanning several rows or columns. */
@@ -133,7 +134,7 @@ export interface GridOptions {
  * that fits its content makes every row as high, and every column as
  * wide, as the largest child needs.
  */
-export class Grid implements Widget<never> {
+export class Grid implements WidgetView<never> {
   readonly layout: GridLayout;
   readonly padding: Insets;
   /** The cells that children were given. Only for the library's own
@@ -221,6 +222,24 @@ export class Grid implements Widget<never> {
   edit(borrowed: Borrowed<Grid>): GridMut {
     return new GridMut(borrowed);
   }
+
+  makeWidget(): Grid {
+    const { rows, columns, gap } = this.layout;
+    return new Grid(rows, columns, gap, { padding: this.padding });
+  }
+
+  reconcileWidget(_previous: Grid, widget: GridMut): void {
+    widget.setLayout(this.layout, this.padding);
+  }
+
+  /** Throws if a cell is outside the grid. */
+  setCells(widget: GridMut, children: readonly CellOf[]): void {
+    for (const [, cell] of children) {
+      // Throws if the cell is outside.
+      this.layout.frame(rect(0, 0, 0, 0), cell ?? Cell.at(0, 0));
+    }
+    widget.setCells(children);
+  }
 }
 
 /** A grid borrowed from its tree, to change it. */
@@ -234,6 +253,43 @@ export class GridMut extends WidgetMut<Grid> {
     // Throws if the cell is outside.
     this.widget.layout.frame(rect(0, 0, 0, 0), cell);
     this.widget.cells.set(child, cell);
+    this.requestLayout();
+  }
+
+  /** Divides the grid as `layout` does, inside `padding`. */
+  setLayout(layout: GridLayout, padding: Insets): void {
+    const old = this.widget.layout;
+    const same =
+      old.rows === layout.rows &&
+      old.columns === layout.columns &&
+      old.gap === layout.gap;
+    if (!same || !Insets.same(this.widget.padding, padding)) {
+      this.state.layout = layout;
+      this.state.padding = padding;
+      this.requestLayout();
+    }
+  }
+
+  /** Puts the children that have a cell in it, and the others in the
+   * next free one in order. The cells must be inside the grid. */
+  setCells(children: readonly CellOf[]): void {
+    const { cells } = this.widget;
+    const wanted = children.filter(([, cell]) => cell !== undefined);
+    const same =
+      wanted.length === cells.size &&
+      wanted.every(([child, cell]) => {
+        const old = cells.get(child);
+        return old !== undefined && cell !== undefined && Cell.same(old, cell);
+      });
+    if (same) {
+      return;
+    }
+    cells.clear();
+    for (const [child, cell] of wanted) {
+      if (cell !== undefined) {
+        cells.set(child, cell);
+      }
+    }
     this.requestLayout();
   }
 }

@@ -4,6 +4,8 @@
 import { expect, test } from "bun:test";
 import { SceneProxy, hex } from "../../src/index.ts";
 import { Button } from "../../src/widgets/button.ts";
+import { Cell, Grid } from "../../src/widgets/grid.ts";
+import { Image } from "../../src/widgets/image.ts";
 import { Label } from "../../src/widgets/label.ts";
 import { Insets } from "../../src/widgets/layout.ts";
 import { Column, Row, Spacer } from "../../src/widgets/linear.ts";
@@ -79,4 +81,39 @@ test("stacks, rows, columns, and spacers follow their descriptions", () => {
   expect(column).toBeInstanceOf(Column);
   expect(column).toMatchObject({ gap: 3, horizontal: "center" });
   expect(follow(new Spacer(), new Spacer())).toEqual([new Spacer(), 1, 0]);
+});
+
+test("an image and a grid follow their descriptions", () => {
+  const [image, , changed] = follow(new Image("/a.png"), new Image("/b.png"));
+  expect([(image as Image).path, changed]).toEqual(["/b.png", 1]);
+  const padded = new Grid(2, 3, 4, { padding: Insets.all(1) });
+  const [grid] = follow(new Grid(1, 1, 0), padded);
+  expect(grid).toMatchObject({ layout: padded.layout, padding: Insets.all(1) });
+});
+
+test("a grid takes the cells its children ask for", () => {
+  const ui = new SceneProxy();
+  const widgets = new Widgets<never>();
+  const view = new Grid(2, 2, 0);
+  const grid = widgets.add(ui, view.makeWidget());
+  const [a, b] = [widgets.add(ui, new Spacer()), widgets.add(ui, new Spacer())];
+  widgets.setChildren(ui, grid, [a, b]);
+  widgets.setRoot(ui, grid);
+  const cells = () => [...widgets.widget(grid).cells];
+  const place = (cell: Cell | undefined) => {
+    view.setCells(widgets.get(ui, grid), [
+      [a, cell],
+      [b, undefined],
+    ]);
+    widgets.layout(ui);
+    return ui.takeTransaction() !== undefined;
+  };
+  expect(place(Cell.at(1, 1))).toBe(true);
+  expect(cells()).toEqual([[a, Cell.at(1, 1)]]);
+  expect(widgets.frame(a)).toMatchObject({ x: 600, y: 450 });
+  // The same cells again change nothing.
+  expect(place(Cell.at(1, 1))).toBe(false);
+  expect(place(undefined)).toBe(true);
+  expect(cells()).toEqual([]);
+  expect(() => place(Cell.at(2, 0))).toThrow("outside the grid");
 });

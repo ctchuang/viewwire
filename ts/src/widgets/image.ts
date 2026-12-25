@@ -6,8 +6,8 @@ import { type Constraints, type Size, size } from "./layout.ts";
 import {
   type Borrowed,
   type LayoutCx,
-  type Widget,
   WidgetMut,
+  type WidgetView,
 } from "./widget.ts";
 
 /** The size of a widget that fills the space it is given: the largest
@@ -27,7 +27,7 @@ export function filling(constraints: Constraints): Size {
  * As a view, it describes the path: when the path changes, the widget
  * shows the other image.
  */
-export class Image implements Widget<never> {
+export class Image implements WidgetView<never> {
   /** The image at `path` on the session's server, such as
    * `/images/photo.jpg`. */
   constructor(readonly path: string) {}
@@ -42,6 +42,14 @@ export class Image implements Widget<never> {
 
   edit(borrowed: Borrowed<Image>): ImageMut {
     return new ImageMut(borrowed);
+  }
+
+  makeWidget(): Image {
+    return new Image(this.path);
+  }
+
+  reconcileWidget(_previous: Image, widget: ImageMut): void {
+    widget.setPath(this.path);
   }
 }
 
