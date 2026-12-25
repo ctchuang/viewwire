@@ -61,6 +61,10 @@ export class Probe implements Widget<string> {
     }
     return phase === "down" ? this.onPress : "handled";
   }
+
+  hover(_cx: EventCx<string>, inside: boolean): void {
+    this.record(`${this.name} ${inside ? "enters" : "leaves"}`);
+  }
 }
 
 /** A root probe filling the viewport, with a 50 by 50 child at (100,

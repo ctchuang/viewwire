@@ -42,6 +42,10 @@ export interface Widget<Msg> {
    * method, the widget ignores them all. */
   pointer?: (cx: EventCx<Msg>, event: WidgetPointer) => Response;
 
+  /** Called when a pointer that is not down enters or leaves the widget,
+   * or one of its descendants. */
+  hover?: (cx: EventCx<Msg>, inside: boolean) => void;
+
   /** How often the widget wants `tick`, in milliseconds, if at all. The
    * tree ticks every widget that wants it at the shortest interval any
    * of them asks for, so a widget may be ticked more often. */

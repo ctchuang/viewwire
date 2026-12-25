@@ -605,7 +605,9 @@ export class Widgets<Msg> {
    *
    * A press goes to the widget under the pointer, then to each ancestor,
    * until one captures or handles it. The rest of a captured pointer
-   * goes to the widget that captured it.
+   * goes to the widget that captured it. Movement of a pointer that is
+   * not down goes to the widget under it, then its ancestors, which are
+   * told when it enters and leaves them.
    */
   pointer(ui: SceneProxy, event: PointerEvent): Msg[] {
     this.input.pointer(ui, event);

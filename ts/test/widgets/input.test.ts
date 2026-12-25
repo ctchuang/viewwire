@@ -62,6 +62,34 @@ test("widgets send messages to the app", () => {
   expect(harness.pointer("up", 110, 110)).toEqual(["child"]);
 });
 
+test("a pointer that is not down enters and leaves widgets", () => {
+  const harness = new ProbeHarness();
+  harness.pointer("move", 110, 110);
+  expect(harness.log()).toEqual([
+    "root enters",
+    "child enters",
+    "child move 10 10 true",
+  ]);
+  harness.pointer("move", 300, 300);
+  expect(harness.log()).toEqual(["child leaves", "root move 300 300 true"]);
+  harness.pointer("leave", 0, 0);
+  expect(harness.log()).toEqual(["root leaves"]);
+});
+
+test("a removed widget loses its pointers", () => {
+  const harness = new ProbeHarness((_root, child) => {
+    child.onPress = "capture";
+    child.message = true;
+  });
+  harness.pointer("move", 110, 110);
+  harness.pointer("down", 110, 110);
+  harness.widgets.remove(harness.ui, harness.child);
+  harness.log();
+  expect(harness.pointer("up", 110, 110)).toEqual([]);
+  harness.pointer("leave", 0, 0);
+  expect(harness.log()).toEqual(["root leaves"]);
+});
+
 /** Remembers the layer of each event it gets. */
 class Layered implements Widget<never> {
   readonly seen: (LayerId | undefined)[] = [];

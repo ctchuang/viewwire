@@ -1,4 +1,4 @@
-// Passing pointer events to widgets: capture.
+// Passing pointer events to widgets: capture and hover.
 
 import type { PointerEvent } from "../app.ts";
 import type { LayerId } from "../layer-id.ts";
@@ -25,6 +25,8 @@ export interface InputHost<Msg> {
 export class Input<Msg> {
   /** The widget that captured each pointer. */
   private readonly captures = new Map<number, WidgetId>();
+  /** The widgets each pointer that is not down is over, deepest first. */
+  private readonly hovered = new Map<number, WidgetId[]>();
 
   constructor(private readonly host: InputHost<Msg>) {}
 
@@ -37,7 +39,11 @@ export class Input<Msg> {
       this.press(ui, event, hit);
     } else if (captor !== undefined && event.phase === "move") {
       this.deliver(ui, captor, event, hit);
-    } else if (captor !== undefined && event.phase !== "leave") {
+    } else if (event.phase === "move") {
+      this.hoverAt(ui, event, hit);
+    } else if (event.phase === "leave") {
+      this.hoverChain(ui, pointerId, []);
+    } else if (captor !== undefined) {
       this.captures.delete(pointerId);
       this.deliver(ui, captor, event, hit);
     }
@@ -49,6 +55,9 @@ export class Input<Msg> {
       if (!exists(id)) {
         this.captures.delete(pointer);
       }
+    }
+    for (const [pointer, chain] of this.hovered) {
+      this.hovered.set(pointer, chain.filter(exists));
     }
   }
 
@@ -68,6 +77,46 @@ export class Input<Msg> {
       if (response !== "ignored") {
         return;
       }
+    }
+  }
+
+  private hoverAt(
+    ui: SceneProxy,
+    event: PointerEvent,
+    hit: WidgetId | undefined,
+  ): void {
+    const chain = hit === undefined ? [] : this.ancestors(hit);
+    this.hoverChain(ui, event.pointerId, chain);
+    for (const id of chain) {
+      if (this.deliver(ui, id, event, hit) !== "ignored") {
+        break;
+      }
+    }
+  }
+
+  /** Makes `chain`, deepest first, the widgets a pointer is over,
+   * telling those it left and those it entered. */
+  private hoverChain(
+    ui: SceneProxy,
+    pointerId: number,
+    chain: WidgetId[],
+  ): void {
+    const old = this.hovered.get(pointerId) ?? [];
+    this.hovered.delete(pointerId);
+    const tell = (id: WidgetId, inside: boolean) =>
+      this.host.node(id).widget.hover?.(this.host.cx(ui, id), inside);
+    for (const id of old) {
+      if (!chain.includes(id)) {
+        tell(id, false);
+      }
+    }
+    for (const id of chain.toReversed()) {
+      if (!old.includes(id)) {
+        tell(id, true);
+      }
+    }
+    if (chain.length > 0) {
+      this.hovered.set(pointerId, chain);
     }
   }
 
