@@ -53,6 +53,16 @@ impl TestScene {
         format!("[{}]", drawn.join(","))
     }
 
+    /// How many images the scene draws offscreen at `now`, one for each
+    /// layer with a subtree effect or the like. `draw` does not show them.
+    #[wasm_bindgen(js_name = offscreenCount)]
+    pub fn offscreen_count(&self, now: f64) -> usize {
+        let mut commands = Vec::new();
+        self.scene.draw(now, &mut commands);
+        let begins = |command: &&DrawCommand| matches!(command, DrawCommand::BeginOffscreen { .. });
+        commands.iter().filter(begins).count()
+    }
+
     /// Whether what the scene draws at `now` is still changing by itself,
     /// so that the display would draw another frame.
     #[wasm_bindgen(js_name = isAnimating)]

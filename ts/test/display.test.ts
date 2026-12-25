@@ -83,3 +83,21 @@ test("the display's scene says what moves by itself", () => {
   });
   expect(display.takeGestureEvents()).toEqual([]);
 });
+
+test("the display's scene counts what it draws offscreen", () => {
+  const display = new Display();
+  display.apply(transaction(1), 0);
+  expect(display.offscreenCount(0)).toBe(0);
+  const lens = { kind: { case: "lens" as const, value: { strength: 0.5 } } };
+  const layer = { id: 1, properties: { subtreeEffect: lens } };
+  const message = create(AppToDisplaySchema, {
+    body: {
+      case: "transaction",
+      value: { operations: [{ kind: { case: "setLayer", value: layer } }] },
+    },
+  });
+  display.apply(toBinary(AppToDisplaySchema, message), 0);
+  expect(display.offscreenCount(0)).toBe(1);
+  // The layer's fill is still described, where it ends up on the screen.
+  expect(display.draw(0)[0]).toMatchObject({ kind: "fill" });
+});

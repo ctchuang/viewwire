@@ -58,6 +58,13 @@ export class Display {
     return JSON.parse(this.scene.draw(now)) as Drawn[];
   }
 
+  /** How many images are drawn offscreen at `now`, one for each layer
+   * with a subtree effect or the like. `draw` gives what is in them where
+   * it ends up on the screen, and not the images. */
+  offscreenCount(now: number): number {
+    return this.scene.offscreenCount(now);
+  }
+
   /** Whether what is drawn at `now` is still changing by itself. */
   isAnimating(now: number): boolean {
     return this.scene.isAnimating(now);
