@@ -32,7 +32,17 @@ export interface App<Msg> {
    * viewport without it; an app needs it only to place something by
    * hand, such as where an animation starts. */
   viewportChanged?(viewport: ViewportSize): void;
+
+  /** How often `tick` should be called, in milliseconds, if at all. */
+  tickInterval?(): number | undefined;
+
+  /** Called every `tickInterval`. */
+  tick?(): void;
 }
+
+/** How often pending timers are checked, in milliseconds: they fire up
+ * to this late. */
+export const TIMER_RESOLUTION = 10;
 
 /**
  * Says that a place in the code is never reached, because `value` has
@@ -62,19 +72,36 @@ export class ViewAdapter<
   A extends App<Msg> = App<Msg>,
 > implements ImperativeApp<Msg> {
   /** The app, to read it, or to change it outside an event, as tests do;
-   * the widgets match it again at the next message. */
+   * the widgets match it again at the next tick. */
   readonly app: A;
   /** The view the widgets match, and the widget it describes. */
   private shown: [view: View<Msg>, root: WidgetId] | undefined;
+  /** Messages to send when they are due, in the order they were asked
+   * for, with when that is, in milliseconds as `performance.now` counts
+   * them. */
+  private timers: [due: number, message: Msg][] = [];
 
   constructor(app: A & App<Msg>) {
     this.app = app;
   }
 
-  /** Lets the app handle `message`, as if a widget had sent it. The
-   * widgets follow at the next event; meant for tests. */
+  /** Makes every pending timer due, so that the next tick sends its
+   * message, as tests do instead of waiting. */
+  expireTimers(): void {
+    const now = performance.now();
+    this.timers = this.timers.map(([, message]) => [now, message]);
+  }
+
+  /** Lets the app handle `message`, as if a widget had sent it, and
+   * keeps the commands it gives. The widgets follow at the next event or
+   * tick; meant for tests. */
   handle(message: Msg): void {
-    this.app.update(message, new Commands());
+    const commands = new Commands<Msg>();
+    this.app.update(message, commands);
+    const now = performance.now();
+    for (const [delayMs, later] of commands.timers) {
+      this.timers.push([now + delayMs, later]);
+    }
   }
 
   private reconcile(cx: Cx<Msg>): void {
@@ -109,6 +136,24 @@ export class ViewAdapter<
 
   viewportChanged(cx: Cx<Msg>): void {
     this.app.viewportChanged?.(cx.viewport);
+    this.reconcile(cx);
+  }
+
+  tickInterval(): number | undefined {
+    const timers = this.timers.length > 0 ? TIMER_RESOLUTION : undefined;
+    const wanted = [this.app.tickInterval?.(), timers];
+    const intervals = wanted.filter((interval) => interval !== undefined);
+    return intervals.length > 0 ? Math.min(...intervals) : undefined;
+  }
+
+  tick(cx: Cx<Msg>): void {
+    const now = performance.now();
+    const due = this.timers.filter(([at]) => at <= now);
+    this.timers = this.timers.filter(([at]) => at > now);
+    for (const [, message] of due) {
+      this.handle(message);
+    }
+    this.app.tick?.();
     this.reconcile(cx);
   }
 }
