@@ -15,6 +15,52 @@ import type {
 } from "../../src/widgets/widget.ts";
 import { Display } from "../display.ts";
 import { apply } from "../helpers.ts";
+import { ProbeHarness } from "./probe.ts";
+
+test("a captured pointer stays with its widget wherever it goes", () => {
+  const harness = new ProbeHarness((root, child) => {
+    root.onPress = "ignored";
+    child.onPress = "capture";
+  });
+  harness.pointer("down", 110, 120);
+  harness.pointer("move", 500, 500);
+  harness.pointer("up", 500, 500);
+  expect(harness.log()).toEqual([
+    "child down 10 20 true",
+    "child move 400 400 false",
+    "child up 400 400 false",
+  ]);
+});
+
+test("an ignored press goes to the parent", () => {
+  const harness = new ProbeHarness((root, child) => {
+    root.onPress = "capture";
+    child.onPress = "ignored";
+  });
+  harness.pointer("down", 110, 120);
+  harness.pointer("up", 110, 120);
+  expect(harness.log()).toEqual([
+    "child down 10 20 true",
+    "root down 110 120 true",
+    "root up 110 120 true",
+  ]);
+});
+
+test("a handled press is not captured", () => {
+  const harness = new ProbeHarness();
+  harness.pointer("down", 110, 120);
+  harness.pointer("up", 110, 120);
+  expect(harness.log()).toEqual(["child down 10 20 true"]);
+});
+
+test("widgets send messages to the app", () => {
+  const harness = new ProbeHarness((_root, child) => {
+    child.onPress = "capture";
+    child.message = true;
+  });
+  expect(harness.pointer("down", 110, 110)).toEqual([]);
+  expect(harness.pointer("up", 110, 110)).toEqual(["child"]);
+});
 
 /** Remembers the layer of each event it gets. */
 class Layered implements Widget<never> {
