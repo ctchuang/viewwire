@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
-import { type Transition, easing } from "../../src/index.ts";
-import { Sizing } from "../../src/widgets/layout.ts";
+import {
+  type LayerId,
+  type SceneProxy,
+  type Transition,
+  easing,
+  hex,
+  rect,
+} from "../../src/index.ts";
+import { type Size, Sizing, size } from "../../src/widgets/layout.ts";
+import type { LayoutCx, Widget } from "../../src/widgets/widget.ts";
 import { Harness, Leaf, Pile } from "./harness.ts";
 
 const A_SECOND: Transition = { durationMs: 1000, easing: easing.LINEAR };
@@ -91,4 +99,54 @@ test("a layout at once moves frames without their transition", () => {
   harness.widgets.setSizing(first!, Sizing.fixed(30, 10));
   harness.sync();
   expect(harness.at(85, 500)).toBe(last);
+});
+
+/** Fills itself with a layer of its own, and is as wide as it is told. */
+class Framed implements Widget<never> {
+  width = 100;
+  inner: LayerId | undefined;
+
+  mount(ui: SceneProxy, layer: LayerId): void {
+    this.inner = ui.createLayer({ backgroundColor: hex(0xff0000) });
+    ui.setChildren(layer, [this.inner]);
+  }
+
+  measure(): Size {
+    return size(this.width, 10);
+  }
+
+  place(cx: LayoutCx, size: Size): void {
+    if (this.inner !== undefined) {
+      cx.setFrame(this.inner, rect(0, 0, size.width, size.height));
+    }
+  }
+}
+
+test("a widget's own layers keep up with its frame", () => {
+  const harness = new Harness();
+  const [pile] = harness.pile([]);
+  harness.widgets.setLayoutTransition(pile, A_SECOND);
+  const framed = harness.add(new Framed());
+  harness.setChildren(pile, [framed]);
+  harness.sync();
+  // Its first frame is set at once, inside too.
+  const inner = harness.widgets.widget(framed).inner ?? 0;
+  expect(harness.at(99, 0)).toBe(inner);
+
+  const widen = (width: number) => {
+    const widget = harness.widgets.get(harness.ui, framed);
+    widget.widget.width = width;
+    widget.requestLayout();
+  };
+  widen(200);
+  harness.sync();
+  expect(harness.at(149, 500)).toBe(inner);
+  expect(harness.at(151, 500)).not.toBe(inner);
+  expect(harness.at(199, 1000)).toBe(inner);
+
+  // A new viewport changes everything at once.
+  widen(300);
+  harness.widgets.layoutAtOnce(harness.ui);
+  harness.sync();
+  expect(harness.at(299, 0)).toBe(inner);
 });
