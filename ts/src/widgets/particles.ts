@@ -6,17 +6,25 @@
 // light. Both animations repeat forever on the display, with periods and
 // delays that differ from particle to particle, so the app sends nothing
 // after setting them up, and the motion never visibly repeats.
+//
+// The particles can also burst: each grows a little, fades, and flies off
+// the area along a curve of its own, and later gathers back.
 
 import { BlendMode } from "../../gen/viewwire/v1/viewwire_pb.js";
 import type { Transition } from "../animation.ts";
-import { EASE_IN_OUT } from "../easing.ts";
+import { EASE_IN, EASE_IN_OUT, EASE_OUT } from "../easing.ts";
 import { radialGradient } from "../effects.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import { type Color, type Rect, brighter, rect, rgba } from "../values.ts";
 import { filling } from "./image.ts";
 import type { Constraints, Size } from "./layout.ts";
-import { type LayoutCx, type Widget } from "./widget.ts";
+import {
+  type Borrowed,
+  type LayoutCx,
+  WidgetMut,
+  type Widget,
+} from "./widget.ts";
 
 type Range = readonly [low: number, high: number];
 
@@ -42,6 +50,9 @@ const DRIFT_MS: Range = [6000, 12000];
 /** How long a burst takes each particle to leave the area, in
  * milliseconds. */
 export const BURST_MS: Range = [450, 750];
+/** How much larger a particle grows as it bursts away, relative to its
+ * size in its breath at the time. */
+const BURST_SCALE = 1.3;
 /** How far a particle's path bends sideways, as a fraction of the
  * distance it flies, at most. */
 const BURST_BEND = 0.5;
@@ -240,6 +251,61 @@ export class Particles implements Widget<never> {
     );
   }
 
+  /**
+   * Sends every particle flying off the area, away from its center: each
+   * grows a little and fades as it goes, and its path bends to one side,
+   * because it speeds up along the way out while its sideways drift
+   * slows down. Every particle is gone after the longest of `BURST_MS`,
+   * and the layer is then hidden, so it costs nothing.
+   *
+   * The glow keeps breathing; growing on the layer that holds it scales
+   * it from whatever size its breath has reached, and only its opacity
+   * changes, so a particle never flares up.
+   *
+   * Only for the library's own use: see `ParticlesMut.burst`.
+   */
+  burst(ui: SceneProxy, layer: LayerId): void {
+    // Far enough to leave the area from anywhere in it.
+    const distance = Math.hypot(...this.area);
+    for (const particle of this.particles) {
+      const [x, y] = [particle.place[0] - 0.5, particle.place[1] - 0.5];
+      const length = Math.hypot(x, y);
+      const [dx, dy] = length > 1e-3 ? [x / length, y / length] : [1, 0];
+      const durationMs = particle.burstMs;
+      // Out along the line from the center, speeding up, and a little
+      // larger.
+      const away = {
+        translate: [dx * distance, dy * distance, 0],
+        scale: [BURST_SCALE, BURST_SCALE],
+      } as const;
+      const speeding = { durationMs, easing: EASE_IN };
+      ui.animate(particle.drift, { transform: away }, speeding);
+      // Sideways from where it rests, slowing down.
+      const side = particle.bend * distance;
+      const { x: restX, y: restY, width, height } = this.rest(particle);
+      const frame = rect(restX - dy * side, restY + dx * side, width, height);
+      const slowing = { durationMs, easing: EASE_OUT };
+      ui.animate(particle.drift, { frame }, slowing);
+      // Fading fast at first.
+      ui.animate(particle.glow, { opacity: 0 }, slowing);
+    }
+    const gone = { durationMs: 1, delayMs: BURST_MS[1] + 10 };
+    ui.animate(layer, { opacity: 0 }, gone);
+  }
+
+  /** Brings the particles back to where they drift, breathing, and fades
+   * them in over `fadeMs`. Only for the library's own use: see
+   * `ParticlesMut.gather`. */
+  gather(ui: SceneProxy, layer: LayerId, fadeMs: number): void {
+    for (const particle of this.particles) {
+      ui.set(particle.drift, { transform: {} });
+      this.drift(ui, particle);
+      breathe(ui, particle);
+    }
+    const fade = { durationMs: fadeMs, easing: EASE_OUT };
+    ui.animateFrom(layer, { opacity: 0 }, { opacity: 1 }, fade);
+  }
+
   mount(ui: SceneProxy, layer: LayerId): void {
     this.create(ui, layer);
     if (this.scattered) {
@@ -258,5 +324,24 @@ export class Particles implements Widget<never> {
     for (const particle of this.particles) {
       this.drift(cx.ui, particle);
     }
+  }
+
+  edit(borrowed: Borrowed<Particles>): ParticlesMut {
+    return new ParticlesMut(borrowed);
+  }
+}
+
+/** Particles borrowed from their tree, to change them. */
+export class ParticlesMut extends WidgetMut<Particles> {
+  /** Sends every particle flying off the area, growing a little and
+   * fading; the widget is then hidden, so it costs nothing. */
+  burst(): void {
+    this.widget.burst(this.ui, this.layer);
+  }
+
+  /** Brings the particles back to where they drift, breathing, and fades
+   * them in over `fadeMs`. */
+  gather(fadeMs: number): void {
+    this.widget.gather(this.ui, this.layer, fadeMs);
   }
 }

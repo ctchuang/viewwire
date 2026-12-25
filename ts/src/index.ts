@@ -122,6 +122,7 @@ export { Layers, LayersMut } from "./widgets/layers.ts";
 export {
   BURST_MS,
   Particles,
+  ParticlesMut,
   type ParticlesOptions,
 } from "./widgets/particles.ts";
 export { type WidgetClass, Widgets } from "./widgets/tree.ts";

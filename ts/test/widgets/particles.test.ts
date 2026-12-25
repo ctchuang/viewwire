@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SceneProxy, hex } from "../../src/index.ts";
-import { Particles } from "../../src/widgets/particles.ts";
+import { BURST_MS, Particles } from "../../src/widgets/particles.ts";
 import { Widgets } from "../../src/widgets/tree.ts";
 import type { WidgetRef } from "../../src/widgets/widget.ts";
 import { Display } from "../display.ts";
@@ -77,4 +77,28 @@ test("the same seed gives the same particles", () => {
   const [first] = new Harness(1, 7).particles.particles;
   expect(first?.size).toBe(48.035247802734375);
   expect(() => new Particles(1, [], 7)).toThrow("at least one color");
+});
+
+test("particles burst away and gather back", () => {
+  const harness = new Harness(12, 7);
+  const { ui, widgets, display } = harness;
+  const before = glows(display, 0);
+  widgets.get(ui, harness.id).burst();
+  apply(ui, display);
+  // On the way, each is fainter than it was, never brighter.
+  const halfway = glows(display, BURST_MS[0] / 2);
+  expect(halfway).toHaveLength(12);
+  halfway.forEach(({ alpha }, index) => {
+    expect(alpha).toBeLessThan(before[index]?.alpha ?? NaN);
+  });
+  // Then they are gone, and nothing animates.
+  const after = BURST_MS[1] + 20;
+  expect(glows(display, after)).toEqual([]);
+  expect(display.isAnimating(after)).toBe(false);
+
+  widgets.get(ui, harness.id).gather(300);
+  apply(ui, display, after);
+  expect(glows(display, after + 300)).toHaveLength(12);
+  // Breathing again.
+  expect(display.isAnimating(after + 300)).toBe(true);
 });
