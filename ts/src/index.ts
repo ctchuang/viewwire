@@ -1,7 +1,29 @@
 // The library ViewWire apps are written with.
 
 export * as easing from "./easing.ts";
+export {
+  GRADIENT_NONE,
+  type Gradient,
+  type GradientShape,
+  type GradientStop,
+  LIGHT_NONE,
+  type Light,
+  SUBTREE_EFFECT_NONE,
+  type Shadow,
+  type SubtreeEffect,
+  lens,
+  linearGradient,
+  radialGradient,
+  shadow,
+} from "./effects.ts";
 export { Frames, MAX_MESSAGE_LENGTH, MessageTooLong, frame } from "./stream.ts";
+export {
+  DEFAULT_FONT,
+  type Font,
+  HorizontalAlignment,
+  type Text,
+  VerticalAlignment,
+} from "./text.ts";
 export { IDENTITY, type Transform } from "./transform.ts";
 export {
   type Color,
