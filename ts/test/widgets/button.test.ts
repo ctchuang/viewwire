@@ -8,6 +8,7 @@ import {
   rect,
 } from "../../src/index.ts";
 import { Button, type ButtonStyle } from "../../src/widgets/button.ts";
+import { Insets } from "../../src/widgets/layout.ts";
 import { Stack } from "../../src/widgets/stack.ts";
 import { Widgets } from "../../src/widgets/tree.ts";
 import { Display } from "../display.ts";
@@ -118,4 +119,39 @@ test("a button sends only messages its app takes", () => {
   const silent = new Button<undefined>("7", STYLE);
   const nothing = new Button("7", STYLE, { onTap: undefined });
   expect([silent.onTap, nothing.onTap]).toEqual([[], [undefined]]);
+});
+
+test("new style and text reach the display", () => {
+  const harness = new Harness();
+  const selected = { ...STYLE, background: hex(0xff9500) };
+  const button = harness.widgets.get(harness.ui, harness.button);
+  button.setStyle(selected);
+  button.setText("1234");
+  expect(button.widget.text).toBe("1234");
+  harness.sync();
+  expect(harness.background()).toBeCloseTo(selected.background.red, 6);
+  expect(harness.widgets.frame(harness.button).width).toBeGreaterThan(41);
+});
+
+test("font, padding, and message can change", () => {
+  const harness = new Harness();
+  const before = harness.widgets.frame(harness.button);
+  const button = harness.widgets.get(harness.ui, harness.button);
+  button.setPadding(Insets.symmetric(40, 20));
+  button.setOnTap(8);
+  harness.sync();
+  const padded = harness.widgets.frame(harness.button);
+  expect(padded.width).toBe(before.width + 48);
+  expect(padded.height).toBe(before.height + 24);
+
+  harness.widgets.get(harness.ui, harness.button).setFont({ size: 32 });
+  harness.sync();
+  const taller = harness.widgets.frame(harness.button).height;
+  expect(taller).toBeGreaterThan(padded.height);
+
+  harness.pointer("down", 1, CENTER);
+  expect(harness.pointer("up", 1, CENTER)).toEqual([8]);
+  harness.widgets.get(harness.ui, harness.button).clearOnTap();
+  harness.pointer("down", 1, CENTER);
+  expect(harness.pointer("up", 1, CENTER)).toEqual([]);
 });

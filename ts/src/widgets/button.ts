@@ -1,16 +1,23 @@
 // Buttons: text that sends a message when tapped.
 
 import type { Transition } from "../animation.ts";
-import { EASE_OUT } from "../easing.ts";
+import { EASE_IN_OUT, EASE_OUT } from "../easing.ts";
 import type { LayerId } from "../layer-id.ts";
 import { Look } from "../look.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import { type Font, HorizontalAlignment, type Text } from "../text.ts";
 import type { Color } from "../values.ts";
-import { estimate } from "./label.ts";
+import { estimate, sameFont } from "./label.ts";
 import { Insets, type Size, size } from "./layout.ts";
 import { Press } from "./press.ts";
-import type { EventCx, Response, Widget, WidgetPointer } from "./widget.ts";
+import {
+  type Borrowed,
+  type EventCx,
+  type Response,
+  type Widget,
+  WidgetMut,
+  type WidgetPointer,
+} from "./widget.ts";
 
 /** Colors of a button. */
 export interface ButtonStyle {
@@ -24,6 +31,8 @@ export interface ButtonStyle {
 const PRESS: Transition = { durationMs: 50, easing: EASE_OUT };
 /** Fades back more slowly on release. */
 const RELEASE: Transition = { durationMs: 250, easing: EASE_OUT };
+/** Changing style, for example to show a selected state. */
+const RESTYLE: Transition = { durationMs: 150, easing: EASE_IN_OUT };
 /** Space between the text and the edges, unless set otherwise. */
 const PADDING = Insets.symmetric(16, 8);
 
@@ -110,5 +119,77 @@ export class Button<Msg> implements Widget<Msg> {
       }
     }
     return change || this.isPressed ? "handled" : "ignored";
+  }
+
+  edit(borrowed: Borrowed<Button<Msg>>): ButtonMut<Msg> {
+    return new ButtonMut(borrowed);
+  }
+}
+
+function sameColor(a: Color, b: Color): boolean {
+  return (
+    a.red === b.red &&
+    a.green === b.green &&
+    a.blue === b.blue &&
+    a.alpha === b.alpha
+  );
+}
+
+/** A button borrowed from its tree, to change it. */
+export class ButtonMut<Msg> extends WidgetMut<Button<Msg>> {
+  /** Changes the colors with a short animation. */
+  setStyle(style: ButtonStyle): void {
+    this.animateStyle(style, RESTYLE);
+  }
+
+  /** Changes the colors with `transition`. */
+  animateStyle(style: ButtonStyle, transition: Transition): void {
+    const old = this.widget.style;
+    const keys = ["background", "pressedBackground", "text"] as const;
+    if (keys.every((key) => sameColor(old[key], style[key]))) {
+      return;
+    }
+    this.state.style = style;
+    const props = { backgroundColor: style.background, textColor: style.text };
+    this.ui.animate(this.layer, props, transition);
+    setLooks(this.ui, this.layer, style);
+  }
+
+  setText(text: string): void {
+    if (this.widget.text !== text) {
+      this.state.text = text;
+      this.showText();
+    }
+  }
+
+  setFont(font: Font): void {
+    if (!sameFont(this.widget.font, font)) {
+      this.state.font = font;
+      this.showText();
+    }
+  }
+
+  setPadding(padding: Insets): void {
+    if (!Insets.same(this.widget.padding, padding)) {
+      this.state.padding = padding;
+      this.requestLayout();
+    }
+  }
+
+  /** Sets the message the button sends when tapped. */
+  setOnTap(message: Msg): void {
+    this.state.onTap = [message];
+  }
+
+  /** Makes the button send nothing when tapped. */
+  clearOnTap(): void {
+    this.state.onTap = [];
+  }
+
+  /** Sends the text and lays the button out again, since its size may
+   * have changed. */
+  private showText(): void {
+    this.ui.set(this.layer, { text: this.widget.content });
+    this.requestLayout();
   }
 }
