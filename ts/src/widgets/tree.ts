@@ -23,6 +23,27 @@ import {
 /** The class of the widgets of type `T`, to tell them from others. */
 export type WidgetClass<T> = abstract new (...args: never[]) => T;
 
+/** Where a leaving layer drawn after `anchor` comes among `children`. */
+function slot(
+  children: readonly WidgetId[],
+  anchor: WidgetId | undefined,
+): number {
+  return anchor === undefined ? 0 : children.indexOf(anchor) + 1;
+}
+
+/** The item layer of a removed widget, kept while it leaves. */
+interface Exit {
+  /** When the layer is removed, in milliseconds as `performance.now`
+   * counts them. */
+  due: number;
+  readonly layer: LayerId;
+  readonly parent: WidgetId;
+}
+
+/** How often leaving layers are checked, in milliseconds: they are
+ * removed up to this late. */
+const EXIT_RESOLUTION = 10;
+
 /** The largest ID a widget can have, as in Rust, where it has 32 bits. */
 const MAX_ID = 0xffff_ffff;
 
@@ -50,6 +71,8 @@ export class Widgets<Msg> {
   private messages: Msg[] = [];
   /** Set during a layout pass that moves every frame at once. */
   private atOnce = false;
+  /** The layers of removed widgets that are still leaving. */
+  private exits: Exit[] = [];
   /** What the objects handed to widgets and apps may do here. */
   private readonly tree: Tree = {
     node: (id) => this.node(id),
@@ -84,6 +107,7 @@ export class Widgets<Msg> {
       item: undefined,
       enter: undefined,
       exit: undefined,
+      leaving: [],
     });
     return id;
   }
@@ -174,6 +198,7 @@ export class Widgets<Msg> {
 
     const previous = node.children;
     node.children = [...children];
+    this.reanchor(parent, previous);
     for (const id of previous) {
       if (!children.includes(id)) {
         this.node(id).parent = undefined;
@@ -188,7 +213,9 @@ export class Widgets<Msg> {
       }
       if (old !== undefined) {
         const oldNode = this.node(old);
-        oldNode.children = oldNode.children.filter((id) => id !== child);
+        const before = oldNode.children;
+        oldNode.children = before.filter((id) => id !== child);
+        this.reanchor(old, before);
         this.markDirty(old);
         this.unwrap(ui, child);
       }
@@ -207,13 +234,28 @@ export class Widgets<Msg> {
     this.markDirty(parent);
   }
 
-  /** Removes a widget, its descendants, and their layers. */
+  /** Removes a widget, its descendants, and their layers. If its parent
+   * gives its children an exit, the layers stay while it plays, without
+   * the widget. */
   remove(ui: SceneProxy, id: WidgetId): void {
     const layer = this.outerLayer(id);
+    const exit = this.exit(id);
     const parent = this.node(id).parent;
     if (parent !== undefined) {
       const node = this.node(parent);
-      node.children = node.children.filter((child) => child !== id);
+      const previous = node.children;
+      if (exit) {
+        // The layer stays where the widget was: before the layers that
+        // left from right after it.
+        const after = slot(previous, id);
+        const found = node.leaving.findIndex(
+          ([, anchor]) => slot(previous, anchor) >= after,
+        );
+        const at = found < 0 ? node.leaving.length : found;
+        node.leaving.splice(at, 0, [layer, id]);
+      }
+      node.children = previous.filter((child) => child !== id);
+      this.reanchor(parent, previous);
       this.markDirty(parent);
     }
     if (this.rootId === id) {
@@ -229,7 +271,14 @@ export class Widgets<Msg> {
         node.widget.unmount?.(ui);
       }
     }
-    ui.remove(layer);
+    if (exit) {
+      const [from, to, transition] = exit;
+      ui.animate(layer, to, transition);
+      const lasts = (transition.delayMs ?? 0) + transition.durationMs;
+      this.exits.push({ due: performance.now() + lasts, layer, parent: from });
+    } else {
+      ui.remove(layer);
+    }
   }
 
   /**
@@ -267,11 +316,50 @@ export class Widgets<Msg> {
     }
   }
 
-  /** Gives the widget's layer its children's layers. */
+  /** Makes every leaving layer due, so that the next tick removes it,
+   * as tests do instead of waiting. */
+  expireExits(): void {
+    const now = performance.now();
+    for (const exit of this.exits) {
+      exit.due = now;
+    }
+  }
+
+  /** Gives the widget's layer its children's layers, with those that are
+   * still leaving where their widgets were among them. */
   private attachChildren(ui: SceneProxy, id: WidgetId): void {
     const node = this.node(id);
-    const layers = node.children.map((child) => this.outerLayer(child));
+    const leaving = [...node.leaving];
+    const layers: LayerId[] = [];
+    for (const child of [undefined, ...node.children]) {
+      if (child !== undefined) {
+        layers.push(this.outerLayer(child));
+      }
+      for (
+        let next = leaving[0];
+        next && next[1] === child;
+        next = leaving[0]
+      ) {
+        layers.push(next[0]);
+        leaving.shift();
+      }
+    }
     ui.setChildren(node.layer, layers);
+  }
+
+  /** Keeps the leaving layers of `id` in their places after its children
+   * changed from `previous`: a layer drawn after a child that is gone is
+   * drawn after the nearest child before that one that is still there. */
+  private reanchor(id: WidgetId, previous: readonly WidgetId[]): void {
+    const node = this.node(id);
+    const children = node.children;
+    const reanchored = node.leaving.map(([layer, anchor]) => {
+      const before = previous.slice(0, slot(previous, anchor)).reverse();
+      return [layer, before.find((child) => children.includes(child))] as const;
+    });
+    // Stable, so layers after the same child keep their order.
+    reanchored.sort((a, b) => slot(children, a[1]) - slot(children, b[1]));
+    node.leaving = reanchored;
   }
 
   /** The layer that the widget's parent holds: its item layer, or its
@@ -313,6 +401,22 @@ export class Widgets<Msg> {
     const effect = node.placed && node.enter && itemEffect(node.enter);
     const transition = this.layoutTransition(parent);
     return effect && transition ? [...effect, transition] : undefined;
+  }
+
+  /** The parent whose exit the widget plays when it is removed, what
+   * its item layer animates to, and how. */
+  private exit(
+    id: WidgetId,
+  ): [parent: WidgetId, to: Props, transition: Transition] | undefined {
+    const node = this.node(id);
+    const parent = node.parent;
+    if (parent === undefined || node.item === undefined || !node.placed) {
+      return undefined;
+    }
+    const style = this.node(parent).exit;
+    const effect = style && itemEffect(style);
+    const transition = this.layoutTransition(parent);
+    return effect && transition ? [parent, effect[0], transition] : undefined;
   }
 
   setSizing(id: WidgetId, sizing: Sizing): void {
@@ -446,12 +550,35 @@ export class Widgets<Msg> {
     const intervals = [...this.nodes.values()]
       .map((node) => node.widget.tickInterval?.())
       .filter((interval) => interval !== undefined);
+    if (this.exits.length > 0) {
+      intervals.push(EXIT_RESOLUTION);
+    }
     return intervals.length > 0 ? Math.min(...intervals) : undefined;
+  }
+
+  /** Removes the layers of removed widgets whose exit has played. */
+  private finishExits(ui: SceneProxy): void {
+    const now = performance.now();
+    const due = this.exits.filter((exit) => exit.due <= now);
+    this.exits = this.exits.filter((exit) => exit.due > now);
+    for (const exit of due) {
+      const parent = this.nodes.get(exit.parent);
+      if (parent) {
+        parent.leaving = parent.leaving.filter(
+          ([layer]) => layer !== exit.layer,
+        );
+      }
+      // The parent's removal took the layer with it.
+      if (ui.exists(exit.layer)) {
+        ui.remove(exit.layer);
+      }
+    }
   }
 
   /** Ticks every widget that wants it, and returns the messages they
    * sent. */
   tick(ui: SceneProxy): Msg[] {
+    this.finishExits(ui);
     const ticking = [...this.nodes]
       .filter(([, node]) => node.widget.tickInterval?.() !== undefined)
       .map(([id]) => id);

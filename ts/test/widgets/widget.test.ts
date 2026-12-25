@@ -44,6 +44,7 @@ function treeOf(widget: Ticker, ui: SceneProxy) {
     item: undefined,
     enter: undefined,
     exit: undefined,
+    leaving: [],
   };
   const dirty: WidgetId[] = [];
   const tree: Tree = {

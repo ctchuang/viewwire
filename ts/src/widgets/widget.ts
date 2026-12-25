@@ -99,6 +99,10 @@ export interface Node<Msg> {
    * `Widgets.setItemEffects`. */
   enter: Style | undefined;
   exit: Style | undefined;
+  /** The item layers of removed children that are still leaving, in
+   * drawing order, each with the child it is drawn right after:
+   * `undefined` for under every child. */
+  leaving: (readonly [layer: LayerId, anchor: WidgetId | undefined])[];
 }
 
 /** What a tree lets the objects it hands to widgets and apps do. Only
