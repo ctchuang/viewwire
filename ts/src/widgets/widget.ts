@@ -92,6 +92,13 @@ export interface Node<Msg> {
   /** How the frames of the children this widget places change, if not
    * at once; see `Widgets.setLayoutTransition`. */
   layoutTransition: Transition | undefined;
+  /** The layer the parent keeps between its own and this widget's root
+   * layer, if it gives its children effects. */
+  item: LayerId | undefined;
+  /** The styles the widget's children enter from and leave to; see
+   * `Widgets.setItemEffects`. */
+  enter: Style | undefined;
+  exit: Style | undefined;
 }
 
 /** What a tree lets the objects it hands to widgets and apps do. Only

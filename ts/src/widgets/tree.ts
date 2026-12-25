@@ -2,10 +2,11 @@
 
 import type { LayerId } from "../layer-id.ts";
 import type { Transition } from "../animation.ts";
+import type { Props } from "../props.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import { type Rect, rect } from "../values.ts";
 import { Constraints, type Size, Sizing, size } from "./layout.ts";
-import { type Style, styleProps } from "./style.ts";
+import { type Style, itemEffect, styleProps } from "./style.ts";
 import {
   type Borrowed,
   type Editor,
@@ -32,8 +33,9 @@ const MAX_ID = 0xffff_ffff;
  * are set only by `layout`, which lays out again only the widgets that
  * changed, and sends only the frames that moved. A widget that places
  * children owns their frames, and decides whether they move at once or
- * with a transition: see `setLayoutTransition`. `Msg` is the type of the
- * messages that the widgets send to the app.
+ * with a transition: see `setLayoutTransition`. It can also let them
+ * enter and leave with an effect: see `setItemEffects`. `Msg` is the type
+ * of the messages that the widgets send to the app.
  *
  * Referring to a widget that does not exist is a bug in the app and
  * throws.
@@ -79,6 +81,9 @@ export class Widgets<Msg> {
       placed: false,
       moving: undefined,
       layoutTransition: undefined,
+      item: undefined,
+      enter: undefined,
+      exit: undefined,
     });
     return id;
   }
@@ -164,11 +169,15 @@ export class Widgets<Msg> {
     });
 
     const node = this.node(parent);
+    const wraps = node.enter !== undefined || node.exit !== undefined;
+    const entrance = this.entrance(parent);
+
     const previous = node.children;
     node.children = [...children];
     for (const id of previous) {
       if (!children.includes(id)) {
         this.node(id).parent = undefined;
+        this.unwrap(ui, id);
       }
     }
     for (const child of children) {
@@ -181,10 +190,17 @@ export class Widgets<Msg> {
         const oldNode = this.node(old);
         oldNode.children = oldNode.children.filter((id) => id !== child);
         this.markDirty(old);
+        this.unwrap(ui, child);
       }
       childNode.parent = parent;
       // Its last frame was in another widget's coordinates.
       childNode.placed = false;
+      if (wraps) {
+        const item = this.wrap(ui, child);
+        if (entrance) {
+          ui.animateFrom(item, ...entrance);
+        }
+      }
     }
     // Refuses cycles.
     this.attachChildren(ui, parent);
@@ -193,7 +209,8 @@ export class Widgets<Msg> {
 
   /** Removes a widget, its descendants, and their layers. */
   remove(ui: SceneProxy, id: WidgetId): void {
-    const { layer, parent } = this.node(id);
+    const layer = this.outerLayer(id);
+    const parent = this.node(id).parent;
     if (parent !== undefined) {
       const node = this.node(parent);
       node.children = node.children.filter((child) => child !== id);
@@ -215,11 +232,87 @@ export class Widgets<Msg> {
     ui.remove(layer);
   }
 
+  /**
+   * Makes the children of `id` enter from one style and leave to
+   * another, with the widget's layout transition (see
+   * `layoutTransition`): a child added after the widget was first laid
+   * out starts at `enter` and animates to its own look, and a child that
+   * is removed animates to `exit` before its layers go, while its
+   * siblings already take its place. Only the opacity and the transform
+   * of the two styles are used.
+   *
+   * The effects play on an item layer that the widget keeps around each
+   * child, so they never meet the child's own style. Without a layout
+   * transition, children come and go at once.
+   */
+  setItemEffects(
+    ui: SceneProxy,
+    id: WidgetId,
+    enter: Style | undefined,
+    exit: Style | undefined,
+  ): void {
+    const wraps = enter !== undefined || exit !== undefined;
+    const node = this.node(id);
+    node.enter = enter;
+    node.exit = exit;
+    const bare = node.children.filter(
+      (child) => wraps && this.node(child).item === undefined,
+    );
+    if (bare.length > 0) {
+      for (const child of bare) {
+        this.wrap(ui, child);
+      }
+      this.attachChildren(ui, id);
+      this.markDirty(id);
+    }
+  }
+
   /** Gives the widget's layer its children's layers. */
   private attachChildren(ui: SceneProxy, id: WidgetId): void {
     const node = this.node(id);
-    const layers = node.children.map((child) => this.node(child).layer);
+    const layers = node.children.map((child) => this.outerLayer(child));
     ui.setChildren(node.layer, layers);
+  }
+
+  /** The layer that the widget's parent holds: its item layer, or its
+   * root layer. */
+  private outerLayer(id: WidgetId): LayerId {
+    const node = this.node(id);
+    return node.item ?? node.layer;
+  }
+
+  /** Puts the widget's root layer in a new item layer, which lets
+   * presses through to the widget, and returns it. */
+  private wrap(ui: SceneProxy, id: WidgetId): LayerId {
+    const item = ui.createLayer({ pointerTransparent: true });
+    const node = this.node(id);
+    ui.setChildren(item, [node.layer]);
+    node.item = item;
+    node.placed = false;
+    return item;
+  }
+
+  /** Removes the widget's item layer, if it has one, leaving its root
+   * layer without a parent. */
+  private unwrap(ui: SceneProxy, id: WidgetId): void {
+    const node = this.node(id);
+    const item = node.item;
+    if (item !== undefined) {
+      node.item = undefined;
+      node.placed = false;
+      ui.setChildren(item, []);
+      ui.remove(item);
+    }
+  }
+
+  /** What a child added to `parent` now animates from and to, and how. */
+  private entrance(
+    parent: WidgetId,
+  ): [from: Props, to: Props, transition: Transition] | undefined {
+    const node = this.node(parent);
+    const effect = node.placed && node.enter && itemEffect(node.enter);
+    const transition = this.layoutTransition(parent);
+    return effect && transition ? [...effect, transition] : undefined;
   }
 
   setSizing(id: WidgetId, sizing: Sizing): void {
@@ -444,10 +537,22 @@ export class Widgets<Msg> {
     const moved = node.frame.x !== x || node.frame.y !== y;
     if (moved || resized || !node.placed) {
       node.frame = rect(x, y, measured.width, measured.height);
-      if (node.moving) {
-        ui.animate(node.layer, { frame: node.frame }, node.moving);
-      } else {
-        ui.set(node.layer, { frame: node.frame });
+      // With an item layer, the item is placed, and the root layer
+      // fills it.
+      const inside = rect(0, 0, measured.width, measured.height);
+      const layers: [LayerId, Rect][] =
+        node.item === undefined
+          ? [[node.layer, node.frame]]
+          : [
+              [node.item, node.frame],
+              [node.layer, inside],
+            ];
+      for (const [layer, frame] of layers) {
+        if (node.moving) {
+          ui.animate(layer, { frame }, node.moving);
+        } else {
+          ui.set(layer, { frame });
+        }
       }
       node.placed = true;
     }

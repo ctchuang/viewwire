@@ -2,16 +2,13 @@ import { expect, test } from "bun:test";
 import {
   type LayerId,
   type SceneProxy,
-  type Transition,
   easing,
   hex,
   rect,
 } from "../../src/index.ts";
 import { type Size, Sizing, size } from "../../src/widgets/layout.ts";
 import type { LayoutCx, Widget } from "../../src/widgets/widget.ts";
-import { Harness, Leaf, Pile } from "./harness.ts";
-
-const A_SECOND: Transition = { durationMs: 1000, easing: easing.LINEAR };
+import { A_SECOND, Harness, Leaf, Pile } from "./harness.ts";
 
 test("a widget with a layout transition slides the children it places", () => {
   const harness = new Harness();

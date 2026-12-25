@@ -1,6 +1,6 @@
 // What the tests of the widget tree share.
 
-import { SceneProxy } from "../../src/index.ts";
+import { SceneProxy, type Transition, easing, hex } from "../../src/index.ts";
 import { Constraints, type Size, size } from "../../src/widgets/layout.ts";
 import { Widgets } from "../../src/widgets/tree.ts";
 import type {
@@ -26,6 +26,8 @@ export class Leaf implements Widget<never> {
     return this.size;
   }
 }
+
+export const A_SECOND: Transition = { durationMs: 1000, easing: easing.LINEAR };
 
 /** Lines its children up from left to right, at the top. */
 export class Pile implements Widget<never> {
@@ -69,6 +71,33 @@ export class Harness {
     this.setChildren(pile, leaves);
     this.widgets.setRoot(this.ui, pile);
     return [pile, leaves];
+  }
+
+  /** A root pile of blue leaves of the given widths, which slides its
+   * children, and fades them in and out. */
+  fadingPile(widths: number[]): [WidgetRef<Pile>, WidgetRef<Leaf>[]] {
+    const [pile, leaves] = this.pile(widths);
+    this.widgets.setLayoutTransition(pile, A_SECOND);
+    this.widgets.setItemEffects(this.ui, pile, { opacity: 0 }, { opacity: 0 });
+    for (const leaf of leaves) {
+      this.paint(leaf, 0x0000ff);
+    }
+    return [pile, leaves];
+  }
+
+  paint(id: WidgetId, color: number): void {
+    this.widgets.setStyle(this.ui, id, { backgroundColor: hex(color) });
+  }
+
+  /** How opaque what is drawn in `color` is at `now`, if anything is. */
+  alpha(color: number, now: number): number | undefined {
+    const { red, green, blue } = hex(color);
+    const wanted = [red, green, blue].join();
+    const fills = this.display
+      .draw(now)
+      .filter((drawn) => drawn.kind === "fill");
+    return fills.find((fill) => fill.color?.slice(0, 3).join() === wanted)
+      ?.color?.[3];
   }
 
   /** Lays out and applies the changes to the display; returns whether
