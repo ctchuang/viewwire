@@ -1,20 +1,22 @@
 // Toggles: a switch that is on or off.
 
-import type { Transition } from "../animation.ts";
+import { type Transition, sameTransition } from "../animation.ts";
 import type { GestureEvent } from "../app.ts";
 import { EASE_IN_OUT } from "../easing.ts";
 import { shadow } from "../effects.ts";
-import { GestureValue } from "../gesture.ts";
+import { GestureValue, gestureTransition } from "../gesture.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
-import { type Color, rect, rgba } from "../values.ts";
+import { type Color, rect, rgba, sameColor } from "../values.ts";
 import { Constraints, type Size, size } from "./layout.ts";
-import type {
-  EventCx,
-  LayoutCx,
-  Response,
-  Widget,
-  WidgetPointer,
+import {
+  type Borrowed,
+  type EventCx,
+  type LayoutCx,
+  type Response,
+  WidgetMut,
+  type WidgetPointer,
+  type WidgetView,
 } from "./widget.ts";
 
 /** Colors of a toggle. */
@@ -51,7 +53,7 @@ export interface ToggleOptions<Msg> {
  * without waiting for the app, and tells the app where it settled. The
  * app can set it back with `ToggleMut.setOn`.
  */
-export class Toggle<Msg> implements Widget<Msg> {
+export class Toggle<Msg> implements WidgetView<Msg> {
   readonly onChange: ((on: boolean) => Msg) | undefined;
   private on: boolean;
   private colors: ToggleStyle;
@@ -139,5 +141,104 @@ export class Toggle<Msg> implements Widget<Msg> {
     if (this.onChange) {
       cx.send(this.onChange(on));
     }
+  }
+
+  /** Turns the toggle on or off, sliding the knob with `transition`.
+   * Only for the library's own use: see `ToggleMut`. */
+  slide(ui: SceneProxy, on: boolean, transition: Transition): void {
+    if (this.on !== on || !sameTransition(this.transition, transition)) {
+      this.on = on;
+      this.transition = transition;
+      this.setGestureValue(ui);
+    }
+  }
+
+  /** Changes the colors, the knob's at once or with `transition`. Only
+   * for the library's own use: see `ToggleMut`. */
+  restyle(
+    ui: SceneProxy,
+    style: ToggleStyle,
+    transition: Transition | undefined,
+  ): void {
+    this.colors = style;
+    const knob = this.layers?.[1];
+    if (knob !== undefined && transition) {
+      ui.animate(knob, { backgroundColor: style.knob }, transition);
+    } else if (knob !== undefined) {
+      ui.set(knob, { backgroundColor: style.knob });
+    }
+    this.setGestureValue(ui);
+  }
+
+  edit(borrowed: Borrowed<Toggle<Msg>>): ToggleMut<Msg> {
+    return new ToggleMut(borrowed);
+  }
+
+  makeWidget(): Toggle<Msg> {
+    return new Toggle(this.on, this.style, { onChange: this.onChange });
+  }
+
+  /**
+   * The widget takes the value of the app's state. The display moves the
+   * widget's value first and the state follows with each message, so the
+   * two agree unless the app chose another value.
+   *
+   * With a transition, the knob slides with it, and the knob's color
+   * changes with it.
+   */
+  reconcileWidget(
+    previous: Toggle<Msg>,
+    widget: ToggleMut<Msg>,
+    transition: Transition | undefined,
+  ): void {
+    const { style } = this;
+    const keys = ["off", "on", "knob"] as const;
+    const restyled = keys.some(
+      (key) => !sameColor(style[key], previous.style[key]),
+    );
+    if (transition) {
+      widget.animateOn(this.on, transition);
+    } else {
+      widget.setOn(this.on);
+    }
+    if (restyled && transition) {
+      widget.animateStyle(style, transition);
+    } else if (restyled) {
+      widget.setStyle(style);
+    }
+    widget.setOnChange(this.onChange);
+  }
+}
+
+/** A toggle borrowed from its tree, to change it. */
+export class ToggleMut<Msg> extends WidgetMut<Toggle<Msg>> {
+  /** Turns the toggle on or off, without sending a message. The knob
+   * slides there, unless a finger holds it. */
+  setOn(on: boolean): void {
+    this.widget.slide(this.ui, on, SWITCH);
+  }
+
+  /** Turns the toggle on or off as `setOn` does, sliding the knob with
+   * `transition` instead of the toggle's own; flips and releases then
+   * slide with it too. Only the transition's duration and easing are
+   * used. */
+  animateOn(on: boolean, transition: Transition): void {
+    this.widget.slide(this.ui, on, gestureTransition(transition));
+  }
+
+  setStyle(style: ToggleStyle): void {
+    this.widget.restyle(this.ui, style, undefined);
+  }
+
+  /** Changes the colors, the knob's with `transition`. The track takes
+   * its colors from the gesture value, which changes at once. */
+  animateStyle(style: ToggleStyle, transition: Transition): void {
+    this.widget.restyle(this.ui, style, transition);
+  }
+
+  /** Sets what makes the message the toggle sends when it flips, or
+   * makes it send none. */
+  setOnChange(onChange: ((on: boolean) => Msg) | undefined): void {
+    this.state.onChange = onChange;
   }
 }

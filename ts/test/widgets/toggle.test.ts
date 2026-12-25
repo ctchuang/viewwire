@@ -107,6 +107,36 @@ test("the knob follows a drag and settles on the nearer side", () => {
   expect(harness.drawn).toEqual(ON);
 });
 
+test("the app can turn it on and off", () => {
+  const harness = new Harness(false);
+  const toggle = harness.widgets.get(harness.ui, harness.toggle);
+  toggle.setOn(true);
+  harness.settle();
+  expect(harness.drawn).toEqual(ON);
+  // With another transition, new colors, and another message.
+  toggle.animateOn(false, { durationMs: 2000, delayMs: 50 });
+  toggle.setStyle({ ...STYLE, off: STYLE.on });
+  toggle.animateStyle({ ...STYLE, off: STYLE.on }, { durationMs: 100 });
+  toggle.setOnChange((on) => !on);
+  harness.settle();
+  expect(harness.drawn).toEqual([INSET + TRAVEL / 2, ON[1]]);
+  harness.now += 1000;
+  expect(harness.drawn).toEqual([INSET, ON[1]]);
+  expect(harness.tap([10, 10])).toEqual([false]);
+});
+
+test("a toggle's description makes a toggle like it", () => {
+  const onChange = (on: boolean) => on;
+  const view = new Toggle(true, STYLE, { onChange });
+  const made = view.makeWidget();
+  expect(made).not.toBe(view);
+  expect([made.isOn, made.style, made.onChange]).toEqual([
+    true,
+    STYLE,
+    onChange,
+  ]);
+});
+
 test("a toggle sends only messages its app takes", () => {
   const harness = new Harness(false);
   const text = new Toggle(false, STYLE, { onChange: (on) => `${on}` });

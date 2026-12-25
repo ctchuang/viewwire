@@ -108,6 +108,7 @@ export { Stack, StackMut, type StackOptions } from "./widgets/stack.ts";
 export type { Style } from "./widgets/style.ts";
 export {
   Toggle,
+  ToggleMut,
   type ToggleOptions,
   type ToggleStyle,
 } from "./widgets/toggle.ts";
