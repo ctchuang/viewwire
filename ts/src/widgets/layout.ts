@@ -85,3 +85,111 @@ export const Insets = {
     return insets.top + insets.bottom;
   },
 } as const;
+
+/** The sizes a parent allows a child: from `min` to `max`, inclusive,
+ * along each axis. A maximum may be infinite, as along a scroll view; a
+ * minimum never is. */
+export interface Constraints {
+  readonly min: Size;
+  readonly max: Size;
+}
+
+/** Any size up to `max`. */
+function loose(max: Size): Constraints {
+  return { min: Size.ZERO, max };
+}
+
+export const Constraints = {
+  /** Allows exactly `size`. */
+  tight(size: Size): Constraints {
+    return { min: size, max: size };
+  },
+
+  /** Allows any size up to `max`. */
+  loose,
+
+  /** The same maximum, with no minimum. */
+  loosen(constraints: Constraints): Constraints {
+    return loose(constraints.max);
+  },
+
+  /** The constraints left inside `insets`, never below 0. */
+  deflate(constraints: Constraints, insets: Insets): Constraints {
+    const horizontal = Insets.horizontal(insets);
+    const vertical = Insets.vertical(insets);
+    const shrink = (value: number, by: number) => larger(value - by, 0);
+    const { min, max } = constraints;
+    return {
+      min: size(shrink(min.width, horizontal), shrink(min.height, vertical)),
+      max: size(shrink(max.width, horizontal), shrink(max.height, vertical)),
+    };
+  },
+
+  /** The allowed size closest to `size`. A size that is not a finite
+   * number becomes the minimum. */
+  constrain(constraints: Constraints, wanted: Size): Size {
+    const fit = (value: number, min: number, max: number) =>
+      Number.isFinite(value) ? smaller(larger(value, min), max) : min;
+    const { min, max } = constraints;
+    return size(
+      fit(wanted.width, min.width, max.width),
+      fit(wanted.height, min.height, max.height),
+    );
+  },
+} as const;
+
+/**
+ * How large a widget asks to be along one axis.
+ *
+ * - `"fit"`: as large as its content.
+ * - `"fill"`: as large as its parent allows; like `"fit"` where that is
+ *   unbounded.
+ * - A number: this many logical pixels, if the parent allows it.
+ */
+export type Length = "fit" | "fill" | number;
+
+/** Narrows the range from `min` to `max` to what `length` asks for. */
+function narrow(length: Length, min: number, max: number): [number, number] {
+  if (length === "fit") {
+    return [min, max];
+  }
+  if (length === "fill") {
+    return Number.isFinite(max) ? [max, max] : [min, max];
+  }
+  const pixels = smaller(
+    larger(Number.isFinite(length) ? length : 0, min),
+    max,
+  );
+  return [pixels, pixels];
+}
+
+/** How large a widget asks to be. */
+export interface Sizing {
+  readonly width: Length;
+  readonly height: Length;
+}
+
+export const Sizing = {
+  /** As large as the content, along both axes. */
+  FIT: { width: "fit", height: "fit" },
+  /** As large as the parent allows, along both axes. */
+  FILL: { width: "fill", height: "fill" },
+
+  /** Exactly `width` by `height`, if the parent allows it. */
+  fixed(width: number, height: number): Sizing {
+    return { width, height };
+  },
+
+  /** The constraints a widget measures itself within, given its
+   * parent's. */
+  apply(sizing: Sizing, constraints: Constraints): Constraints {
+    const { min, max } = constraints;
+    const [minWidth, maxWidth] = narrow(sizing.width, min.width, max.width);
+    const [minHeight, maxHeight] = narrow(
+      sizing.height,
+      min.height,
+      max.height,
+    );
+    return { min: size(minWidth, minHeight), max: size(maxWidth, maxHeight) };
+  },
+} as const satisfies Record<string, Sizing | ((...args: never[]) => unknown)>;
