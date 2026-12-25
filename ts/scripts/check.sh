@@ -4,18 +4,14 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-echo "==> packages"
-# Exactly what bun.lock names, verified by its hashes, and without
-# running any package's install script.
-bun install --frozen-lockfile --ignore-scripts --silent
+echo "==> packages, and the display's scene for the tests"
+./scripts/prepare.sh --testing
 echo "==> protocol"
 ./scripts/generate.sh
 if [ -n "$(git status --porcelain gen)" ]; then
     echo "gen/ is not what the .proto files generate; commit it" >&2
     exit 1
 fi
-echo "==> the display's scene, for the tests"
-../scripts/build-test-scene.sh
 echo "==> format"
 bun fmt --check src test
 echo "==> lint"
