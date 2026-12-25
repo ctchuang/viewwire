@@ -84,8 +84,10 @@ in [wireos](https://github.com/wireos-dev/wireos), and the apps in `builtin-apps
 change here on screen, check those out next to this repository and, in
 `wireos`, run `./scripts/make-world.sh --local` and then
 `world/bin/wireos-server --web-dir world/web`. Those repositories use
-ViewWire at a pinned revision: after pushing a change they need, update
-the revision in each `Cargo.toml`.
+ViewWire at a pinned revision: after pushing a change they need, run
+`./scripts/bump.sh` in `wireos`, which updates the revision in each of
+them. With `--local`, they are all built with this checkout instead,
+whatever they pin.
 
 `./scripts/check.sh` runs rustfmt, clippy for the native and WebAssembly
 targets with warnings as errors, all tests, and `cargo-deny`, which fails
