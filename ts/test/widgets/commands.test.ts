@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { Commands, ScrollId } from "../../src/widgets/commands.ts";
+import { Commands } from "../../src/widgets/commands.ts";
+import { ScrollId } from "../../src/widgets/scroll.ts";
 
 test("commands keep what an update asks for, in order", () => {
   const commands = new Commands<string>();

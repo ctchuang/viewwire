@@ -69,7 +69,7 @@ export {
   type ButtonOptions,
   type ButtonStyle,
 } from "./widgets/button.ts";
-export { Commands, ScrollId } from "./widgets/commands.ts";
+export { Commands } from "./widgets/commands.ts";
 export { DRAG_SLOP, Drag, type DragChange } from "./widgets/drag.ts";
 export {
   Cell,
@@ -97,6 +97,7 @@ export {
   Spacer,
 } from "./widgets/linear.ts";
 export { Press, type PressChange } from "./widgets/press.ts";
+export { ScrollId } from "./widgets/scroll.ts";
 export {
   KNOB_SIZE,
   Slider,
