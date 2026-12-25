@@ -94,6 +94,12 @@ test("a bench drags what the display moves by itself", () => {
   const y = top + height + 8 + KNOB_SIZE / 2;
   bench.drag([KNOB_SIZE / 2, y], [200, y]);
   expect(bench.texts()[0]).toBe("50%");
+  // The knob is the display's: the app answers a move with the text only.
+  const sent = bench.operationCount;
+  bench.pointer("down", 200, y);
+  bench.pointer("move", 240, y);
+  expect(bench.operationCount).toBe(sent + 1);
+  bench.pointer("up", 240, y);
   // A press on the track puts the value there, with no movement.
   bench.tap(400 - KNOB_SIZE / 2, y);
   expect(bench.texts()[0]).toBe("100%");

@@ -4,8 +4,9 @@
 // Apps import it as "viewwire/testing". It needs the scene compiled to
 // WebAssembly, which ../scripts/build-test-scene.sh builds.
 
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import {
+  AppToDisplaySchema,
   DisplayToAppSchema,
   GestureEvent_Phase,
   PointerEvent_Phase,
@@ -40,6 +41,7 @@ export class Bench {
   private readonly session: Session;
   /** The display's time, in milliseconds. */
   now = 0;
+  private operations = 0;
 
   /** Starts `app` on a display with a viewport of this size. */
   constructor(app: IntoSceneGraphApp, width = 800, height = 600) {
@@ -66,7 +68,17 @@ export class Bench {
       message = this.session.takeMessage()
     ) {
       this.display.apply(message, this.now);
+      const { body } = fromBinary(AppToDisplaySchema, message);
+      if (body.case === "transaction") {
+        this.operations += body.value.operations.length;
+      }
     }
+  }
+
+  /** How many operations the app has sent the display so far: the
+   * difference across an event is how much the app changed for it. */
+  get operationCount(): number {
+    return this.operations;
   }
 
   /** Puts the pointer at a point, over the layer the display finds
