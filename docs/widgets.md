@@ -1,26 +1,23 @@
 # Widgets
 
-**Status:** Accepted; implemented\
+**Status:** Accepted; implemented, now in TypeScript\
 **Date:** 2026-12-21
 
-> The widgets are to be written again in TypeScript, keeping this design
-> ([WireOS's design decision 11](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md#11-widgets-and-everything-above-them-are-written-in-typescript)).
-> What this document says of Rust, such as why widgets send messages
-> instead of calling closures, describes the widgets as they are now.
+This document is the design of the widgets: the objects an app builds
+its UI from. It sets out what a widget is, the basic widgets and how
+they fit together, how widgets are laid out and receive input, how views
+describe them, and what was left out of the toolkits this design learns
+from.
 
-The code samples here are still in Rust, as the widgets were first
-written. To write an app, and for the TypeScript API that apps use now,
-see [The SDK: writing an app](sdk.md) and the
+The widgets are in the TypeScript package `viewwire`, in
+[`ts/`](../ts)
+([WireOS's design decision 11](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md#11-widgets-and-everything-above-them-are-written-in-typescript)).
+They were first written in Rust, in `viewwire-sdk`, and this design was
+made for those; the Rust widgets are removed, and the design is
+unchanged. This document gives the concepts and the reasons. To write an
+app, read [The SDK: writing an app](sdk.md), which has the code; for
+each widget and its options, the
 [widget reference](widget-reference.md).
-
-This document designs the widgets of `viewwire-sdk`: the objects an app
-builds its UI from. It sets out what a widget is, the basic widgets and how
-they fit together, how widgets are laid out and receive input, and what
-was left out of the toolkits this design learns from.
-
-To write an app, start at [The app's side](#the-apps-side): the levels
-an app can be written at, views, and commands. The sections before it
-describe the widgets themselves, for when you need their details.
 
 ## Goals
 
@@ -50,7 +47,7 @@ agree on, and leaves out what serves needs ViewWire does not have.
 | Idea | Where it comes from | Here |
 |---|---|---|
 | One base type for everything on screen | `View`, `UIView`, Flutter's `Widget` | `Widget`; every widget has a frame, a style, and children |
-| Building widgets from smaller ones, not subclassing | Compose, SwiftUI, Flutter | A button is a stack with a label and press behavior; Rust has no inheritance anyway |
+| Building widgets from smaller ones, not subclassing | Compose, SwiftUI, Flutter | A button is a stack with a label and press behavior |
 | One layout pass: constraints go down, sizes come up, the parent places | Compose, Flutter; Android's measure and layout | `measure` and `place` (see [Layout](#layout)) |
 | Layout owns the frame; transform and opacity do not affect layout | `UIView.transform`, Compose's `graphicsLayer` | The app animates a widget's transform freely without fighting its layout |
 | A pointer stays with the widget it pressed; an ancestor may take it over | UIKit touch delivery, Android's `onInterceptTouchEvent` | Capture and interception (see [Input](#input)) |
@@ -67,18 +64,19 @@ agree on, and leaves out what serves needs ViewWire does not have.
 | Controllers and lifecycles (`Activity`, `Fragment`, `UIViewController`) | The app is the controller. Apps inside apps already exist as `Embedded`. |
 | Layout files and resource systems (XML, storyboards) | Layouts are code; resources such as images are served over HTTP. |
 | Data binding and observable state (`LiveData`, `@State`), and compiler plugins that track it (Compose) | They need machinery to track state, which conflicts with keeping the core plain and portable (principle 8). A view is built from the app's state as a whole instead. |
-| Callbacks for events (`setOnClickListener`, `onClick = {}`) | In Rust, a closure that changes the app's state fights the borrow checker. Widgets send messages instead (see [Messages](#messages)), as in Elm. |
+| Callbacks for events (`setOnClickListener`, `onClick = {}`) | A closure that changes the app's state from inside a widget hides where the state changes; in Rust, which the widgets were first written in, it also fights the borrow checker. Widgets send messages instead (see [Messages](#messages)), as in Elm. |
 | Themes, for now | Styles are values passed in. Themes can come once there are enough widgets to share one. |
 
 ## Concept
 
 ### The widget tree
 
-An app's widgets form a tree, held by a `Widgets<M>`, where `M` is the
-app's message type. As `SceneProxy` holds layers by `LayerId`, `Widgets` holds
-widgets by ID, and gives out typed handles, `WidgetRef<Label>` or
-`WidgetRef<Button<M>>`, so the app can reach a widget it made and get back
-its own type.
+An app's widgets form a tree, held by a `Widgets<Msg>`, where `Msg` is
+the app's message type. As `SceneProxy` holds layers by `LayerId`,
+`Widgets` holds widgets by ID, and gives out typed handles, such as a
+`WidgetRef<Label>`, so an app that changes its widgets by hand can reach
+a widget it made and get back the editor of its own type. An app made of
+[views](#views) never holds one.
 
 Every widget owns exactly one **root layer**, and may make more layers
 under it for its own drawing. The root layers of a widget's children are
@@ -106,33 +104,31 @@ gradient, or image; corner radius; shadow; opacity; transform; blend mode;
 whether the back face shows; the perspective and light for children; and
 a subtree effect.
 
-The app sets a style, or animates to it with a `Transition` or through
-`Keyframes`, exactly as layers animate now, and the display runs the
-animation:
-
-```rust
-cx.animate(card, Style::new().transform(turned), MOVE);
-```
-
-This is how cards turn in 3D and glass icons shine without the app naming
-a layer.
+A view gives a widget its style, and with `animate` a `Transition`: the
+style then changes on the display, which runs the animation, exactly as
+layers animate. This is how cards turn in 3D and glass icons shine
+without the app naming a layer. A property that a later style no longer
+names keeps its value. See [Style](sdk.md#style) and
+[Animation](sdk.md#animation).
 
 ### Sizing
 
 Each widget asks for a width and a height, each one of:
 
-- `Fit`: as large as its content (the default).
-- `Fill`: as large as its parent allows.
-- `Fixed(px)`: that many logical pixels.
+- `"fit"`: as large as its content (the default).
+- `"fill"`: as large as its parent allows.
+- A number: that many logical pixels.
 
 Containers add what only they understand, such as a child's share of
 leftover space in a row: an equal share for each child that fills, or
-for each `Spacer`.
+for each `Spacer`. See
+[Sizing, insets, and alignment](sdk.md#sizing-insets-and-alignment).
 
 ## The basic widgets
 
-The first set covers what the demos and typical screens need. The
-right-hand columns name the closest counterparts.
+The set covers what the demos and typical screens need. The right-hand
+columns name the closest counterparts; the
+[widget reference](widget-reference.md) has each widget's options.
 
 | Widget | Does | Android | UIKit | Compose |
 |---|---|---|---|---|
@@ -146,8 +142,7 @@ right-hand columns name the closest counterparts.
 | `Slider` | Chooses a value from 0 to 1 by dragging a knob | `SeekBar` | `UISlider` | `Slider` |
 | `Toggle` | A switch that flips when tapped or dragged | `Switch` | `UISwitch` | `Switch` |
 | `ScrollView` | Shows part of its child, scrolled by a drag, a fling, or the wheel | `ScrollView` | `UIScrollView` | `verticalScroll` |
-| `AppView` | Runs another app inside it, the widget form of `Embedded`; the app may run in another process, as a `RemoteApp` | | | |
-| `Particles` | The particle effect that exists today, as a widget | | | |
+| `Particles` | Glowing particles that drift, and burst when the state says so | | | |
 | `Layers` | A widget whose layers the app makes itself: the escape hatch | `SurfaceView` | | `AndroidView` |
 
 A plain box needs no widget of its own: any widget has a style, so a
@@ -160,11 +155,17 @@ Planned, each after what it needs:
 | Lazy lists | The app hearing the scroll offset soon enough to send rows (TODO) |
 | `TextField` | Keyboard and text input (TODO) |
 
-Custom widgets implement the `Widget` trait; a custom layout, such as the
-cards' cover flow if it were not done with transforms, is a widget that
-measures and places its children its own way.
+Running another app inside a widget is not among them: embedding apps
+is done at the layer level, in Rust, by WireOS's launcher service, with
+`Embedded` and `RemoteApp` (see
+[Apps inside apps](scene-graph.md#apps-inside-apps)).
 
-### The demos in widgets
+Custom widgets implement the `Widget` interface (see
+[The Widget interface](#the-widget-interface)); a custom layout, such as
+the cards' cover flow if it were not done with transforms, is a widget
+that measures and places its children its own way.
+
+### The apps in widgets
 
 - **Calculator.** A `Column` with a padded, rounded background holds a
   `Stack` for the screen, with a right-aligned `Label`, and a `Grid` of
@@ -182,22 +183,14 @@ measures and places its children its own way.
   holds a custom `Card` widget per card, which lays two `Label` faces with
   hidden backs over each other. The cover flow is each card's transform,
   which layout ignores. The app is a view of which card is in front and
-  which are flipped: each card's transform animates with `.animate`, and
+  which are flipped: each card's transform animates with `animate`, and
   the cards are `Keyed`, since they are reordered back to front. Tapping
-  a card sends `Msg::Tap(index)`.
-- **Launcher.** Custom widgets of the launcher's own lay out the screen:
-  the bar across the top, an `AppView` for apps below it, and over the
-  whole screen the icons in rows above `Particles`, with the photo as the
-  screen's background. Each `Icon` widget makes the layers of its glass,
-  and lights up and wobbles under the pointer by itself. The app is a
-  view of which app is in the slot, whether it is closing, and whether
-  the folder of demos is open: the folder's panel is always there, and
-  its style, animated, shrinks it into the folder's icon and hides it
-  while the folder is closed. The
-  `AppView` is keyed by each opening, and enters from the tapped icon
-  with `.enter_from`, over a copy of the icon that a custom widget moves
-  as its view says; the particles burst while an app runs, and a timer
-  command removes a closing app once it has shrunk into its icon.
+  a card sends a message with its index.
+- **Launcher app.** WireOS's home screen is a view of the apps and of
+  whether the folder of demos is open, with widgets of its own for the
+  glass icons, which light up and wobble under the pointer by
+  themselves. It asks the launcher service to open an app; the service,
+  written with layers, shows that app in a slot of its own.
 
 ## Layout
 
