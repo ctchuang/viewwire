@@ -1,6 +1,6 @@
 // Labels: one line of text.
 
-import type { Transition } from "../animation.ts";
+import { type Transition, checkTransition } from "../animation.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import {
@@ -146,6 +146,7 @@ export class LabelMut extends WidgetMut<Label> {
   }
 
   animateColor(color: Color, transition: Transition): void {
+    checkTransition(transition);
     this.state.color = color;
     this.ui.animate(this.layer, { textColor: color }, transition);
   }

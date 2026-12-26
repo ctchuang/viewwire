@@ -1,6 +1,6 @@
 // Sliders: a value from 0 to 1, chosen by dragging a knob.
 
-import type { Transition } from "../animation.ts";
+import { type Transition, checkTransition } from "../animation.ts";
 import type { GestureEvent } from "../app.ts";
 import { shadow } from "../effects.ts";
 import { GestureValue, gestureTransition } from "../gesture.ts";
@@ -270,6 +270,7 @@ export class SliderMut<Msg> extends WidgetMut<Slider<Msg>> {
   /** Glides the knob to `value` with `transition`, without sending a
    * message. Only the transition's duration and easing are used. */
   animateValue(value: number, transition: Transition): void {
+    checkTransition(transition);
     this.widget.moveTo(this.ui, value, gestureTransition(transition));
   }
 
@@ -279,6 +280,7 @@ export class SliderMut<Msg> extends WidgetMut<Slider<Msg>> {
 
   /** Changes the colors with `transition`. */
   animateStyle(style: SliderStyle, transition: Transition): void {
+    checkTransition(transition);
     this.widget.restyle(this.ui, style, transition);
   }
 

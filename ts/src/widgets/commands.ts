@@ -1,7 +1,7 @@
 // Commands: what an app's `update` asks the framework to do, besides
 // changing the app's state.
 
-import type { Transition } from "../animation.ts";
+import { type Transition, checkTransition } from "../animation.ts";
 import type { ScrollId } from "./scroll.ts";
 
 /**
@@ -42,8 +42,10 @@ export class Commands<Msg> {
 
   /** Like `scrollTo`, but the display moves the content there with
    * `transition`, for example back to the top. Only the transition's
-   * duration and easing are used. */
+   * duration and easing are used. Throws if the transition is one that
+   * the layers would refuse. */
   glideTo(id: ScrollId, offset: number, transition: Transition): void {
+    checkTransition(transition);
     this.scrolls.push([id, offset, transition]);
   }
 }

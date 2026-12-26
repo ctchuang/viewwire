@@ -1,6 +1,10 @@
 // Toggles: a switch that is on or off.
 
-import { type Transition, sameTransition } from "../animation.ts";
+import {
+  type Transition,
+  checkTransition,
+  sameTransition,
+} from "../animation.ts";
 import type { GestureEvent } from "../app.ts";
 import { EASE_IN_OUT } from "../easing.ts";
 import { shadow } from "../effects.ts";
@@ -223,6 +227,7 @@ export class ToggleMut<Msg> extends WidgetMut<Toggle<Msg>> {
    * slide with it too. Only the transition's duration and easing are
    * used. */
   animateOn(on: boolean, transition: Transition): void {
+    checkTransition(transition);
     this.widget.slide(this.ui, on, gestureTransition(transition));
   }
 
@@ -233,6 +238,7 @@ export class ToggleMut<Msg> extends WidgetMut<Toggle<Msg>> {
   /** Changes the colors, the knob's with `transition`. The track takes
    * its colors from the gesture value, which changes at once. */
   animateStyle(style: ToggleStyle, transition: Transition): void {
+    checkTransition(transition);
     this.widget.restyle(this.ui, style, transition);
   }
 

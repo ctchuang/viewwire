@@ -1,7 +1,7 @@
 // The widget tree of one app.
 
 import type { LayerId } from "../layer-id.ts";
-import type { Transition } from "../animation.ts";
+import { type Transition, checkTransition } from "../animation.ts";
 import type { GestureEvent, PointerEvent } from "../app.ts";
 import type { Props } from "../props.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
@@ -478,8 +478,14 @@ export class Widgets<Msg> {
    *
    * A child's first frame is always set at once, so that it appears
    * where it belongs, and so is every frame in `layoutAtOnce`.
+   *
+   * Throws if `transition` is one that `animate` would refuse, now and
+   * not in the layout that first uses it.
    */
   setLayoutTransition(id: WidgetId, transition: Transition | undefined): void {
+    if (transition) {
+      checkTransition(transition);
+    }
     this.node(id).layoutTransition = transition;
   }
 

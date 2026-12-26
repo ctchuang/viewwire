@@ -64,6 +64,11 @@ a one-line summary.
 - In TypeScript, `Widgets.setChildren` refuses a cycle before it changes
   anything, where it left parent links that looped and the next layout
   never ended.
+- In TypeScript, a transition is checked when it is given, wherever it is
+  kept for later: `Widgets.setLayoutTransition`, the `animate` of
+  `element`, `Commands.glideTo`, and the methods of sliders, toggles,
+  scroll views, buttons, and labels that take one. A bad one used to fail
+  in a later layout, or after the widget had already changed.
 
 ## [0.3.0] - 2026-12-26
 

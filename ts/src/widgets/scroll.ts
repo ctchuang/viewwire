@@ -1,6 +1,6 @@
 // Scroll views: a part of some content, which the display scrolls.
 
-import type { Transition } from "../animation.ts";
+import { type Transition, checkTransition } from "../animation.ts";
 import type { GestureEvent } from "../app.ts";
 import { Deceleration, GestureValue, gestureTransition } from "../gesture.ts";
 import type { LayerId } from "../layer-id.ts";
@@ -278,6 +278,8 @@ export class ScrollViewMut extends WidgetMut<ScrollView> {
    * `transition`, from wherever it is. Only the transition's duration
    * and easing are used. */
   glideTo(offset: number, transition: Transition): void {
+    // Checked now: the transition is used by the next layout.
+    checkTransition(transition);
     this.widget.aim(offset, gestureTransition(transition));
     this.requestLayout();
   }

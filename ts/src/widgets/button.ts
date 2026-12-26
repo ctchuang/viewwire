@@ -1,6 +1,6 @@
 // Buttons: text that sends a message when tapped.
 
-import type { Transition } from "../animation.ts";
+import { type Transition, checkTransition } from "../animation.ts";
 import { EASE_IN_OUT, EASE_OUT } from "../easing.ts";
 import type { LayerId } from "../layer-id.ts";
 import { Look } from "../look.ts";
@@ -160,6 +160,7 @@ export class ButtonMut<Msg> extends WidgetMut<Button<Msg>> {
 
   /** Changes the colors with `transition`. */
   animateStyle(style: ButtonStyle, transition: Transition): void {
+    checkTransition(transition);
     const old = this.widget.style;
     const keys = ["background", "pressedBackground", "text"] as const;
     if (keys.every((key) => sameColor(old[key], style[key]))) {

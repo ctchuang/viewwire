@@ -53,7 +53,11 @@
 // `view` and its messages are plain values. "Reconcile" is React's word
 // for making the retained tree match.
 
-import { type Transition, sameTransition } from "../animation.ts";
+import {
+  type Transition,
+  checkTransition,
+  sameTransition,
+} from "../animation.ts";
 import { isEmpty } from "../props.ts";
 import type { Cx } from "./app.ts";
 import type { Cell } from "./grid.ts";
@@ -153,10 +157,17 @@ function sameStyle(a: Style | undefined, b: Style | undefined): boolean {
 
 /** One widget with its children, sizing, and style, made by `element`. */
 export class Element<Msg> {
+  /** Throws if the transition given as `animate` is one that the layers
+   * would refuse, so that it does not fail later, in the middle of a
+   * reconciliation. */
   constructor(
     readonly widget: WidgetView<Msg>,
     readonly options: ElementOptions<Msg>,
-  ) {}
+  ) {
+    if (options.animate) {
+      checkTransition(options.animate);
+    }
+  }
 }
 
 /**
