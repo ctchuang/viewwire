@@ -7,6 +7,14 @@ are judged against are in [philosophy.md](philosophy.md).
 Each decision is numbered and dated with the day it was made. A decision that is later reversed is not deleted;
 it is marked as superseded and linked to the decision that replaces it.
 
+Decisions 16 to 21 were made when the widgets were written in Rust, and
+their code and names, such as `Label::new("Hi")`, `AnyView`, and
+`AppView`, are the Rust of that time. The widgets are written in
+TypeScript now
+([WireOS's design decision 11](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md#11-widgets-and-everything-above-them-are-written-in-typescript)),
+and the Rust ones were removed after version 0.3.0. The decisions stand;
+for the API as it is, see [The SDK](sdk.md).
+
 ## 1. Protocol Buffers (proto3) as the IDL and wire format
 
 **Status:** Accepted\
@@ -990,6 +998,12 @@ took two adapters and a box.
   or a boxed `SceneGraphApp`.
 - `App` is exported at the crate's root.
 
+The names are the same in TypeScript, where `Session` and `serveOnStdin`
+take an `App` or a `SceneGraphApp`. In Rust only `SceneGraphApp` is
+left: with the widgets removed, `Session::new` and `Embedded::start`
+take a boxed `SceneGraphApp`, and `IntoSceneGraphApp` and `AppView` are
+gone.
+
 ### Rationale
 
 - The way most apps should be written gets the shortest name, the one a
@@ -1433,7 +1447,8 @@ started by the launcher
   the events it is given to the remote app, and applies the transactions
   that come back to the host's `SceneProxy`. It is embedded like any other
   app, with `Embedded` or `AppView`, which give it its slot, its viewport,
-  and its cleanup.
+  and its cleanup. (`AppView`, a widget, was removed with the Rust
+  widgets; `Embedded` is what hosts use.)
 - The remote app numbers its layers itself. `RemoteApp` creates a layer of
   the host's for each and rewrites every ID in every operation, so a
   remote app can only name layers it created. An operation that names
