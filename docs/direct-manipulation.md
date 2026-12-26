@@ -18,7 +18,7 @@ finger moves → display sends a pointer event → app's Slider computes the new
 ```
 
 So the knob trails the finger by a round trip: unnoticeable on a local
-network, plain to see at 50 ms, and broken at 200 ms. The same holds for
+network, noticeable at 50 ms, and unusable at 200 ms. The same holds for
 every response to touch that the app draws itself: a button darkening when
 pressed, a toggle flipping, an icon lighting up on hover, and, worst of
 all, scrolling, which must also keep moving after the finger lifts and
@@ -27,7 +27,7 @@ bounce at the ends.
 Animations already avoid the round trip: the app sends a transition once,
 and the display plays it. Direct manipulation needs the same for gestures:
 the app describes once **how layers follow the pointer**, and the display
-does it, telling the app what happened.
+does it, notifying the app of what happened.
 
 ## Prior art
 
@@ -35,7 +35,7 @@ The closest model is the browser itself. A browser's main thread runs the
 page's scripts and layout, and its compositor thread draws layers. Scrolling,
 pinch-zoom, `overscroll-behavior`, `scroll-snap`, and scroll-driven
 animations (`animation-timeline: scroll()`) run on the compositor, so they
-stay smooth while the main thread is busy; the page hears about them
+stay smooth while the main thread is busy; the page is notified
 afterwards through scroll events. The app is ViewWire's main thread, and
 the display its compositor, with a network between them instead of a
 thread boundary.
@@ -55,7 +55,7 @@ springs for settling, and paging and snap points.
   such as momentum and rubber banding, chosen and tuned by parameters. The
   app does not send code to run on the display.
 - **The display acts, the app decides.** The display moves layers
-  optimistically, and tells the app; the app's state follows, and the app
+  optimistically, and notifies the app; the app's state follows, and the app
   can correct the display afterwards, as it can stop an animation.
 
 ## Proposal: gesture values
@@ -75,8 +75,9 @@ describes:
    such as a knob's translation, a fill's horizontal scale, or a scroll
    view's content offset. The display applies them every frame in which
    the value changes, without a transaction.
-5. **What the app hears**: when a gesture begins and ends, where the
-   value settles, and, while it changes, the value at most once a frame.
+5. **What is reported to the app**: when a gesture begins and ends,
+   where the value settles, and, while it changes, the value at most
+   once a frame.
 
 The app can set the value, with or without a transition, at any time
 except during a gesture, when the display ignores it until the gesture
@@ -94,10 +95,11 @@ ends, so that the knob does not jump under the finger.
   size minus the view's, with momentum on release and rubber banding at
   the edges. The content's translation is bound to it. Paging is snap
   points at each page.
-- **Pressed and hover looks**, such as a button darkening, are not values
-  but a simpler kind of the same idea: props that the display applies to a
-  layer while a pointer is down on it or over it, and removes after, with
-  a transition, as CSS's `:active` and `:hover` do.
+- **Pressed and hover looks**, such as a button darkening, are not
+  values but a simpler kind of the same idea: properties that the
+  display applies to a layer while a pointer is down on it or over it,
+  and removes after, with a transition, as CSS's `:active` and `:hover`
+  do.
 
 ### The edges
 
@@ -169,14 +171,14 @@ gestures the display runs, and must agree with it for those it does not.
    scrolling. Step 2 chose replacement (design decision 12); scrolling
    may still add a dedicated property.
 3. **Lazy content.** A scroll view whose content the app supplies as it
-   comes into view needs the app to hear the offset soon enough to send
+   comes into view needs the app to receive the offset early enough to send
    the rows before they are seen, and the display to show something until
    then.
-4. **How often the app hears a changing value**: each frame, which costs
-   messages while scrolling, or only at the start and the end, which is
-   too late for lazy content and for values the app shows elsewhere.
-   Step 2 reports at most once a frame, like movement (design decision
-   12).
+4. **How often a changing value is reported to the app**: each frame,
+   which costs messages while scrolling, or only at the start and the
+   end, which is too late for lazy content and for values the app shows
+   elsewhere. Step 2 reports at most once a frame, like movement (design
+   decision 12).
 5. **Keyboard and accessibility.** Arrow keys on a focused slider, and
    screen readers changing a value, should move it the same way, which
    ties into keyboard input, not designed yet.
