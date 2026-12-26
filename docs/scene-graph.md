@@ -5,8 +5,8 @@
 
 This document is the overview of how a ViewWire UI is built and drawn: what
 the scene graph (i.e., tree of layers) is, how the app changes it, how the
-display draws it and finds what a press hit, and how widgets sit on top of
-it. The details live elsewhere, and this document links to them:
+display renders and hit-tests it, and how widgets sit on top of it. The
+details live elsewhere, and this document links to them:
 
 - [protocol.md](protocol.md): every layer property and message, exactly.
 - [widgets.md](widgets.md): the widget design, layout, and input.
@@ -47,10 +47,10 @@ which app made them, or how they were laid out. So a new widget, a new
 layout, or an app running inside another app never needs a new display.
 
 In the other direction, the app knows nothing about draw commands. They
-are not part of the protocol: they are how this display's core hands its
-work to a renderer, and another display, such as a native one, may draw the
-same layers in any way that gives the same picture. The protocol speaks
-only of layers, properties, animations, and input.
+are not part of the protocol: they are the interface between this display's
+core and its renderer, and another display, such as a native one, may render
+the same layers in any way that produces the same pixels. The protocol
+defines only layers, properties, animations, and input.
 
 The layer level exists on the app's side in two languages. Apps are
 written in TypeScript, with the package `viewwire`, which has the
@@ -123,10 +123,10 @@ children ordered back to front, as the cards demo does when a card turns.
 The app never sends a single change. During one call into the app, such as
 handling one press, `SceneProxy` collects every change into one
 **transaction**: create or update a layer (`SetLayer`), remove one, set the
-root, or start an animation. The display applies a transaction as a whole, so it never shows a
-half-updated UI.
+root, or start an animation. The display applies a transaction atomically,
+so it never shows a half-updated UI.
 
-`SceneProxy` stands in for the display's scene graph on the app side, but it
+`SceneProxy` is the app-side proxy of the display's scene graph, but it
 records only the structure of the tree: which layers exist, and their
 parents and children, not their property values. The app can therefore
 tell, for example, which widget a hit layer belongs to, without asking the
@@ -139,8 +139,8 @@ set keeps its default.
 
 An animation is declared once: the layer, the target values, a duration,
 an easing curve, and optionally keyframes, a delay, and repeats. The display
-plays it against its own clock, every frame, without hearing from the app
-again.
+plays it against its own clock, every frame, with no further messages from
+the app.
 
 Each animated property therefore has two values:
 
@@ -217,7 +217,7 @@ draw(layer, inherited):
 
 Commands with nothing to show, such as a fully transparent background, are
 not emitted. Each command carries a **quad**: the layer's rectangle and
-corner radius with the full matrix that puts it on screen. The renderer
+corner radius with the full matrix that maps it to the screen. The renderer
 needs nothing else, and knows nothing about layers.
 
 For example, this small tree, with each layer's children from left to
@@ -252,7 +252,7 @@ because it is the root's last child.
 Most layers are drawn straight onto the screen. A layer with a
 `subtree_effect` is the exception: the walk emits `BeginOffscreen`, then
 the layer's own content and its whole subtree, then `EndOffscreen` with the
-effect. The renderer turns this into passes:
+effect. The renderer turns this into render passes:
 
 1. Draw the subtree into an offscreen texture the size of the layer's
    frame, in the layer's own coordinates.
@@ -323,7 +323,7 @@ becomes the slot's only child, and sees the slot's size as its viewport.
 All apps share one `SceneProxy`, so the display still sees one app and
 one scene graph
 ([design decision 2](design-decisions.md#2-apps-run-inside-other-apps-on-the-app-side)).
-With `RemoteApp`, the embedded app runs in a process of its own, which
+With `RemoteApp`, the embedded app runs in its own process, which
 is how WireOS's launcher service shows every app. There is no widget for
 it: the host places the slot with layers.
 
@@ -378,7 +378,7 @@ flowchart TD
 
 - **Which widgets let presses through by default.** A layer is hit
   whether or not it draws anything, so a container that covers others
-  catches their presses unless it is `pointer_transparent`. Today each
+  intercepts their presses unless it is `pointer_transparent`. Today each
   widget sets it explicitly. Whether to derive a default from what a widget
   does (handles input, shows a surface such as glass, or only arranges or
   decorates) is undecided.
@@ -386,7 +386,7 @@ flowchart TD
   frames, and let them enter and leave on item layers of their own
   ([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)).
   A widget that places layers of its own inside its root layer keeps
-  them in step with a frame that animates by setting their frames with
+  them in sync with a frame that animates by setting their frames with
   `cx.setFrame` in `place`. What a gesture value moves cannot follow: a
   slider's track and knob are placed at once, so a slider whose width
   animates draws at its new width from the start. So does an embedded
