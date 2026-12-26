@@ -9,6 +9,11 @@ a one-line summary.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
+Widgets and everything above them are written in TypeScript, in `ts/`;
+the Rust library ends at the layer level.
+
 ### Added
 
 - The layer level of the app-side library in TypeScript, in `ts/`, ported
@@ -703,7 +708,8 @@ First version: the protocol, a viewer core, and a WebGL web viewer.
   WebSocket, reconnecting when the connection drops.
 - `viewwire-demo-server`: serves the viewer and runs an animation demo.
 
-[Unreleased]: https://github.com/wireos-dev/viewwire/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/wireos-dev/viewwire/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/wireos-dev/viewwire/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/wireos-dev/viewwire/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/wireos-dev/viewwire/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/wireos-dev/viewwire/compare/v0.2.1...v0.2.2
