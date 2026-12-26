@@ -1,6 +1,6 @@
 [package]
 name = "viewwire-sdk"
-description = "App-side ViewWire framework: layer management, input handling, and widgets."
+description = "App-side ViewWire framework at the level of layers: the scene proxy, sessions, input, and embedding apps."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

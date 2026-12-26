@@ -10,7 +10,6 @@ repository = "https://github.com/wireos-dev/viewwire"
 
 [workspace.dependencies]
 prost = "0.14.6"
-viewwire-sdk = { path = "crates/viewwire-sdk" }
 viewwire-protocol = { path = "crates/viewwire-protocol" }
 viewwire-display = { path = "crates/viewwire-display" }
 
