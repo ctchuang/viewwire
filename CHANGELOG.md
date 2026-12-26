@@ -98,6 +98,9 @@ a one-line summary.
   of a widget and before a change of the viewport, and without anything to
   wake, `ViewAdapter.tickInterval` asks for a tick at once while one
   waits.
+- In TypeScript, a `WidgetView` whose `makeWidget` makes a widget of
+  another class than its own is reconciled with that widget, where the
+  first reconciliation threw.
 
 ## [0.3.0] - 2026-12-26
 

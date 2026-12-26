@@ -88,7 +88,9 @@ export interface Widget<Msg> {
  * stays as the app made it.
  */
 export interface WidgetView<Msg> extends Widget<Msg> {
-  /** Makes the widget that joins the tree. */
+  /** Makes the widget that joins the tree. It may be of another class
+   * than the description: two views describe the same kind of widget
+   * if the descriptions are of the same class, whatever they make. */
   makeWidget(): Widget<Msg>;
 
   /**

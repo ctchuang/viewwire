@@ -69,8 +69,7 @@ import {
   sameProps,
   styleProps,
 } from "./style.ts";
-import type { WidgetClass } from "./tree.ts";
-import type { Widget, WidgetId, WidgetView } from "./widget.ts";
+import type { Widget, WidgetId, WidgetRef, WidgetView } from "./widget.ts";
 
 /**
  * A description of widgets: none, one, or several in a row.
@@ -327,15 +326,16 @@ function restyle<Msg>(
 }
 
 /** Makes widget `id`, which matches `previous`, and its descendants
- * match `view`, which describes a widget of the same class. */
+ * match `view`, a description of the same class as `previous`. */
 function reconcileOne<Msg>(
   view: Element<Msg>,
   previous: Element<Msg>,
   cx: Cx<Msg>,
   id: WidgetId,
 ): void {
-  const kind = view.widget.constructor as WidgetClass<Widget<Msg>>;
-  const widget = cx.get(cx.widgets.cast(kind, id));
+  // The widget in the tree, which need not be of the description's
+  // class: `makeWidget` may make any widget.
+  const widget = cx.get(id as WidgetRef<Widget<Msg>>);
   const { sizing = Sizing.FIT, style = {}, animate } = view.options;
   const before = previous.options;
   view.widget.reconcileWidget(
@@ -416,8 +416,7 @@ function setCells<Msg>(
   }
   const wanted: (Cell | undefined)[] = [];
   cells(view.options.children, wanted);
-  const kind = view.widget.constructor as WidgetClass<Widget<Msg>>;
-  const widget = cx.get(cx.widgets.cast(kind, id));
+  const widget = cx.get(id as WidgetRef<Widget<Msg>>);
   const asked = children.map((child, index) => [child, wanted[index]] as const);
   view.widget.setCells(widget as never, asked);
 }
