@@ -9,13 +9,12 @@ they fit together, how widgets are laid out and receive input, how views
 describe them, and what was left out of the toolkits this design learns
 from.
 
-The widgets are in the TypeScript package `viewwire`, in
-[`ts/`](../ts)
+The widgets are in the TypeScript package `viewwire`, in [`ts/`](../ts)
 ([WireOS's design decision 11](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md#11-widgets-and-everything-above-them-are-written-in-typescript)).
 They were first written in Rust, in `viewwire-sdk`, and this design was
 made for those; the Rust widgets are removed, and the design is
-unchanged. This document gives the concepts and the reasons. To write an
-app, read [The SDK: writing an app](sdk.md), which has the code; for
+unchanged. This document gives the concepts and the rationale. To write
+an app, read [The SDK: writing an app](sdk.md), which has the code; for
 each widget and its options, the
 [widget reference](widget-reference.md).
 
@@ -47,13 +46,13 @@ agree on, and leaves out what serves needs ViewWire does not have.
 | Idea | Where it comes from | Here |
 |---|---|---|
 | One base type for everything on screen | `View`, `UIView`, Flutter's `Widget` | `Widget`; every widget has a frame, a style, and children |
-| Building widgets from smaller ones, not subclassing | Compose, SwiftUI, Flutter | A button is a stack with a label and press behavior |
+| Composing widgets from smaller ones, not subclassing | Compose, SwiftUI, Flutter | A button is a stack with a label and press behavior |
 | One layout pass: constraints go down, sizes come up, the parent places | Compose, Flutter; Android's measure and layout | `measure` and `place` (see [Layout](#layout)) |
 | Layout owns the frame; transform and opacity do not affect layout | `UIView.transform`, Compose's `graphicsLayer` | The app animates a widget's transform freely without fighting its layout |
 | A pointer stays with the widget it pressed; an ancestor may take it over | UIKit touch delivery, Android's `onInterceptTouchEvent` | Capture and interception (see [Input](#input)) |
 | Behavior shared without inheritance | `UIControl`, Compose's `clickable` modifier | `Press`, used by every widget that can be tapped |
 | An app as `update` and `view`, with messages as plain values | Elm, [iced](https://github.com/iced-rs/iced) | `App` (see [Views](#views)) |
-| A short-lived tree of views, compared with the last to change a retained tree of widgets | [Xilem](https://github.com/linebender/xilem); React's reconciliation; SwiftUI over UIKit | `View`, reconciled with `Widgets` (see [Views](#views)) |
+| An ephemeral tree of views, diffed against the previous one to update a retained tree of widgets | [Xilem](https://github.com/linebender/xilem); React's reconciliation; SwiftUI over UIKit | `View`, reconciled with `Widgets` (see [Views](#views)) |
 | Lists that create rows only as they scroll into view | `RecyclerView`, `LazyColumn`, `UITableView` | Planned with scrolling, since layer count is a scaling dimension |
 
 ### Left out
@@ -64,7 +63,7 @@ agree on, and leaves out what serves needs ViewWire does not have.
 | Controllers and lifecycles (`Activity`, `Fragment`, `UIViewController`) | The app is the controller. Apps inside apps already exist as `Embedded`. |
 | Layout files and resource systems (XML, storyboards) | Layouts are code; resources such as images are served over HTTP. |
 | Data binding and observable state (`LiveData`, `@State`), and compiler plugins that track it (Compose) | They need machinery to track state, which conflicts with keeping the core plain and portable (principle 8). A view is built from the app's state as a whole instead. |
-| Callbacks for events (`setOnClickListener`, `onClick = {}`) | A closure that changes the app's state from inside a widget hides where the state changes; in Rust, which the widgets were first written in, it also fights the borrow checker. Widgets send messages instead (see [Messages](#messages)), as in Elm. |
+| Callbacks for events (`setOnClickListener`, `onClick = {}`) | A closure that mutates the app's state from inside a widget hides where the state changes; in Rust, which the widgets were first written in, it also fights the borrow checker. Widgets send messages instead (see [Messages](#messages)), as in Elm. |
 | Themes, for now | Styles are values passed in. Themes can come once there are enough widgets to share one. |
 
 ## Concept
@@ -86,23 +85,23 @@ graph, and:
 - A child's frame is relative to its parent, like a layer's.
 - The layer the display hit belongs to exactly one widget: the nearest one
   whose root layer contains it.
-- Any widget, a row included, can be faded, moved, or turned in 3D as a
-  group.
+- Any widget, a row included, can be faded, translated, or rotated in 3D
+  as a group.
 
 A layout widget therefore costs one layer with no content. The
 alternative, layout widgets without layers as in Compose, saves those
-layers but makes every position need translating and leaves no group to
+layers but requires translating every position and leaves no group to
 animate; `GridLayout` stays available as a plain function for code that
 places layers itself.
 
 ### Style: what every widget has
 
 Every widget has a **style**: the properties of its root layer except
-those that others own. The frame belongs to layout, children to the tree,
-and text to `Label`. The style holds everything else: background color,
-gradient, or image; corner radius; shadow; opacity; transform; blend mode;
-whether the back face shows; the perspective and light for children; and
-a subtree effect.
+those that others own. The frame belongs to layout, children to the
+tree, and text to `Label`. The style holds everything else: background
+color, gradient, or image; corner radius; shadow; opacity; transform;
+blend mode; back-face visibility; the perspective and light for
+children; and a subtree effect.
 
 A view gives a widget its style, and with `animate` a `Transition`: the
 style then changes on the display, which runs the animation, exactly as
@@ -113,14 +112,14 @@ names keeps its value. See [Style](sdk.md#style) and
 
 ### Sizing
 
-Each widget asks for a width and a height, each one of:
+Each widget requests a width and a height, each one of:
 
 - `"fit"`: as large as its content (the default).
 - `"fill"`: as large as its parent allows.
 - A number: that many logical pixels.
 
-Containers add what only they understand, such as a child's share of
-leftover space in a row: an equal share for each child that fills, or
+Containers add what only they understand, such as a child's share of the
+remaining space in a row: an equal share for each child that fills, or
 for each `Spacer`. See
 [Sizing, insets, and alignment](sdk.md#sizing-insets-and-alignment).
 
@@ -133,7 +132,7 @@ columns name the closest counterparts; the
 | Widget | Does | Android | UIKit | Compose |
 |---|---|---|---|---|
 | `Stack` | Shows its children on top of each other, aligned within its padding | `FrameLayout` | `UIView` | `Box` |
-| `Row`, `Column` | Lines children up across or down, with a gap and alignment; children that fill share the space left over | `LinearLayout` | `UIStackView` | `Row`, `Column` |
+| `Row`, `Column` | Lays children out horizontally or vertically, with a gap and alignment; children that fill share the remaining space | `LinearLayout` | `UIStackView` | `Row`, `Column` |
 | `Grid` | Places children in cells of equal rows and columns, spanning cells | `GridLayout` | | `LazyVerticalGrid`, without laziness |
 | `Spacer` | Takes up space in a row or column | `Space` | | `Spacer` |
 | `Label` | Shows one line of text | `TextView` | `UILabel` | `Text` |
@@ -152,7 +151,7 @@ Planned, each after what it needs:
 
 | Widget | Needs |
 |---|---|
-| Lazy lists | The app hearing the scroll offset soon enough to send rows (TODO) |
+| Lazy lists | The app receiving the scroll offset early enough to send rows (TODO) |
 | `TextField` | Keyboard and text input (TODO) |
 
 Running another app inside a widget is not among them: embedding apps
@@ -202,8 +201,8 @@ Layout follows Compose and Flutter:
    as it needs, and returns its size.
 3. The parent **places** each child, which sets the child's frame.
 
-A widget is measured at most once per pass, so a pass costs time in
-proportion to the number of widgets, however deep the tree.
+A widget is measured at most once per pass, so a pass is linear in the
+number of widgets, regardless of the tree's depth.
 
 Changing a widget's text, sizing, or children marks it, and its
 ancestors, as needing layout. The pass runs once at the end of each event
@@ -213,24 +212,24 @@ a viewport change lays out everything again.
 
 The layout widget that places a child owns the child's frame
 ([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)).
-Frames change at once unless it has a transition, given by `animate` on
-its view, or by `Widgets.setLayoutTransition`: then its children
-slide to their new places on the display. A widget without a transition
-takes that of the nearest widget above it that has one. A child's first
-frame is set at once, and so is every frame when the viewport changes.
-It also decides how its children enter and leave, with
+Frames change immediately unless it has a transition, given by `animate`
+on its view, or by `Widgets.setLayoutTransition`: then its children
+slide to their new positions on the display. A widget without a
+transition inherits that of its nearest ancestor that has one. A child's
+first frame is set immediately, and so is every frame when the viewport
+changes. It also decides how its children enter and exit, with
 `itemsEnterFrom` and `itemsExitTo` on its view, or
-`Widgets.setItemEffects`: it then keeps an item layer of its own
-around each child, where the effect plays, so the child's style is never
+`Widgets.setItemEffects`: it then keeps an item layer of its own around
+each child, where the effect plays, so the child's style is never
 involved. A child added later starts at the enter style's opacity and
-transform; a removed child's widget goes at once, and its layers when
-the exit has played, which the widget tree times. The app lays out
-every widget; the display only draws the frames
+transform; a removed child's widget is removed immediately, and its
+layers once the exit has played, which the widget tree times. The app
+lays out every widget; the display only renders the frames
 ([design decision 21](design-decisions.md#21-the-app-lays-out-widgets)).
 [Layout that animates](sdk.md#layout-that-animates) shows both in a
 view.
 
-Layout computes in double precision, except where a whole number of
+Layout computes in double precision, except where an integer number of
 pixels or a value the display reports back depends on it: a label's
 estimated size, a scroll view's offset, and the particles are computed
 in single precision, the precision of the protocol's numbers.
@@ -266,8 +265,8 @@ that was pressed, and the launcher kept its own map from pointers to
 targets.
 
 Positions are translated through frames only, not through transforms, as
-`Embedded` does now: a widget that is turned in 3D receives positions as
-if it were not.
+`Embedded` does now: a widget that is rotated in 3D receives positions
+as if it were not.
 
 ### Interception
 
@@ -282,17 +281,17 @@ touches, reduced to one rule.
 
 ### Containers let presses through
 
-The display hits a layer wherever its frame is, drawn or not, so a
+The display hit-tests a layer by its frame, whether drawn or not, so a
 container that covers others, such as a row of buttons laid over a whole
 screen, would catch the presses on its empty space. A style with
-`pointer_transparent` lets presses pass through the widget's own layer to
-what lies beneath, while its children are still hit. Particles laid
-over a screen use it.
+`pointer_transparent` lets presses pass through the widget's own layer
+to what lies beneath, while its children are still hit-tested. Particles
+laid over a screen use it.
 
 ### Hover
 
-For pointers that are not down, `Widgets` keeps track of the widget under
-each one, and tells widgets when the pointer **enters** and **leaves**
+For pointers that are not down, `Widgets` tracks the widget under each
+one, and notifies widgets when the pointer **enters** and **leaves**
 them, as CSS `:hover` and Compose's enter and exit events do. The
 launcher app's icons light up and wobble this way.
 
@@ -312,8 +311,8 @@ such behaviors, built on capture and interception.
 
 ### Responding on the display
 
-A widget that follows the pointer in the app moves a round trip late. Two
-things in the protocol let the display respond by itself instead (see
+A widget that follows the pointer in the app moves a round trip late.
+Two protocol features let the display respond locally instead (see
 [direct manipulation](direct-manipulation.md)):
 
 - **Looks**: `Button` gives its layer a pressed look with
@@ -322,17 +321,17 @@ things in the protocol let the display respond by itself instead (see
 - **Gesture values**: `Slider` puts a gesture value on its layer with
   `SceneProxy.setGestureValue`, bound to its knob and fill. The display
   drags the value, so the knob follows the finger, and reports it; the
-  widget tree passes the reports to the widget's `gesture`, and the slider sends
-  its message from there. It still captures the pointer on the press, so
-  that the widgets around it do not see the drag. `Toggle` does the same
-  with a relative gesture value that snaps to off and on, and that a tap
-  flips. `ScrollView` clips its content and puts on its layer a relative
-  gesture value with momentum that takes the wheel, bound to the
-  content's translation. Its offset in logical pixels is the value times
-  the content's length beyond the view. A press inside goes to the
-  content as usual, and the scroll view intercepts it once it moves
-  beyond the slop along the axis, so that a button pressed at the start
-  of a scroll does not send its message.
+  widget tree passes the reports to the widget's `gesture`, and the
+  slider sends its message from there. It still captures the pointer on
+  the press, so that the widgets around it do not see the drag. `Toggle`
+  does the same with a relative gesture value that snaps to off and on,
+  and that a tap flips. `ScrollView` clips its content and puts on its
+  layer a relative gesture value with momentum that handles the wheel,
+  bound to the content's translation. Its offset in logical pixels is
+  the value times the content's length beyond the view. A press inside
+  goes to the content as usual, and the scroll view intercepts it once
+  it moves beyond the slop along the axis, so that a button pressed at
+  the start of a scroll does not send its message.
 
 ### Messages
 
@@ -342,16 +341,16 @@ names a key. The app handles each message in one place, `update`, with
 its whole state at hand, and its `view` then shows the new readout (see
 [State, messages, and update](sdk.md#state-messages-and-update)).
 
-Messages are plain values: in TypeScript, objects told apart by a
-`kind`. They need no shared ownership and nothing specific to one
-language (principle 8), so they can be recorded, compared in a test, and
-sent again. A widget that reports a value, such as a slider, is given a
-function that turns the value into a message.
+Messages are plain values: in TypeScript, a discriminated union of
+objects, tagged by `kind`. They need no shared ownership and nothing
+specific to one language (principle 8), so they can be recorded,
+compared in a test, and replayed. A widget that reports a value, such as
+a slider, is given a function that maps the value to a message.
 
 ### Keyboard and focus
 
-Keyboard input is not in the protocol yet. When it is, the tree gains one
-**focused** widget, which receives keys, and an order in which Tab moves
+Keyboard input is not in the protocol yet. When it is, the tree gains
+one **focused** widget, which receives keys, and a tab order for moving
 the focus.
 
 ## The app's side
@@ -372,7 +371,7 @@ The names say how the app is written
 
 `ViewAdapter` runs an `App` as an `ImperativeApp`, and
 `ImperativeAdapter` runs an `ImperativeApp` as a `SceneGraphApp`. That
-adapter owns the `Widgets`, passes pointer events through capture and
+adapter owns the `Widgets`, routes pointer events through capture and
 hover, calls `update` for each message, and runs layout before the
 transaction is sent. The app never handles raw pointer events or layout
 passes, and cannot forget one; a viewport change lays the widgets out
@@ -390,72 +389,72 @@ kinds end up as a `SceneGraphApp` with one `SceneProxy`.
 
 ## Views
 
-Changing widgets by hand has a cost: whatever the screen shows of the
-app's state must be set again in each branch of `update`, and a branch
-that forgets leaves the screen out of date. An app made of **views**
-does not change widgets at all
+Changing widgets by hand has a cost: whatever the UI shows of the app's
+state must be set again in each branch of `update`, and a branch that
+forgets leaves the UI stale. An app made of **views** does not mutate
+widgets at all
 ([design decision 16](design-decisions.md#16-apps-describe-their-widgets-as-views-reconciled-with-the-widget-tree)).
 It implements `App`, with `update`, which changes the app's state and
 may ask for commands, and `view`, which describes the widgets for that
 state; [The smallest app](sdk.md#the-smallest-app) is one.
 
-A view is a description of widgets, made anew after every message and
-dropped once used. The first view is **built**: its widgets are added to
-the widget tree. Each later view is **reconciled** with the one before:
-the two are compared, and only what differs changes in the widgets, so a
-count that goes from 1 to 2 sends the display one operation, the label's
-text. The widgets stay, with their layers and their state, so what the
-display does by itself, such as a pressed look or a slider being dragged,
-is not disturbed.
+A view is a description of widgets, rebuilt after every message and
+discarded once used. The first view is **built**: its widgets are added
+to the widget tree. Each later view is **reconciled** with the previous
+one: the two are diffed, and only what differs changes in the widgets,
+so a count that goes from 1 to 2 sends the display one operation, the
+label's text. The widgets stay, with their layers and their state, so
+what the display does by itself, such as a pressed look or a slider
+being dragged, is not disturbed.
 
 What a view can be, a widget, an `element` that gives it children, a
 sizing, a style, and transitions, an array, nothing, a `Keyed` list, or
 a view in a grid's cell, is in [Views](sdk.md#views). Two rules decide
-which widget a later view takes over:
+which widget a later view reuses:
 
-- In an array, a view takes over the widget of the view that had its
-  place.
-- In a `Keyed` list, a view takes over the widget of the view that had
-  its key, wherever it was, so items can be inserted, removed, and
-  reordered, and keep their state. A new key makes a widget anew, so
+- In an array, a view reuses the widget of the view at its index.
+- In a `Keyed` list, a view reuses the widget of the view that had its
+  key, wherever it was, so items can be inserted, removed, and
+  reordered, and keep their state. A new key creates a new widget, so
   that it enters again.
 
-A view whose widget is of another kind than the one before replaces it.
+A view whose widget is of a different class than the previous one
+replaces it.
 
-What the display moves by itself stays the widget's. A slider takes the
-value in the app's state, which follows the display with each message; a
-scroll view sends no messages, so its view describes only its axis, and
-where it is scrolled stays as the display left it.
+State that the display changes by itself stays in the widget. A slider
+takes the value in the app's state, which follows the display with each
+message; a scroll view sends no messages, so its view describes only its
+axis, and its scroll offset stays as the display left it.
 
 ### Commands
 
 What `update` cannot do by changing the state, it asks for with
-**commands**, as Elm's `update` returns a `Cmd`. The framework carries
-them out after `update` returns.
-`commands.after(delayMs, message)` sends the message after the delay: an app that
-starts an animation, which the display plays, can act once its duration
-has passed, without the display reporting that it ended.
-`commands.scrollTo(id, offset)` scrolls a scroll view, and
-`commands.glideTo(id, offset, transition)` lets the display move it
-there: where a view is scrolled is the display's, not the app's state,
-so the app can only ask. The app makes a `ScrollId`, keeps it in its
-state, and gives it to the scroll view's view and to
-the command, which runs once the widgets match the new state, so the
-offset can lie in content that the same update added. An effect
-that state can describe is not a command: particles burst because the
-state says they are scattered
-([design decision 18](design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)). The app
-holds no timer, so a test can make the timers due at once
+**commands**, as Elm's `update` returns a `Cmd`. The framework executes
+them after `update` returns. `commands.after(delayMs, message)` sends
+the message after the delay: an app that starts an animation, which the
+display plays, can act once its duration has passed, without the display
+reporting that it ended. `commands.scrollTo(id, offset)` scrolls a
+scroll view, and `commands.glideTo(id, offset, transition)` lets the
+display move it there: the scroll offset is the display's state, not the
+app's, so the app can only request a change. The app creates a
+`ScrollId`, keeps it in its state, and passes it to the scroll view's
+view and to the command, which runs once the widgets are reconciled with
+the new state, so the offset can lie in content that the same update
+added. An effect that state can describe is not a command: particles
+burst because the state says they are scattered
+([design decision 18](design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)).
+The app holds no timer, so a test can fire the timers immediately
 (`ViewAdapter.expireTimers`). A message for something that can be
-undone first, such as closing an app that the user opens again before it
-is gone, carries which one it is for, so that a stale one is ignored.
+cancelled first, such as closing an app that the user opens again before
+it is gone, identifies which one it is for, so that a stale one is
+ignored.
 
 ### The loop
 
-An app made of views is a loop, as in Elm or React, cut in two by the
-network. The app holds the state and describes the UI; the display draws
-it and reports input. The [README](../README.md#how-an-app-works) has
-the short form.
+An app made of views is a loop, as in Elm or React, split across the
+network. The app holds the state and describes the UI; the display
+renders it and reports input. The
+[README](../README.md#how-an-app-works) has the short form.
 
 ```mermaid
 flowchart TB
@@ -491,14 +490,14 @@ flowchart TB
 3. Each widget is made of layers. Only the layers that changed go to the
    display, as one transaction: a new number on the calculator is one
    operation, the label's text.
-4. The display applies the transaction to its scene graph and draws it.
-   Animations play on the display, on its own clock.
-5. Input goes back as it is: where the pointer went down and which layer
+4. The display applies the transaction to its scene graph and renders
+   it. Animations play on the display, on its own clock.
+5. Input is sent back raw: where the pointer went down and which layer
    it hit, or the value a slider was dragged to. The display has already
    responded to what it can show by itself, such as a pressed look or a
    knob that follows the finger.
 6. The widget tree finds the widget the input is for, and the widget
-   turns it into one of the app's messages, which `update` handles by
+   maps it to one of the app's messages, which `update` handles by
    changing the state. Then the loop starts again.
 
 Messages never cross the network. The display knows nothing of widgets or
@@ -517,9 +516,9 @@ only partly match those of MVC:
 | Controller | Split in two: a widget turns input into a message, and `update` decides how a message changes the state. No object stands between the view and the model |
 
 The display is none of the three. It knows layers, not widgets or the
-app's data, so it is not MVC's view but what draws beneath it, as an
-X11 server or a browser's rendering engine is. MVC's three parts
-all run on the server; what the network cuts off is only drawing and raw
+app's data, so it is not MVC's view but the renderer beneath it, as an
+X11 server or a browser's rendering engine is. MVC's three parts all run
+on the server; what the network separates is only rendering and raw
 input.
 
 #### Compared with reducers
@@ -534,20 +533,20 @@ ancestor. A message is an action.
 |---|---|---|
 | The only place state changes | Yes | Yes |
 | What it is given | The state and an action | The app, whose fields it changes, and a message |
-| What it returns | A new state; the old one is left as it was | Nothing; it changes the state in place |
-| How the UI learns of a change | It sees that the state is a new object | `view` runs after every message, and reconciling finds what differs |
+| What it returns | A new state; the old one is not mutated | Nothing; it mutates the state in place |
+| How the UI learns of a change | It detects that the state is a new object | `view` runs after every message, and reconciliation finds what differs |
 | Recording and replaying actions | Yes, since actions are values | Yes, since messages are values |
 | Going back to an earlier state | Free: old states are kept | Needs a state that can be cloned |
 | Splitting the state | `combineReducers`, one reducer per slice | Not yet (see below) |
 
 The reason for the difference is what is compared. A reducer returns a
-new object because a web framework notices a change by comparing
-states. Nothing compares states here: `view` runs after every message,
-and views are compared instead, so `update` changes the state in place
-and copies nothing. The design was made in Rust, where `&mut self`
-guarantees that nothing else touches the state while `update` runs; in
-TypeScript the same holds by convention, since an app keeps its state in
-private fields that only `update` changes.
+new object because a web framework detects a change by comparing states.
+Nothing compares states here: `view` runs after every message, and views
+are diffed instead, so `update` mutates the state in place and copies
+nothing. The design was made in Rust, where `&mut self` guarantees that
+nothing else touches the state while `update` runs; in TypeScript the
+same holds by convention, since an app keeps its state in private fields
+that only `update` changes.
 
 What is missing is **splitting**. A large app wants parts, each with its
 own state, its own message type, its own `update`, and its own `view`,
@@ -569,29 +568,29 @@ layer over the widget tree, which stays available.
 view says they are scattered and gather back when it says they are not,
 so a burst is a change of state, not a command.
 
-Not yet: skipping views whose inputs did not change.
+Not yet: memoization, which skips views whose inputs did not change.
 
 ## The Widget interface
 
 A widget measures itself within constraints, measuring its children
 through a context, and places them within the size it gave. It may
-handle a pointer event offered to it, or one it captured, answering that
-it ignored it, handled it, or captures the pointer; it is told when a
-pointer enters or leaves it, when the display changed a gesture value on
-one of its layers, and, if it asks, regularly. It is given its root
-layer to fill when it joins the tree, and told when it leaves. The
-pointer events it gets name the layer the display hit, so a widget can
-tell its own layers apart.
-[Writing a widget](sdk.md#writing-a-widget) lists the methods and
-builds a widget.
+handle a pointer event offered to it, or one it captured, returning that
+it ignored it, handled it, or captures the pointer; it is notified when
+a pointer enters or leaves it, when the display changed a gesture value
+on one of its layers, and, if it asks, periodically. It is given its
+root layer to fill when it is mounted, and notified when it is
+unmounted. The pointer events it gets name the layer the display hit, so
+a widget can tell its own layers apart.
+[Writing a widget](sdk.md#writing-a-widget) lists the methods and builds
+a widget.
 
 The contexts let a widget make and change its own layers, measure and
-place its children, send messages, and ask for layout. The tree creates
-each widget's root layer and keeps the root layer's children in step
+place its children, send messages, and request layout. The tree creates
+each widget's root layer and keeps the root layer's children in sync
 with the widget's children, so a widget cannot get its place in the
 scene graph wrong. While a widget handles an event, the tree refuses a
-call that would reach the same widget again, which would see its state
-half changed.
+reentrant call to the same widget, which would see its state half
+changed.
 
 A widget's setters are on its editor, a class that extends `WidgetMut`
 and that the widget's `edit` returns, so a widget defined outside the
@@ -627,13 +626,13 @@ repository's history, last in version 0.3.0.
    [design decision 21](design-decisions.md#21-the-app-lays-out-widgets)
    has since chosen (b), asking for a whole batch of text in one
    message, which is not built yet.
-2. **Positions under transforms.** Should pointer positions be translated
-   through 3D transforms, so a turned card gets positions on its own
-   surface? The display hit-tests through transforms already; it could
-   report the position within the hit layer.
-3. **Accessibility.** Unlike layers, widgets know what they are: a button
-   is a button. That meaning could travel to the display, for screen
-   readers, as a few fields on layers. Widgets are the place to collect
-   it; the protocol part is a separate decision.
+2. **Positions under transforms.** Should pointer positions be
+   translated through 3D transforms, so a rotated card gets positions on
+   its own surface? The display hit-tests through transforms already; it
+   could report the position within the hit layer.
+3. **Accessibility.** Unlike layers, widgets know what they are: a
+   button is a button. Those semantics could be sent to the display, for
+   screen readers, as a few fields on layers. Widgets are the place to
+   collect them; the protocol part is a separate decision.
 4. **Themes.** When there are enough widgets, should they share a theme,
    with colors and fonts in one place?
