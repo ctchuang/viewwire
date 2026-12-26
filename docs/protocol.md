@@ -21,10 +21,10 @@ exactly one envelope message, with no additional framing. The envelope for
 the app-to-display direction is `AppToDisplay`, and for the display-to-app
 direction `DisplayToApp`.
 
-A transport that delivers whole messages, such as WebSocket, needs nothing
-more. Over a byte stream, such as a Unix domain socket between two
-processes on one machine, each envelope is preceded by its length in bytes
-as a 32-bit little-endian integer. A length over 16 MiB (16,777,216) is
+A message-oriented transport, such as WebSocket, needs nothing more. Over
+a byte stream, such as a Unix domain socket between two
+processes on one machine, each envelope is prefixed with its length in
+bytes as a 32-bit little-endian integer. A length over 16 MiB (16,777,216) is
 invalid, and the receiver closes the stream.
 
 ## Transactions
@@ -79,8 +79,8 @@ created and keeps its current value when the layer is updated.
 
 ### Coordinates and color
 
-Coordinates are in logical pixels, which the display scales by the pixel
-density of the screen. The origin is the top-left corner of the parent, with
+Coordinates are in logical pixels, which the display scales by the device
+pixel ratio. The origin is the top-left corner of the parent, with
 x increasing to the right and y increasing downward.
 
 Colors are in the sRGB color space with straight (non-premultiplied) alpha.
@@ -88,13 +88,13 @@ Alpha is from 0 to 1. Red, green, and blue are from 0 to 16: up to 1 is the
 standard dynamic range (SDR), with 1 being SDR white, and above 1 is
 brighter, for high dynamic range (HDR) screens. This is extended-range
 sRGB: the values above 1 continue the sRGB curve. A display that cannot show
-a component above 1 shows 1 instead, after blending.
+a component above 1 clamps it to 1, after blending.
 
 ### Design notes
 
 - **HDR is brightness past 1, not a separate color type.** An app makes a
   glow or a highlight brighter than white by going past 1, and the same
-  color still means something on an SDR screen: it is clipped to 1 there.
+  color is still valid on an SDR screen: it is clamped to 1 there.
   Interpolation, opacity, and additive blending work on extended values as
   on any other. See [design decision 5](design-decisions.md). Colors more
   saturated than sRGB (wide gamut) are not expressible yet; that part of
@@ -137,8 +137,8 @@ is clipped to the frame. There is no wrapping.
 
 - **The display shapes and rasterizes text.** Text stays sharp at any pixel
   density (philosophy, principle 3), uses the device's own font rendering,
-  and costs a few bytes per string instead of a layer per glyph. The price is
-  that the app cannot know the exact size of the text, so it positions text
+  and costs a few bytes per string instead of a layer per glyph. The trade-off
+  is that the app cannot know the exact size of the text, so it positions text
   by frame and alignment rather than by measuring. Reporting measurements
   back to the app is left for later.
 - **Fonts are requests.** The display uses the closest font it has and falls
@@ -149,8 +149,8 @@ is clipped to the frame. There is no wrapping.
 - **Text is not animated, its color is.** Interpolating between strings or
   fonts has no useful meaning. Keeping the color separate from `Text` lets
   `Animate` reuse `LayerProperties` unchanged, and a display can draw text as a
-  coverage mask tinted with the color, so a color animation never lays the
-  text out again.
+  coverage mask tinted with the color, so a color animation never triggers
+  text layout.
 
 ### Transforms
 
@@ -175,13 +175,13 @@ share one vanishing point, which is what a row of cards turning in 3D needs.
 
 `backface_visible` set to false hides the layer's own content (shadow,
 background, image, gradient, and text) while its back faces the display, and
-stops it being hit. Two such layers back
+excludes it from hit testing. Two such layers back
 to back, one turned half a turn, make a card with two faces.
 
 `pointer_transparent` set to true lets presses pass through the layer
 itself to whatever lies beneath it; its children are still hit. A
 container that covers the screen, such as one that only positions a
-button at the bottom, then does not catch the presses meant for the
+button at the bottom, then does not intercept the presses meant for the
 layers beneath it.
 
 `clips_children` set to true clips the layer's descendants to its frame,
@@ -304,7 +304,7 @@ the same radius. The rounded shape is the shape of the layer's own content:
 the background is filled with it, the text is clipped to it, the shadow
 takes it (blurred), and hit testing follows it. Children are not clipped
 unless the layer sets `clips_children`, which follows the corners. A
-radius larger than half the shorter side of the frame is drawn as half that
+radius larger than half the shorter side of the frame is clamped to half that
 side, so a square with a large radius is a circle and a wide layer a pill.
 
 #### Design notes
@@ -316,9 +316,9 @@ side, so a square with a large radius is a circle and a wide layer a pill.
   app icons follow a smoother curve. A circular arc is what every drawing
   API has, and a display can draw it exactly from a signed distance; a corner
   style can be added later as a new field.
-- **Too large a radius is limited, not rejected.** The frame can animate
+- **Too large a radius is clamped, not rejected.** The frame can animate
   while the radius stays, so a radius that is valid for one size must not
-  become an error at another. Limiting to half the shorter side makes
+  become an error at another. Clamping to half the shorter side makes
   circles and pills easy to ask for.
 - **Hit testing follows the corners.** A press in a cut-off corner should
   reach what is visible there, as it does in CSS.
@@ -359,7 +359,7 @@ stops.
   that color as it fades, instead of passing through a darker one, which
   matters most for glows and soft edges.
 - **At most 8 stops.** It covers soft glows and multi-color bands, and lets
-  a display keep a gradient's stops in fixed-size storage.
+  a display keep a gradient's stops in a fixed-size buffer.
 - **Animating needs matching gradients.** Interpolating between different
   shapes or numbers of stops has no single obvious meaning, so, as with
   lights, the app first sets a gradient of the right form and then animates
@@ -388,12 +388,12 @@ path does not download it again.
 
 - **Downloaded, not sent.** Images travel over HTTP beside the session,
   not in it, so they are cached by the browser, proxies, and CDNs, and a
-  large download does not hold up the transactions behind it. See
+  large download does not block the transactions behind it. See
   [design decision 9](design-decisions.md) and
   [open question 2](open-questions.md).
 - **Only the session's own origin.** A path cannot name another host, so an
   app cannot make the display contact third parties, which would reveal the
-  user's address, or probe the user's local network. The app's server
+  user's IP address, or probe the user's local network. The app's server
   decides what each path serves, and can proxy other content if it must.
 - **Cover is the only fit.** It fills a background without distortion at
   any size. Other fits, such as contain or tiling, can be added as new
@@ -436,7 +436,7 @@ Pixels never leave the display.
   `child_perspective`, are projected into the image, so they no longer
   interleave in depth with layers outside it; the image is transformed with
   the layer as one quad.
-- **Clipped.** The image is cut off at the frame and its rounded corners.
+- **Clipped.** The image is clipped to the frame and its rounded corners.
 - **Group opacity.** The layer's opacity applies once to the whole image;
   inside it, opacities multiply down from 1. The layer's blend mode applies
   to the image.
@@ -468,7 +468,7 @@ An effect animates only between two effects of the same kind. A
 - **A fixed list, not shaders.** Apps cannot send shader code: each effect
   is defined here with bounded parameters, so every display can draw every
   app.
-- **Costly on purpose only.** Each such layer costs an image as large as the
+- **The cost is opt-in.** Each such layer costs an image as large as the
   layer on screen and one more draw of it. Plain layers stay single-pass.
   The full design is in [offscreen-subtrees.md](offscreen-subtrees.md).
 
@@ -544,7 +544,7 @@ An easing curve that overshoots, or a timeline through extreme keyframes,
 can carry a value past its valid range: an opacity above 1, a negative
 shadow radius, a lens stronger than 0.9. The display clamps every displayed
 value to the range its message would be validated against. The app cannot
-be trusted to keep its curves tame (philosophy, principle 6), and a value
+be trusted to keep its curves in range (philosophy, principle 6), and a value
 the display would reject in a message must not reach the renderer through an
 animation either.
 
@@ -633,7 +633,7 @@ The rules:
    `layer_id` of a pointer event, and a look changes what is hit as it
    changes the layer: a pressed look that scales a layer down also shrinks
    the area that hits it.
-5. **The app is not told.** It still receives every pointer event, and
+5. **The app is not notified.** It still receives every pointer event, and
    decides on its own what a press means. The display only changes what it
    shows.
 6. **Each `SetLooks` replaces both looks** of the layer; a look that is
@@ -712,7 +712,8 @@ The rules:
    shown on top. A binding sets the same properties at both ends, and only
    the properties a look may set. A layer is bound to at most one value:
    a later binding of the same layer replaces an earlier one.
-4. **The app hears the value.** The display sends a `GestureEvent` when a
+4. **The app is notified of the value.** The display sends a
+   `GestureEvent` when a
    gesture begins, each time the value changes, at most once a frame like
    movement, and when it ends, with the final value: the snap point it
    settles on, or where its momentum will stop it, even while it is still
@@ -723,8 +724,8 @@ The rules:
    bound to it scrolls the way the wheel does. Of the handles under the
    pointer that take the wheel along an axis, and that no pointer drags,
    the innermost moves; a wheel turned along both axes can move two
-   values. The app hears each move as a gesture that begins and ends at
-   once, and the moves it has not heard yet as one such gesture.
+   values. The app receives each move as a gesture that begins and ends at
+   once, and the moves not yet reported as one such gesture.
 6. **The app can set the value, but not under the finger.** Each
    `SetGestureValue` replaces the value and the bindings, and the value
    moves to the new one with the transition, at once without one, unless
@@ -748,8 +749,8 @@ The rules:
    that it goes no further than `d`. A value caught while it returns
    stays under the pointer. This holds for a value without snap points;
    one with snap points still stretches, and settles on a snap point
-   with the transition. The app never hears a value outside 0 to 1: it
-   hears where the value will rest. A wheel does not pull a value beyond
+   with the transition. The app never receives a value outside 0 to 1: it
+   receives where the value will rest. A wheel does not pull a value beyond
    its ends.
 
 ### Design notes
@@ -857,7 +858,7 @@ changes.
 moving, or leaving the drawing area, with its position and the layer under
 it. Once a pointer goes down, the display reports its movement and the
 matching up or cancel even if the pointer has left the drawing area. A
-`pointer_id` tells simultaneous touches apart.
+`pointer_id` distinguishes simultaneous touches.
 
 **`GestureEvent`** reports a gesture value that a pointer changed (see
 [Gesture values](#gesture-values)): when its gesture began, each change,
@@ -878,13 +879,13 @@ end a hover effect.
 A mouse reports movement far more often than a screen shows frames, and each
 report crosses the network. So the display sends at most one movement per
 pointer for each frame it shows, carrying the latest position, and it may
-skip movements while earlier messages are still waiting to be sent. The app
+skip movements while earlier messages are still queued. The app
 sees where the pointer is now, not every point along the way. Presses are
 never coalesced, and are never reordered with movement: any movement that
 happened before a down, up, or cancel is reported before it.
 
-The app answers movement after a round trip, so a hover effect lags the
-pointer by the network's latency. An app hides most of the lag by animating
+The app responds to movement after a round trip, so a hover effect lags the
+pointer by the network latency. An app hides most of the lag by animating
 toward each new position over a short time instead of jumping to it; the
 display then moves smoothly between the positions it reports. A layer's
 hover and pressed looks ([Looks](#looks)) are shown by the display itself,
