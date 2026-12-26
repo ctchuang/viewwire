@@ -130,9 +130,9 @@ a layer refer to such content, and what may a display download?
 1. **URLs in the protocol.** A layer names its content by URL, and the
    display fetches only from allowed origins.
 2. **Content IDs resolved by the display.** A layer names content by an ID,
-   for example a hash of its bytes, and the display turns it into a URL on a
-   base the session gives it. Hashes make caching and deduplication exact,
-   and the display can check what it received.
+   for example a hash of its bytes, and the display resolves it to a URL
+   against a base the session gives it. Hashes make caching and
+   deduplication exact, and the display can verify what it received.
 3. **Binary data in the session.** Simplest, needs no second channel, and
    works on any transport. For prototyping only.
 
@@ -197,7 +197,7 @@ an older display must still show something reasonable.
 
 ### Question
 
-Everything the user does goes to the app, and the app's answer comes back
+Everything the user does goes to the app, and the app's response comes back
 over the network. A hover effect that follows the pointer, such as light on
 an icon's glass, therefore lags it by one round trip
 ([design decision 7](design-decisions.md#7-pointer-movement-is-reported-coalesced-to-one-per-frame)).
@@ -274,12 +274,13 @@ knowing how wide the text is ([widgets.md](widgets.md#open-questions)).
 - **Answers come a round trip later.** An app that lays out its first
   screen before the answers arrive either guesses and lays out again, so
   the screen changes after it is shown, or waits, so the first screen comes
-  later. Facts that nearly every app needs could come unasked when the
-  connection opens, as the viewport does now.
-- **Answers are untrusted input (principle 6).** The app must check and
-  bound every answer. A display that lies can spoil only its own screen.
-- **Privacy.** A list of installed fonts helps identify a device, which is
-  why browsers limit font enumeration. Asking whether the display has a
+  later. Facts that nearly every app needs could be sent unsolicited when
+  the connection opens, as the viewport does now.
+- **Answers are untrusted input (principle 6).** The app must validate
+  and bound every answer. A display that lies can spoil only its own
+  screen.
+- **Privacy.** A list of installed fonts helps fingerprint a device, which
+  is why browsers limit font enumeration. Asking whether the display has a
   given font reveals less than asking for all of them, and the display may
   decline to answer.
 - **What to ask for text.** The display can measure whole strings, which is
@@ -348,7 +349,7 @@ editable text, and how should the protocol describe it?
 
 1. **A platform control over the canvas.** The display places a real
    control at the layer's position, with a CSS `matrix3d` transform that
-   follows the layer's matrix, so it can turn in 3D too. Simplest, and
+   follows the layer's matrix, so it can rotate in 3D too. Simplest, and
    input, accessibility, and clipboard are the platform's. But the control
    is always above (or below) the whole canvas.
 2. **Split canvases.** As option 1, but the scene graph is split at each
@@ -403,14 +404,14 @@ As of mid-2026, and to be checked again before deciding:
   drivers.
 - Older Android devices and GPUs whose drivers browsers block.
 - Some embedded browsers, such as web views, TVs, and cars, and managed
-  computers where policy turns WebGPU off.
+  computers where policy disables WebGPU.
 
 A machine without a GPU does not need WebGL 2: Chrome runs WebGPU in
 software, as `scripts/screenshots.py` in the `wireos` repository does.
 
 ### What it costs
 
-- Two shaders to keep in step. The vertices are built once for both, so
+- Two shaders to keep in sync. The vertices are built once for both, so
   what is duplicated is the shaders and the GPU setup, about a thousand
   lines. Differences still slip in: rounded corners narrower than a pixel
   were antialiased differently until the slider scene showed it.
