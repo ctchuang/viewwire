@@ -39,6 +39,16 @@ export interface App<Msg> {
 
   /** Called every `tickInterval`. */
   tick?(): void;
+
+  /**
+   * Gives the app `send`, once, when it starts, before its first `view`:
+   * the way in for messages that come from outside the display, such as
+   * what arrives on a connection of the app's own. A message sent at any
+   * time is handled like a widget's: `update` runs, the widgets follow
+   * the new `view`, and the display is told at once. `send` only keeps
+   * the message, so it may be called from anywhere, `update` included.
+   */
+  connect?(send: (message: Msg) => void): void;
 }
 
 /** How often pending timers are checked, in milliseconds: they fire up
@@ -85,8 +95,24 @@ export class ViewAdapter<
    * view again. */
   private scrolls: Commands<Msg>["scrolls"] = [];
 
+  /** The messages sent from outside the display that the app has not
+   * handled yet, and what asks for the tick that handles them. */
+  private inbox: Msg[] = [];
+  private wake: (() => void) | undefined;
+
   constructor(app: A & App<Msg>) {
     this.app = app;
+  }
+
+  onWake(wake: () => void): void {
+    this.wake = wake;
+  }
+
+  /** Lets the app handle what was sent from outside the display. */
+  private handleInbox(): void {
+    for (const message of this.inbox.splice(0)) {
+      this.handle(message);
+    }
   }
 
   /** Makes every pending timer due, so that the next tick sends its
@@ -137,6 +163,12 @@ export class ViewAdapter<
   }
 
   start(cx: Cx<Msg>): WidgetId {
+    this.app.connect?.((message) => {
+      this.inbox.push(message);
+      this.wake?.();
+    });
+    // What was sent at once is in the first view.
+    this.handleInbox();
     this.app.viewportChanged?.(cx.viewport);
     const view = this.app.view();
     const widgets: WidgetId[] = [];
@@ -164,6 +196,7 @@ export class ViewAdapter<
   }
 
   tick(cx: Cx<Msg>): void {
+    this.handleInbox();
     const now = performance.now();
     const due = this.timers.filter(([at]) => at <= now);
     this.timers = this.timers.filter(([at]) => at > now);

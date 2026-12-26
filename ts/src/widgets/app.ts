@@ -38,6 +38,10 @@ export interface ImperativeApp<Msg> {
   /** Called every `tickInterval`, and as often as any widget asks to be
    * ticked. */
   tick?(cx: Cx<Msg>): void;
+
+  /** Gives the app `wake`, which has it ticked at once, as
+   * `SceneGraphApp.onWake` says. */
+  onWake?(wake: () => void): void;
 }
 
 /** What an app made of widgets works with: its widgets, and for the rare
@@ -135,6 +139,10 @@ export class ImperativeAdapter<
    * that the next tick removes it, as tests do instead of waiting. */
   expireExits(): void {
     this.widgets.expireExits();
+  }
+
+  onWake(wake: () => void): void {
+    this.app.onWake?.(wake);
   }
 
   start(ui: SceneProxy): void {
