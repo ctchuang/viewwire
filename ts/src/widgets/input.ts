@@ -3,12 +3,15 @@
 import type { GestureEvent, PointerEvent } from "../app.ts";
 import type { LayerId } from "../layer-id.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
-import type {
-  EventCx,
-  Node,
-  Response,
-  WidgetId,
-  WidgetPointer,
+import {
+  type EventCx,
+  HANDLES_INSIDE,
+  type Node,
+  type Response,
+  type Widget,
+  type WidgetId,
+  type WidgetPointer,
+  calling,
 } from "./widget.ts";
 
 /** What passing events needs of the tree. */
@@ -55,7 +58,7 @@ export class Input<Msg> {
   gesture(ui: SceneProxy, event: GestureEvent): void {
     const id = this.widgetAt(ui, event.layer);
     if (id !== undefined) {
-      this.host.node(id).widget.gesture?.(this.host.cx(ui, id), event);
+      this.call(ui, id, (widget, cx) => widget.gesture?.(cx, event));
     }
   }
 
@@ -138,7 +141,7 @@ export class Input<Msg> {
     const old = this.hovered.get(pointerId) ?? [];
     this.hovered.delete(pointerId);
     const tell = (id: WidgetId, inside: boolean) =>
-      this.host.node(id).widget.hover?.(this.host.cx(ui, id), inside);
+      this.call(ui, id, (widget, cx) => widget.hover?.(cx, inside));
     for (const id of old) {
       // A widget that one told before it removed has nothing to leave.
       if (!chain.includes(id) && this.host.exists(id)) {
@@ -162,8 +165,10 @@ export class Input<Msg> {
     hit: WidgetId | undefined,
   ): boolean {
     const local = this.local(id, event, hit);
-    const widget = this.host.node(id).widget;
-    return widget.intercept?.(this.host.cx(ui, id), local) ?? false;
+    const takes = this.call(ui, id, (widget, cx) =>
+      widget.intercept?.(cx, local),
+    );
+    return takes ?? false;
   }
 
   private deliver(
@@ -173,8 +178,23 @@ export class Input<Msg> {
     hit: WidgetId | undefined,
   ): Response {
     const local = this.local(id, event, hit);
-    const widget = this.host.node(id).widget;
-    return widget.pointer?.(this.host.cx(ui, id), local) ?? "ignored";
+    const response = this.call(ui, id, (widget, cx) =>
+      widget.pointer?.(cx, local),
+    );
+    return response ?? "ignored";
+  }
+
+  /** Has widget `id` handle an event, which it cannot do while it is
+   * laid out or handles another. */
+  call<R>(
+    ui: SceneProxy,
+    id: WidgetId,
+    handle: (widget: Widget<Msg>, cx: EventCx<Msg>) => R,
+  ): R {
+    const node = this.host.node(id);
+    return calling(node, HANDLES_INSIDE, () =>
+      handle(node.widget, this.host.cx(ui, id)),
+    );
   }
 
   /** The event in the coordinates of widget `id`. */

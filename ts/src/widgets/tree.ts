@@ -13,6 +13,7 @@ import {
   type Borrowed,
   type Editor,
   EventCx,
+  LAID_OUT_INSIDE,
   LayoutCx,
   type Node,
   type Tree,
@@ -20,6 +21,7 @@ import {
   type WidgetId,
   WidgetMut,
   type WidgetRef,
+  calling,
 } from "./widget.ts";
 
 /** The class of the widgets of type `T`, to tell them from others. */
@@ -112,6 +114,7 @@ export class Widgets<Msg> {
     IN_A_TREE.add(widget);
     this.nodes.set(id, {
       widget,
+      busy: false,
       layer,
       parent: undefined,
       children: [],
@@ -626,7 +629,9 @@ export class Widgets<Msg> {
       .map(([id]) => id);
     for (const id of ticking) {
       // A tick may remove other widgets.
-      this.nodes.get(id)?.widget.tick?.(this.cx(ui, id));
+      if (this.nodes.has(id)) {
+        this.input.call(ui, id, (widget, cx) => widget.tick?.(cx));
+      }
     }
     return this.takeMessages();
   }
@@ -705,9 +710,8 @@ export class Widgets<Msg> {
         return measured;
       }
     }
-    const wanted = node.widget.measure(
-      new LayoutCx(this.tree, ui, id),
-      constraints,
+    const wanted = calling(node, LAID_OUT_INSIDE, () =>
+      node.widget.measure(new LayoutCx(this.tree, ui, id), constraints),
     );
     const measured = Constraints.constrain(constraints, wanted);
     node.measured = [constraints, measured];
@@ -751,7 +755,9 @@ export class Widgets<Msg> {
     // The children's places depend only on this widget's size and
     // theirs, and their sizes changed only if one of them is dirty.
     if (node.dirty || resized) {
-      node.widget.place?.(new LayoutCx(this.tree, ui, id), measured);
+      calling(node, LAID_OUT_INSIDE, () =>
+        node.widget.place?.(new LayoutCx(this.tree, ui, id), measured),
+      );
     }
     node.dirty = false;
   }

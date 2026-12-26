@@ -30,6 +30,7 @@ function treeOf(widget: Ticker, ui: SceneProxy) {
   const id = 1 as WidgetRef<Ticker>;
   const node: Node<string> = {
     widget,
+    busy: false,
     layer: ui.createLayer(),
     parent: undefined,
     children: [],

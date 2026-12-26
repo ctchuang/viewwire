@@ -71,6 +71,14 @@ a one-line summary.
   in a later layout, or after the widget had already changed.
 - In TypeScript, a widget that was removed while a pointer left others is
   not told that the pointer left it, which threw.
+- In TypeScript, a widget that is laid out or given an event from inside
+  one of its own methods throws "a widget is laid out inside itself" or "a
+  widget handles an event inside itself", as the Rust library panics,
+  where it was called again with its state half changed.
+- In TypeScript, a widget that is laid out or given an event from inside
+  one of its own methods throws "a widget is laid out inside itself" or "a
+  widget handles an event inside itself", as the Rust library panics,
+  where it was called again with its state half changed.
 
 ## [0.3.0] - 2026-12-26
 

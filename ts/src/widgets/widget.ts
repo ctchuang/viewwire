@@ -156,6 +156,8 @@ export type Response = "ignored" | "handled" | "capture";
 /** What the tree records of a widget. Only for the library's own use. */
 export interface Node<Msg> {
   readonly widget: Widget<Msg>;
+  /** Whether one of the widget's methods is running: see `calling`. */
+  busy: boolean;
   readonly layer: LayerId;
   parent: WidgetId | undefined;
   children: WidgetId[];
@@ -189,6 +191,37 @@ export interface Node<Msg> {
    * drawing order, each with the child it is drawn right after:
    * `undefined` for under every child. */
   leaving: (readonly [layer: LayerId, anchor: WidgetId | undefined])[];
+}
+
+/** Why a widget cannot be laid out, or handle an event, while one of its
+ * methods is running. */
+export const LAID_OUT_INSIDE = "a widget is laid out inside itself";
+export const HANDLES_INSIDE = "a widget handles an event inside itself";
+
+/**
+ * Runs `call`, which calls a method of the widget of `node`, and returns
+ * what it returns.
+ *
+ * Throws `refusal` if a method of that widget is running already: a
+ * widget that is laid out, or given an event, from inside one of its
+ * own methods would see its state half changed. The Rust library
+ * refuses the same, by taking the widget out of the tree for the call.
+ * Only for the library's own use.
+ */
+export function calling<R>(
+  node: Node<unknown>,
+  refusal: string,
+  call: () => R,
+): R {
+  if (node.busy) {
+    throw new Error(refusal);
+  }
+  node.busy = true;
+  try {
+    return call();
+  } finally {
+    node.busy = false;
+  }
 }
 
 /** What a tree lets the objects it hands to widgets and apps do. Only
