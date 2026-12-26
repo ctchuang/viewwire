@@ -706,3 +706,163 @@ while a finger holds the content.
 Give the scroll view a size, such as `Sizing.FILL`, and let its child
 fill across the axis and fit along it.
 
+## Writing a widget
+
+Most new parts of a UI are functions that return a view. A new widget
+is for what views cannot say: drawing with layers of its own, a layout
+no widget offers, or handling the pointer itself.
+
+A widget implements `Widget<Msg>`, and `WidgetView<Msg>` to be used in
+a view. Only `measure`, `makeWidget`, and `reconcileWidget` are
+required:
+
+| Method | Called |
+|---|---|
+| `mount(ui, layer)` | Once, when the widget joins the tree, with its root layer: the time to create its own layers under it |
+| `measure(cx, constraints)` | To get the widget's size within `constraints`; it measures its children with `cx.measure(child, constraints)` |
+| `place(cx, size)` | With the size `measure` gave, to place its children with `cx.place(child, x, y)` and its own layers with `cx.setFrame(layer, frame)` |
+| `pointer(cx, event)` | For a press or a movement over the widget, and every event of a pointer it captured. It returns `"ignored"`, to offer the event to the parent, `"handled"`, or `"capture"`, for a press, to get the pointer's later events wherever they happen |
+| `intercept(cx, event)` | Before a descendant sees a press, or a movement of a pointer it captured; returning true takes the pointer, as a scroll view does |
+| `hover(cx, inside)` | When a pointer that is not down enters or leaves |
+| `gesture(cx, event)` | When the display changed a gesture value on one of the widget's layers |
+| `tickInterval()`, `tick(cx)` | Regularly, while `tickInterval` gives an interval |
+| `unmount(ui)` | When the widget is removed, before its layers are |
+| `flexible()` | Once: whether it takes a share of the space left over in a row or a column, as a `Spacer` does |
+| `edit(borrowed)` | To get the widget's editor, a class that extends `WidgetMut` |
+| `makeWidget()` | For a view: makes the widget that joins the tree |
+| `reconcileWidget(previous, widget, transition)` | For a view: changes `widget`, the editor of a widget that matches `previous`, to match this description |
+
+```ts
+/** What a meter is made with, besides its value and its color. */
+export interface MeterOptions<Msg> {
+  /** The message the meter sends when tapped, if any. */
+  readonly onTap?: Msg;
+}
+
+/** A bar that is filled as far as its value says, from 0 to 1, and may
+ * send a message when tapped. */
+export class Meter<Msg> implements WidgetView<Msg> {
+  readonly value: number;
+  readonly color: Color;
+  readonly options: MeterOptions<Msg>;
+  private readonly press = new Press();
+  /** The layer of the filled part, made when the widget is mounted. */
+  private fill: LayerId | undefined;
+
+  constructor(value: number, color: Color, options: MeterOptions<Msg> = {}) {
+    this.value = Math.min(Math.max(value, 0), 1);
+    this.color = color;
+    this.options = options;
+  }
+
+  mount(ui: SceneProxy, layer: LayerId): void {
+    ui.set(layer, { backgroundColor: rgba(1, 1, 1, 0.15), cornerRadius: 4 });
+    this.fill = ui.createLayer({
+      backgroundColor: this.color,
+      cornerRadius: 4,
+      pointerTransparent: true,
+    });
+    ui.setChildren(layer, [this.fill]);
+  }
+
+  measure(_cx: LayoutCx, constraints: Constraints): Size {
+    // 200 by 8, unless the parent or the sizing allows only another size.
+    return Constraints.constrain(constraints, size(200, 8));
+  }
+
+  place(cx: LayoutCx, size: Size): void {
+    if (this.fill !== undefined) {
+      const filled = rect(0, 0, size.width * this.value, size.height);
+      cx.setFrame(this.fill, filled);
+    }
+  }
+
+  pointer(cx: EventCx<Msg>, event: WidgetPointer): Response {
+    const change = this.press.pointer(event);
+    if (change?.kind === "pressed") {
+      return "capture";
+    }
+    const { onTap } = this.options;
+    if (change?.kind === "released" && change.tapped && onTap !== undefined) {
+      cx.send(onTap);
+    }
+    return change || this.press.isPressed ? "handled" : "ignored";
+  }
+
+  edit(borrowed: Borrowed<Meter<Msg>>): MeterMut<Msg> {
+    return new MeterMut(borrowed);
+  }
+
+  makeWidget(): Meter<Msg> {
+    return new Meter(this.value, this.color, this.options);
+  }
+
+  reconcileWidget(_previous: Meter<Msg>, widget: MeterMut<Msg>): void {
+    widget.setValue(this.value);
+    widget.setOptions(this.options);
+  }
+}
+
+/** A meter borrowed from its tree, to change it. */
+export class MeterMut<Msg> extends WidgetMut<Meter<Msg>> {
+  setValue(value: number): void {
+    if (this.widget.value !== value) {
+      this.state.value = value;
+      // Layout places the filled part again.
+      this.requestLayout();
+    }
+  }
+
+  setOptions(options: MeterOptions<Msg>): void {
+    this.state.options = options;
+  }
+}
+```
+
+What the example shows:
+
+- **A description is not the widget.** The object an app makes in
+  `view` is only compared; `makeWidget` makes the one that joins the
+  tree. So what a widget keeps for itself, such as its layers and its
+  `Press`, belongs to the made one, and `reconcileWidget` carries over
+  everything the description says.
+- **`reconcileWidget` runs after every message**, for every widget. It
+  changes only what differs, through the editor's setters, which
+  compare first.
+- **The editor is how a widget changes.** It extends `WidgetMut<T>`:
+  `this.widget` is the widget, `this.state` the same with its
+  `readonly` properties open to change, `this.ui` the layers, and
+  `this.layer` the root layer. A setter that may change the widget's
+  size or its layers' frames calls `this.requestLayout()`.
+- **Frames are set in `place`** with `cx.setFrame`, which changes the
+  widget's own layers as the widget's frame changes: with the layout
+  transition of its parent, or at once. `cx.transition` is that
+  transition.
+- **Messages go out through `cx.send(message)`.** A widget that sends
+  none implements `WidgetView<never>` and fits every app.
+- **`Press` follows a tap** and `Drag` a drag, for any widget: give
+  them each pointer event, capture the pointer when they report
+  `"pressed"`, and act on what they report.
+
+A widget's root layer is also what the view's `style` is set on, so a
+widget that draws on its root layer, as the meter gives it a
+background, shares it with the style.
+
+In a view, it is used like any other widget:
+
+```ts
+type DownloadMsg = { readonly kind: "pause" };
+
+export function download(done: number): View<DownloadMsg> {
+  return element(new Meter(done, hex(0x32d74b), { onTap: { kind: "pause" } }), {
+    sizing: { width: "fill", height: 8 },
+    // The filled part grows with the layout transition.
+    animate: FADE,
+  });
+}
+```
+
+A widget with widget children measures and places them and leaves the
+rest to the views: the cards demo's `Card` lays its two faces over each
+other, and the faces are labels given to it as `children`.
+

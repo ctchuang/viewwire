@@ -8,30 +8,45 @@
 
 import {
   type App,
+  type Borrowed,
   Button,
   type ButtonStyle,
   Cell,
+  type Color,
   Column,
   type Commands,
+  Constraints,
+  type EventCx,
   Grid,
   Image,
   Insets,
   Keyed,
   Label,
+  type LayerId,
+  type LayoutCx,
+  Press,
+  type Response,
   Row,
+  type SceneProxy,
   ScrollId,
   ScrollView,
+  type Size,
   Sizing,
   Spacer,
   Stack,
   type Transition,
   type View,
+  WidgetMut,
+  type WidgetPointer,
+  type WidgetView,
   easing,
   element,
   hex,
   linearGradient,
+  rect,
   rgba,
   shadow,
+  size,
   unreachable,
 } from "viewwire";
 
@@ -359,6 +374,105 @@ export class Log implements App<LogMsg> {
       ],
     });
   }
+}
+// #endregion
+
+// #region widget
+/** What a meter is made with, besides its value and its color. */
+export interface MeterOptions<Msg> {
+  /** The message the meter sends when tapped, if any. */
+  readonly onTap?: Msg;
+}
+
+/** A bar that is filled as far as its value says, from 0 to 1, and may
+ * send a message when tapped. */
+export class Meter<Msg> implements WidgetView<Msg> {
+  readonly value: number;
+  readonly color: Color;
+  readonly options: MeterOptions<Msg>;
+  private readonly press = new Press();
+  /** The layer of the filled part, made when the widget is mounted. */
+  private fill: LayerId | undefined;
+
+  constructor(value: number, color: Color, options: MeterOptions<Msg> = {}) {
+    this.value = Math.min(Math.max(value, 0), 1);
+    this.color = color;
+    this.options = options;
+  }
+
+  mount(ui: SceneProxy, layer: LayerId): void {
+    ui.set(layer, { backgroundColor: rgba(1, 1, 1, 0.15), cornerRadius: 4 });
+    this.fill = ui.createLayer({
+      backgroundColor: this.color,
+      cornerRadius: 4,
+      pointerTransparent: true,
+    });
+    ui.setChildren(layer, [this.fill]);
+  }
+
+  measure(_cx: LayoutCx, constraints: Constraints): Size {
+    // 200 by 8, unless the parent or the sizing allows only another size.
+    return Constraints.constrain(constraints, size(200, 8));
+  }
+
+  place(cx: LayoutCx, size: Size): void {
+    if (this.fill !== undefined) {
+      const filled = rect(0, 0, size.width * this.value, size.height);
+      cx.setFrame(this.fill, filled);
+    }
+  }
+
+  pointer(cx: EventCx<Msg>, event: WidgetPointer): Response {
+    const change = this.press.pointer(event);
+    if (change?.kind === "pressed") {
+      return "capture";
+    }
+    const { onTap } = this.options;
+    if (change?.kind === "released" && change.tapped && onTap !== undefined) {
+      cx.send(onTap);
+    }
+    return change || this.press.isPressed ? "handled" : "ignored";
+  }
+
+  edit(borrowed: Borrowed<Meter<Msg>>): MeterMut<Msg> {
+    return new MeterMut(borrowed);
+  }
+
+  makeWidget(): Meter<Msg> {
+    return new Meter(this.value, this.color, this.options);
+  }
+
+  reconcileWidget(_previous: Meter<Msg>, widget: MeterMut<Msg>): void {
+    widget.setValue(this.value);
+    widget.setOptions(this.options);
+  }
+}
+
+/** A meter borrowed from its tree, to change it. */
+export class MeterMut<Msg> extends WidgetMut<Meter<Msg>> {
+  setValue(value: number): void {
+    if (this.widget.value !== value) {
+      this.state.value = value;
+      // Layout places the filled part again.
+      this.requestLayout();
+    }
+  }
+
+  setOptions(options: MeterOptions<Msg>): void {
+    this.state.options = options;
+  }
+}
+// #endregion
+
+// #region widget-use
+type DownloadMsg = { readonly kind: "pause" };
+
+export function download(done: number): View<DownloadMsg> {
+  return element(new Meter(done, hex(0x32d74b), { onTap: { kind: "pause" } }), {
+    sizing: { width: "fill", height: 8 },
+    // The filled part grows with the layout transition.
+    animate: FADE,
+  });
 }
 // #endregion
 

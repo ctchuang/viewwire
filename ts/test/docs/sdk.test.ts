@@ -3,9 +3,9 @@
 // the display would reject.
 
 import { expect, test } from "bun:test";
-import { type App, type View } from "viewwire";
+import { type App, type View, element, Stack } from "viewwire";
 import { Bench } from "viewwire/testing";
-import { Log, Quote, Saver, Stopwatch, fragments } from "./sdk.ts";
+import { Log, Quote, Saver, Stopwatch, download, fragments } from "./sdk.ts";
 
 /** An app that shows one view, which sends it nothing it handles. */
 function showing<Msg>(view: () => View<Msg>): App<Msg> {
@@ -61,4 +61,26 @@ test("the log scrolls, and glides back to the top", () => {
   bench.tapText("Top");
   bench.now += 1000;
   expect(top()).toBe(start);
+});
+
+test("a meter is filled as far as its value says, and sends a tap", () => {
+  const sent: string[] = [];
+  let done = 0.25;
+  const app: App<{ readonly kind: "pause" }> = {
+    update: (message) => void sent.push(message.kind),
+    view: () => element(new Stack(), { children: download(done) }),
+  };
+  const bench = new Bench(app, 400, 300);
+  const widths = () =>
+    bench
+      .draw()
+      .filter((one) => one.kind === "fill")
+      .map((one) => one.rect?.[2]);
+  expect(widths()).toEqual([400, 100]);
+  bench.tap(300, 150);
+  expect(sent).toEqual(["pause"]);
+  done = 0.5;
+  bench.tick();
+  bench.now += 1000;
+  expect(widths()).toEqual([400, 200]);
 });
