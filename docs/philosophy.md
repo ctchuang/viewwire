@@ -1,7 +1,7 @@
 # ViewWire Design Philosophy
 
 ViewWire is a remote UI framework. The application runs in one place, the
-pixels are produced in another, and what travels between them is a description
+pixels are rendered in another, and what travels between them is a description
 of the UI rather than a picture of it.
 
 This document records the principles behind the design. It is the reference
@@ -58,8 +58,8 @@ Running the app in the cloud is the default and the main goal. An app can
 also be bundled with a native display and run on the user's device, for apps
 that must work offline or keep their data on the device.
 
-A bundled app keeps the split: the app is still a headless process of its
-own, separate from the display, and they speak the same protocol over a
+A bundled app keeps the split: the app is still its own headless
+process, separate from the display, and they speak the same protocol over a
 local channel such as a Unix domain socket instead of the network. The
 display stays generic, and the same app can run in the cloud without
 changes.
@@ -144,7 +144,7 @@ reduced to a screen and input terminal.
 
 The trust boundary is the wire. The app must treat everything arriving from a
 display as untrusted input, and the display must treat the layer stream as data
-to draw, never as code to execute.
+to render, never as code to execute.
 
 These benefits need the app to run on a server. A bundled app (principle 1)
 keeps the trust boundary between the two processes, but not the protection
