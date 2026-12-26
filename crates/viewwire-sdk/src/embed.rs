@@ -2,9 +2,7 @@
 
 use std::time::Duration;
 
-use crate::{
-    GestureEvent, IntoSceneGraphApp, LayerId, PointerEvent, Rect, SceneGraphApp, SceneProxy,
-};
+use crate::{GestureEvent, LayerId, PointerEvent, Rect, SceneGraphApp, SceneProxy};
 
 /// An app running inside a layer of its host, the slot.
 ///
@@ -35,12 +33,11 @@ impl Embedded {
     /// Starts `app` in `slot`, whose frame in the display's drawing area is
     /// `frame`. The slot should have no children of its own.
     pub fn start(
-        app: impl IntoSceneGraphApp,
+        mut app: Box<dyn SceneGraphApp>,
         ui: &mut SceneProxy,
         slot: LayerId,
         frame: Rect,
     ) -> Embedded {
-        let mut app = app.into_scene_graph_app();
         let ((), layers) = ui.embedded(slot, (frame.width, frame.height), |ui| app.start(ui));
         Embedded {
             app,

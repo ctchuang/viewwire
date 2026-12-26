@@ -7,8 +7,7 @@ use viewwire_protocol::v1::{
 };
 
 use crate::{
-    GestureEvent, GesturePhase, IntoSceneGraphApp, LayerId, PointerEvent, PointerPhase,
-    SceneGraphApp, SceneProxy,
+    GestureEvent, GesturePhase, LayerId, PointerEvent, PointerPhase, SceneGraphApp, SceneProxy,
 };
 
 /// Why a message from the display was dropped. The session stays usable.
@@ -42,9 +41,9 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(app: impl IntoSceneGraphApp) -> Self {
+    pub fn new(app: Box<dyn SceneGraphApp>) -> Self {
         Session {
-            app: app.into_scene_graph_app(),
+            app,
             ui: SceneProxy::new(),
             started: false,
         }

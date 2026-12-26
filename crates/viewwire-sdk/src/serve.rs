@@ -12,7 +12,7 @@ use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use crate::stream::{Frames, frame};
-use crate::{IntoSceneGraphApp, Session};
+use crate::{SceneGraphApp, Session};
 
 /// How long to wait for the host to report the viewport before building
 /// the app's first UI anyway.
@@ -26,7 +26,7 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(30);
 ///
 /// Fails at once if standard input is not a socket, as when the program is
 /// started from a shell.
-pub fn serve_on_stdin(app: impl IntoSceneGraphApp) -> io::Result<()> {
+pub fn serve_on_stdin(app: Box<dyn SceneGraphApp>) -> io::Result<()> {
     let stdin = io::stdin().as_fd().try_clone_to_owned()?;
     let stream = UnixStream::from(stdin);
     // Fails on anything but a socket.
@@ -36,7 +36,7 @@ pub fn serve_on_stdin(app: impl IntoSceneGraphApp) -> io::Result<()> {
 
 /// Runs `app` for the host at the other end of `stream`, until the host
 /// closes it.
-pub fn serve(mut stream: UnixStream, app: impl IntoSceneGraphApp) -> io::Result<()> {
+pub fn serve(mut stream: UnixStream, app: Box<dyn SceneGraphApp>) -> io::Result<()> {
     let mut session = Session::new(app);
     let mut frames = Frames::new();
     stream.set_write_timeout(Some(SEND_TIMEOUT))?;

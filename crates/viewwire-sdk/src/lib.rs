@@ -75,19 +75,6 @@ pub trait SceneGraphApp: Send {
     }
 }
 
-/// What a [`Session`] or an [`Embedded`] app can run: any boxed
-/// [`SceneGraphApp`].
-pub trait IntoSceneGraphApp {
-    /// The app as a [`SceneGraphApp`].
-    fn into_scene_graph_app(self) -> Box<dyn SceneGraphApp>;
-}
-
-impl IntoSceneGraphApp for Box<dyn SceneGraphApp> {
-    fn into_scene_graph_app(self) -> Box<dyn SceneGraphApp> {
-        self
-    }
-}
-
 /// What a pointer did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointerPhase {
