@@ -149,3 +149,29 @@ test("a bench shows a message from outside the display at once", () => {
   bench.tapText("something");
   expect(bench.texts()).toEqual(["Answered"]);
 });
+
+test("a bench's pointer can be cancelled, leave, and be one of two", () => {
+  const bench = new Bench(new Counter(), 400, 300);
+  const [x, y, width, height] = bench.rectOf("More");
+  const middle = [x + width / 2, y + height / 2] as const;
+  const background = () => bench.draw().find((one) => one.kind === "fill");
+  const usual = background()?.color;
+  // A cancelled press taps nothing, and the button looks as before.
+  bench.pointer("down", ...middle);
+  bench.now += 1000;
+  expect(background()?.color).not.toEqual(usual);
+  bench.pointer("cancel", ...middle);
+  bench.now += 1000;
+  expect(background()?.color).toEqual(usual);
+  expect(bench.texts()).toEqual(["0", "More"]);
+  // A pointer that leaves is over no layer.
+  bench.pointer("move", ...middle);
+  bench.pointer("leave", ...middle);
+  // The second finger's release elsewhere is not the first one's.
+  bench.pointer("down", ...middle, 1);
+  bench.pointer("down", 1, 299, 2);
+  bench.pointer("up", 1, 299, 2);
+  expect(bench.texts()).toEqual(["0", "More"]);
+  bench.pointer("up", ...middle, 1);
+  expect(bench.texts()).toEqual(["1", "More"]);
+});

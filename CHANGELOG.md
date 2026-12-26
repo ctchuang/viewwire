@@ -34,7 +34,8 @@ a one-line summary.
 - The scene that the TypeScript tests draw with describes a gradient by
   the color of its first stop, by how it is blended, by where it runs,
   and by how many stops it has, and describes the images drawn
-  offscreen, each with its opacity and its lens.
+  offscreen, each with its opacity and its lens. The pointer of the
+  `Bench` can be cancelled, can leave, and can be one of several.
 - `connectDescriptor` in TypeScript opens a stream on any socket the
   process inherited, on Bun or Node, as `serveOnStdin` does on standard
   input, so that a library with a connection of its own needs no

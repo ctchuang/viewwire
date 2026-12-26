@@ -27,6 +27,8 @@ const PHASES = {
   down: PointerEvent_Phase.DOWN,
   move: PointerEvent_Phase.MOVE,
   up: PointerEvent_Phase.UP,
+  cancel: PointerEvent_Phase.CANCEL,
+  leave: PointerEvent_Phase.LEAVE,
 } as const;
 
 const GESTURE_PHASES = {
@@ -113,13 +115,21 @@ export class Bench {
   }
 
   /** Puts the pointer at a point, over the layer the display finds
-   * there. The display follows it by itself first, so looks begin and
-   * end and gesture values are dragged, and then reports it to the app,
-   * with the gesture values it changed. */
-  pointer(phase: keyof typeof PHASES, x: number, y: number): void {
-    const layerId = this.display.hitTest(x, y, this.now);
-    this.display.pointer(phase, 1, layerId, x, y, this.now);
-    const pointer = { phase: PHASES[phase], pointerId: 1, x, y, layerId };
+   * there, or over none if it leaves. The display follows it by itself
+   * first, so looks begin and end and gesture values are dragged, and
+   * then reports it to the app, with the gesture values it changed.
+   * `"cancel"` takes a pressed pointer away, and `"leave"` one that is
+   * not down. Another `pointerId` is another finger. */
+  pointer(
+    phase: keyof typeof PHASES,
+    x: number,
+    y: number,
+    pointerId = 1,
+  ): void {
+    const layerId =
+      phase === "leave" ? 0 : this.display.hitTest(x, y, this.now);
+    this.display.pointer(phase, pointerId, layerId, x, y, this.now);
+    const pointer = { phase: PHASES[phase], pointerId, x, y, layerId };
     this.send(
       create(DisplayToAppSchema, { body: { case: "pointer", value: pointer } }),
     );
