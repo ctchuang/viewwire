@@ -24,6 +24,15 @@ The one exception is the README's translations, in
 English `README.md` is the source of truth: carry a change to it to both
 translations in the same commit or the next.
 
+Write in the vocabulary engineers already use. Where a standard term
+exists, use it, and not a paraphrase in everyday words: "verified boot",
+"read-only rootfs", "reboot", "IPC", "authentication", "upgrade",
+"rebase", "end-of-life", not "verifies what it boots", "runs again
+after a restart", "messages between processes", "logins", "moves
+forward", "is no longer made". A paraphrase makes the reader translate
+it back into the term, and reads as written by a machine. Everyday words
+are for what has no term.
+
 Use the terms defined in [docs/philosophy.md](docs/philosophy.md#terms):
 **app** and **display** for the two roles, **server** only for a machine or a
 program that runs apps. Do not call the display a viewer or a client, or the app a
