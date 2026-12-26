@@ -1,5 +1,7 @@
 # ViewWire
 
+[繁體中文](docs/translations/zh-TW/README.md) · [简体中文](docs/translations/zh-CN/README.md)
+
 An experimental remote UI framework. The app runs headless on a server
 and sends its UI to the user's device as a scene graph (i.e., a tree of
 layers). The device draws the layers and sends input back. No video is

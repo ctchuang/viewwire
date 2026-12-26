@@ -63,3 +63,6 @@ WebGPU and HDR.
   ones to follow
 - [Changelog](../CHANGELOG.md)
 - [TODO](../TODO.md): planned work, by section and priority
+- The README in other languages, which may lag behind the English one:
+  [繁體中文](translations/zh-TW/README.md) and
+  [简体中文](translations/zh-CN/README.md)

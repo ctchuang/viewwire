@@ -18,6 +18,12 @@ All documentation and all code comments must be written in English. This
 applies regardless of the language used in the conversation. It also covers
 commit messages, identifiers, and log and error messages.
 
+The one exception is the README's translations, in
+`docs/translations/zh-TW` (Traditional Chinese, Taiwan) and
+`docs/translations/zh-CN` (Simplified Chinese, mainland China). The
+English `README.md` is the source of truth: carry a change to it to both
+translations in the same commit or the next.
+
 Use the terms defined in [docs/philosophy.md](docs/philosophy.md#terms):
 **app** and **display** for the two roles, **server** only for a machine or a
 program that runs apps. Do not call the display a viewer or a client, or the app a
