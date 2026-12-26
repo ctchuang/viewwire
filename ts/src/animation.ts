@@ -95,8 +95,16 @@ export class Keyframes {
       }
       last = Math.fround(offset);
     }
-    this.frames = frames;
+    // Copies, which nothing can change: the offsets that were checked
+    // are those that are sent, whatever the caller does with its array
+    // afterwards.
+    this.frames = Object.freeze(
+      frames.map(([offset, props]) =>
+        Object.freeze([offset, Object.freeze({ ...props })] as const),
+      ),
+    );
     this.easing = easing;
+    Object.freeze(this);
   }
 
   /**

@@ -4,7 +4,7 @@ import { Keyframes, type Transition } from "../src/animation.ts";
 import { EASE_IN_OUT, LINEAR } from "../src/easing.ts";
 import type { Props } from "../src/props.ts";
 import { SceneProxy } from "../src/scene-proxy.ts";
-import { hex, rect } from "../src/values.ts";
+import { type Rect, hex, rect } from "../src/values.ts";
 import { Display } from "./display.ts";
 import { apply, encode, last, taken } from "./helpers.ts";
 
@@ -244,4 +244,22 @@ test("eased segments number one more than the keyframes", () => {
     linear,
   );
   expect(lastAnimation(ui).keyframeEasings).toEqual([]);
+});
+
+test("keyframes are not changed by what they were made of", () => {
+  const half: { opacity: number; frame?: Rect } = { opacity: 0.2 };
+  const frames: [number, Props][] = [[0.5, half]];
+  const keyframes = new Keyframes(frames);
+  // An offset that does not come after the last, and another property.
+  frames.push([0.25, { opacity: 1 }]);
+  (frames[0] as [number, Props])[0] = 7;
+  half.frame = rect(0, 0, 1, 1);
+  expect(keyframes.frames).toEqual([[0.5, { opacity: 0.2 }]]);
+  // Nor can they be changed themselves.
+  const kept = keyframes.frames as [number, Props][];
+  expect(() => kept.push([0.1, {}])).toThrow(TypeError);
+  expect(() => {
+    (kept[0] as [number, Props])[0] = 7;
+  }).toThrow(TypeError);
+  expect(keyframes.at(0.75, { opacity: 0.4 }).frames).toHaveLength(2);
 });

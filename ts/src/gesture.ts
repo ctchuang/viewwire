@@ -68,7 +68,8 @@ export class GestureValue {
   readonly state: State;
 
   private constructor(state: State) {
-    this.state = state;
+    this.state = Object.freeze(state);
+    Object.freeze(this);
   }
 
   /** A value that follows the pointer's x in the handle's coordinates: 0
@@ -100,9 +101,9 @@ export class GestureValue {
       start,
       end,
       value: Number.isNaN(value) ? 0 : Math.min(Math.max(value, 0), 1),
-      bindings: [],
+      bindings: Object.freeze([]),
       relative: false,
-      snapPoints: [],
+      snapPoints: Object.freeze([]),
       tapToNext: false,
       transition: undefined,
       decelerationRate: 0,
@@ -159,7 +160,7 @@ export class GestureValue {
         `a gesture value has at most ${MAX_SNAP_POINTS} snap points`,
       );
     }
-    return this.with({ snapPoints: [...points] });
+    return this.with({ snapPoints: Object.freeze([...points]) });
   }
 
   /** Makes a tap move the value to the next snap point, wrapping from the
@@ -179,7 +180,7 @@ export class GestureValue {
         "a gesture value's transition plays once, without a delay",
       );
     }
-    return this.with({ transition });
+    return this.with({ transition: Object.freeze({ ...transition }) });
   }
 
   /** Makes `layer` show `atStart` when the value is 0 and `atEnd` when it
@@ -199,7 +200,14 @@ export class GestureValue {
     if (bindings.length >= MAX_BINDINGS) {
       throw new Error(`a gesture value binds at most ${MAX_BINDINGS} layers`);
     }
-    return this.with({ bindings: [...bindings, { layer, atStart, atEnd }] });
+    // Copies, which nothing can change: what was checked is what is
+    // sent, whatever the caller does with its own objects afterwards.
+    const binding = Object.freeze({
+      layer,
+      atStart: Object.freeze({ ...atStart }),
+      atEnd: Object.freeze({ ...atEnd }),
+    });
+    return this.with({ bindings: Object.freeze([...bindings, binding]) });
   }
 }
 

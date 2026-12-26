@@ -3,7 +3,7 @@ import type { Transition } from "../src/animation.ts";
 import { EASE_OUT } from "../src/easing.ts";
 import { Look } from "../src/look.ts";
 import { SceneProxy } from "../src/scene-proxy.ts";
-import { hex, rect } from "../src/values.ts";
+import { type Rect, hex, rect } from "../src/values.ts";
 import { Display } from "./display.ts";
 import { encode, last, taken } from "./helpers.ts";
 
@@ -79,4 +79,27 @@ test("a look needs a layer that exists, and values the display accepts", () => {
   const other = ui.createLayer();
   const invisible = new Look({ opacity: -1 }, quick, quick);
   expect(() => ui.setLooks(other, undefined, invisible)).toThrow("opacity");
+});
+
+test("a look is not changed by what it was made of", () => {
+  const props: { opacity: number; frame?: Rect } = { opacity: 0.5 };
+  const enter = { durationMs: 50, delayMs: 0 };
+  const exit = { durationMs: 80 };
+  const look = new Look(props, enter, exit);
+  // What a look may not set, and a delay it may not have.
+  props.frame = rect(0, 0, 1, 1);
+  props.opacity = 0.25;
+  enter.delayMs = 500;
+  enter.durationMs = 0.5;
+  exit.durationMs = -1;
+  expect(look.props).toEqual({ opacity: 0.5 });
+  expect(look.enter).toEqual({ durationMs: 50, delayMs: 0 });
+  expect(look.exit).toEqual({ durationMs: 80 });
+  // Nor can it be changed itself.
+  expect(() => {
+    (look.props as { opacity: number }).opacity = 2;
+  }).toThrow(TypeError);
+  expect(() => {
+    (look as { props: object }).props = {};
+  }).toThrow(TypeError);
 });

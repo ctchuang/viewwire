@@ -115,6 +115,10 @@ a one-line summary.
 - In TypeScript, a `Layers` widget whose described layers the app replaced
   by hand throws when a view describes other layers, as the Rust library
   panics; it restyled or removed the app's own layers instead.
+- In TypeScript, a `Look`, the bindings, snap points, and transition of a
+  `GestureValue`, and `Keyframes` keep frozen copies of what they are made
+  of, so that changing the objects afterwards cannot get past the checks
+  made when they were given.
 
 ## [0.3.0] - 2026-12-26
 

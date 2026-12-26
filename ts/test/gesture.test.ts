@@ -8,7 +8,7 @@ import { EASE_OUT } from "../src/easing.ts";
 import { Deceleration, GestureValue } from "../src/gesture.ts";
 import type { LayerId } from "../src/layer-id.ts";
 import { SceneProxy } from "../src/scene-proxy.ts";
-import { hex, rect } from "../src/values.ts";
+import { type Rect, hex, rect } from "../src/values.ts";
 import { Display } from "./display.ts";
 import { encode, last, taken } from "./helpers.ts";
 
@@ -195,4 +195,37 @@ test("a gesture value's transition plays once without a delay", () => {
   expect(() => gesture.transition({ durationMs: 100, plays: 2 })).toThrow(
     "plays once",
   );
+});
+
+test("a gesture value is not changed by what it was made of", () => {
+  const layer = 1 as LayerId;
+  const atStart: { opacity: number; frame?: Rect } = { opacity: 0 };
+  const atEnd: { opacity?: number } = { opacity: 1 };
+  const points = [0, 1];
+  const transition = { durationMs: 100, delayMs: 0 };
+  const value = GestureValue.horizontal(0, 100, 0)
+    .bind(layer, atStart, atEnd)
+    .snapPoints(points)
+    .transition(transition);
+  // What a binding may not set, ends that differ, a point outside, and
+  // a delay.
+  atStart.frame = rect(0, 0, 1, 1);
+  delete atEnd.opacity;
+  points.push(7);
+  transition.delayMs = 500;
+  const { bindings, snapPoints } = value.state;
+  expect(bindings).toEqual([
+    { layer, atStart: { opacity: 0 }, atEnd: { opacity: 1 } },
+  ]);
+  expect(snapPoints).toEqual([0, 1]);
+  expect(value.state.transition).toEqual({ durationMs: 100, delayMs: 0 });
+  // Nor can it be changed itself.
+  expect(() => (bindings as object[]).push({})).toThrow(TypeError);
+  expect(() => (snapPoints as number[]).push(7)).toThrow(TypeError);
+  expect(() => {
+    (value.state as { start: number }).start = 100;
+  }).toThrow(TypeError);
+  expect(() => {
+    (bindings[0]?.atEnd as { frame: unknown }).frame = rect(0, 0, 1, 1);
+  }).toThrow(TypeError);
 });

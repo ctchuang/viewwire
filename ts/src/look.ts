@@ -23,7 +23,8 @@ export class Look {
    *
    * Throws if `props` sets anything other than opacity, background color,
    * text color, transform, and shadow, or a transition has a delay,
-   * repeats, or reverses.
+   * repeats, or reverses. The look keeps copies of the three, so a later
+   * change to the objects given here does not change it.
    */
   constructor(props: Props, enter: Transition, exit: Transition) {
     if (!isLook(props)) {
@@ -37,9 +38,12 @@ export class Look {
         throw new Error("a look's transitions play once, without a delay");
       }
     }
-    this.props = props;
-    this.enter = enter;
-    this.exit = exit;
+    // Copies, which nothing can change: what was checked is what is
+    // sent, whatever the caller does with its own objects afterwards.
+    this.props = Object.freeze({ ...props });
+    this.enter = Object.freeze({ ...enter });
+    this.exit = Object.freeze({ ...exit });
+    Object.freeze(this);
   }
 }
 
