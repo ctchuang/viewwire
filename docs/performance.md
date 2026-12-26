@@ -2,8 +2,7 @@
 
 How fast ViewWire must be, where the time and the bytes go, how they are
 measured, and what the measurements show. The numbers here are a record of
-one machine at one revision; run the measurements again to get current
-ones.
+one machine at one revision; rerun the benchmark to get current ones.
 
 ## Where the cost is
 
@@ -91,13 +90,13 @@ display does.
 Not measured yet (see [TODO](../TODO.md)):
 
 - **The display in the browser.** The web display runs the same display core
-  compiled to WebAssembly, which is slower than native code by a factor
-  that is still to be measured. Building vertices, rasterizing text, and
-  the GPU's time are not in the native measurements at all. Measuring them
-  needs a demo app that shows many layers and the frame time split by step
-  in the debug overlay, on real GPUs: the headless browser of
-  `scripts/screenshots.py`, in the `wireos` repository, renders in software, so its frame times do not
-  stand for any real device.
+  compiled to WebAssembly, which is slower than native code by a factor that
+  is still to be measured. Building vertices, rasterizing text, and the
+  GPU's time are not in the native measurements at all. Measuring them needs
+  a demo app that shows many layers and the frame time split by step in the
+  debug overlay, on real GPUs: the headless browser of
+  `scripts/screenshots.py`, in the `wireos` repository, renders in software,
+  so its frame times are not representative of any real device.
 - **The demo apps' real messages**, such as the launcher's first screen
   and its particles.
 
@@ -145,14 +144,15 @@ of an AMD EPYC 7B13, with Rust 1.100.1.
 
 ## Ideas
 
-Not done yet; each is to be measured before and after with the tool above.
+Not done yet; each is to be benchmarked before and after with the tool
+above.
 
-- **Skip what cannot be seen.** The draw walk and the hit test visit every
+- **Cull what is not visible.** The draw walk and the hit test visit every
   layer, including those outside the viewport or clipped away. Skipping
   subtrees whose bounds are outside would make both proportional to what
   is on screen.
 - **Walk only what changed.** Between frames, only animating or changed
-  layers differ; the draw commands of unchanged subtrees could be kept.
+  layers differ; the draw commands of unchanged subtrees could be cached.
 - **Lazy lists**, planned after the scroll view, so that a long list holds
   the layers on screen rather than all of them.
 - **Compress large messages**, for example with WebSocket's
