@@ -193,7 +193,8 @@ export class Widgets<Msg> {
    * stays, without a parent.
    *
    * Throws if the root is among the children, a child is listed twice,
-   * or a child is `parent` or one of its ancestors.
+   * or a child is `parent` or one of its ancestors, and then changes
+   * nothing.
    */
   setChildren(
     ui: SceneProxy,
@@ -211,6 +212,20 @@ export class Widgets<Msg> {
     });
 
     const node = this.node(parent);
+    // Checked before anything changes: parent links that loop would
+    // never let a walk to the root end.
+    for (
+      let above: WidgetId | undefined = parent;
+      above !== undefined;
+      above = this.node(above).parent
+    ) {
+      if (children.includes(above)) {
+        throw new Error(
+          `setChildren would create a cycle: widget ${above} is widget ` +
+            `${parent} or one of its ancestors`,
+        );
+      }
+    }
     const wraps = node.enter !== undefined || node.exit !== undefined;
     const entrance = this.entrance(parent);
 
@@ -247,7 +262,6 @@ export class Widgets<Msg> {
         }
       }
     }
-    // Refuses cycles.
     this.attachChildren(ui, parent);
     this.markDirty(parent);
   }

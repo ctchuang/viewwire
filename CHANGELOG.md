@@ -61,6 +61,9 @@ a one-line summary.
 - In TypeScript, `Widgets.add` refuses a widget that is in a tree already,
   where it made a second node that shared the state and the layers of the
   first.
+- In TypeScript, `Widgets.setChildren` refuses a cycle before it changes
+  anything, where it left parent links that looped and the next layout
+  never ended.
 
 ## [0.3.0] - 2026-12-26
 

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SceneProxy } from "../../src/index.ts";
-import { size } from "../../src/widgets/layout.ts";
+import { Sizing, size } from "../../src/widgets/layout.ts";
 import { Widgets } from "../../src/widgets/tree.ts";
 import type { Widget, WidgetId } from "../../src/widgets/widget.ts";
 import { Leaf } from "./harness.ts";
@@ -55,6 +55,32 @@ test("a widget cannot be its own ancestor", () => {
   expect(() => widgets.children(99 as WidgetId)).toThrow(
     "widget 99 does not exist",
   );
+});
+
+test("a refused cycle changes nothing", () => {
+  const { ui, widgets, root, first, second } = three();
+  widgets.setChildren(ui, root, [first]);
+  widgets.setChildren(ui, first, [second]);
+  widgets.layout(ui);
+  ui.takeTransaction();
+  const refused: [WidgetId, WidgetId[]][] = [
+    [second, [second]],
+    [second, [first]],
+    [first, [second, first]],
+  ];
+  for (const [parent, children] of refused) {
+    expect(() => widgets.setChildren(ui, parent, children)).toThrow("cycle");
+    expect(widgets.children(root)).toEqual([first]);
+    expect(widgets.children(first)).toEqual([second]);
+    expect(widgets.children(second)).toEqual([]);
+    expect(widgets.parent(first)).toBe(root);
+    expect(widgets.parent(second)).toBe(first);
+    expect(ui.takeTransaction()).toBeUndefined();
+  }
+  // The walks to the root still end.
+  widgets.setSizing(second, Sizing.FILL);
+  widgets.layout(ui);
+  expect(widgets.frameInViewport(second).x).toBe(0);
 });
 
 test("removal takes a widget's descendants and their layers", () => {
