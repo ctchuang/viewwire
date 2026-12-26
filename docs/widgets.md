@@ -561,80 +561,62 @@ views do not offer yet.
 ### Making a widget a view
 
 A widget becomes a view by implementing `WidgetView`: how to make the
-widget, and how to change one to match a newer description. `ViewAdapter`
-runs an `App` as an `ImperativeApp`, so views are a layer over the widget
-tree, which stays available.
+widget, and how to change one to match a newer description. Usually one
+class is both the description and, made again, the widget. Views are a
+layer over the widget tree, which stays available.
 
-`AppView::running(start)` runs the app that `start` makes from when its
-widget is built until it is removed, so an app view's view needs no
-command to start or stop an app: showing it is enough.
-
-`Particles::scattered(bool)` works the same way: the particles burst when
-it becomes true and gather back when it becomes false, so a burst is a
-change of state, not a command.
+`Particles` shows how an effect is state: the particles burst when its
+view says they are scattered and gather back when it says they are not,
+so a burst is a change of state, not a command.
 
 Not yet: skipping views whose inputs did not change.
 
-## Widget trait
+## The Widget interface
 
-A sketch; the names may change during implementation:
+A widget measures itself within constraints, measuring its children
+through a context, and places them within the size it gave. It may
+handle a pointer event offered to it, or one it captured, answering that
+it ignored it, handled it, or captures the pointer; it is told when a
+pointer enters or leaves it, when the display changed a gesture value on
+one of its layers, and, if it asks, regularly. It is given its root
+layer to fill when it joins the tree, and told when it leaves. The
+pointer events it gets name the layer the display hit, so a widget can
+tell its own layers apart.
+[Writing a widget](sdk.md#writing-a-widget) lists the methods and
+builds a widget.
 
-```rust
-pub trait Widget<M>: Any {
-    /// Returns the widget's size within `constraints`, measuring its
-    /// children through `cx`.
-    fn measure(&mut self, cx: &mut LayoutCx<M>, constraints: Constraints) -> Size;
-    /// Places the children within `size`.
-    fn place(&mut self, cx: &mut LayoutCx<M>, size: Size);
-    /// Handles a pointer event offered to the widget, or one it captured.
-    fn pointer(&mut self, _cx: &mut EventCx<M>, _event: &WidgetPointer) -> Response {
-        Response::Ignored
-    }
-    /// Called when a pointer enters or leaves the widget.
-    fn hover(&mut self, _cx: &mut EventCx<M>, _inside: bool) {}
-    fn tick_interval(&self) -> Option<Duration> { None }
-    fn tick(&mut self, _cx: &mut EventCx<M>) {}
-}
-```
+The contexts let a widget make and change its own layers, measure and
+place its children, send messages, and ask for layout. The tree creates
+each widget's root layer and keeps the root layer's children in step
+with the widget's children, so a widget cannot get its place in the
+scene graph wrong. While a widget handles an event, the tree refuses a
+call that would reach the same widget again, which would see its state
+half changed.
 
-The trait as implemented also has `mount`, which gives the widget its
-root layer to fill, `flexible`, for spacers, `intercept`, and
-`unmount`, for what the tree does not know about, such as the app an
-`AppView` runs. `WidgetPointer` names the layer the display hit, so a
-widget can tell its own layers apart.
+A widget's setters are on its editor, a class that extends `WidgetMut`
+and that the widget's `edit` returns, so a widget defined outside the
+library, like the demo apps' own, has an editor like any other.
 
-`Response` is `Ignored`, `Handled`, or `Capture`. The contexts let a
-widget make and change its own layers, measure and place its children,
-send messages, and ask for layout. The tree creates each widget's root
-layer and keeps the root layer's children in step with the widget's
-children, so a widget cannot get its place in the scene graph wrong.
+## History
 
-Widgets defined outside `viewwire-sdk`, like the demos' own, cannot add
-methods to `WidgetMut`. They change their layers through methods of their
-own that take the `SceneProxy`, which `WidgetMut::widget_and_ui` lends together
-with the widget.
-
-## Steps
-
-Each step is a series of small commits with tests against a real display
-`Scene`, as now:
-
-1. `Widgets`, `WidgetRef`, `Style`, layout with `Stack` and `Label`.
-   (Done.)
-2. Capture, hover, `Press`, messages, and `Button`. (Done.)
-3. `Row`, `Column`, `Grid`, `Spacer`, and `Image`. (Done.)
-4. `ImperativeApp` and its adapter, `ImperativeAdapter` (then called
-   `WidgetApp` and `AppAdapter`); port the calculator. (Done.)
-5. `Layers`; port the cards. (Done.)
-6. `AppView` and `Particles`; port the launcher. (Done.)
-7. Docs and changelog. (Done; this document is the record of the
-   design, and design decisions 16 to 21 record what came after.)
+The widgets were built in Rust, in `viewwire-sdk`, in steps: the tree,
+`Style`, and layout with `Stack` and `Label`; capture, hover, `Press`,
+messages, and `Button`; the other layout widgets and `Image`;
+`ImperativeApp`, and the calculator written with it; `Layers`, and the
+cards; an `AppView` widget, which ran another app, `Particles`, and the
+launcher. Views came after
+([design decision 16](design-decisions.md#16-apps-describe-their-widgets-as-views-reconciled-with-the-widget-tree)),
+and design decisions 17 to 21 record what followed. All of it was then
+ported to TypeScript and audited against the Rust widgets, and the Rust
+widgets were removed; `AppView` was not ported, since the launcher
+service embeds apps with layers. The Rust widgets are in the
+repository's history, last in version 0.3.0.
 
 ## Open questions
 
 1. **Text measurement.** How should the app learn how large text is?
    Options: (a) the app chooses fonts that it also serves to the display
-   over HTTP, and measures with a font shaper written in Rust; but the
+   over HTTP, and measures with a font shaper of its own; but the
    protocol does not let apps send fonts, so that untrusted font data
    never reaches the display's text engine; (b) the app asks the display,
    which has the fonts, through a general query mechanism, either for the
