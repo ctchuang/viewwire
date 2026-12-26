@@ -370,4 +370,16 @@ test("what arrives while the stream is opened is answered", async () => {
   expect(host.messages().map(width)).toEqual([320]);
   host.end();
   await served;
+
+  // One that ends before `connect` returns it is closed all the same.
+  const ended = new Host();
+  const over: Connect = (handlers) => {
+    const stream = ended.connect(handlers);
+    handlers.data(viewport(320, 240));
+    handlers.end();
+    return stream;
+  };
+  await serve(over, blinker(), SERVE_LIMITS);
+  expect(ended.closed).toBe(true);
+  expect(ended.messages()).toEqual([]);
 });

@@ -234,6 +234,12 @@ export function serve(
         end: () => finish(),
         error: (reason) => finish({ reason }),
       });
+      if (done) {
+        // The stream ended while it was opened, before it could be
+        // closed.
+        stream.close();
+        return;
+      }
       // What the app changed before there was a stream to write to.
       settle();
     });
