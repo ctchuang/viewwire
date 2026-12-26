@@ -229,3 +229,14 @@ test("reconciling keeps the offset unless the axis changes", () => {
   expect(harness.range).toBe(0);
   expect(harness.buttonAt(25, 700)).toBe(0);
 });
+
+test("the offset is computed in single precision", () => {
+  const harness = new Harness();
+  const { ui, widgets, view } = harness;
+  const layer = widgets.layer(view);
+  // Seven tenths as the protocol carries it, of the 300 it scrolls by.
+  const value = Math.fround(0.7);
+  expect(value * 300).not.toBe(210);
+  widgets.gesture(ui, { phase: "changed", layer, value, span: 300 });
+  expect(harness.offset).toBe(210);
+});

@@ -50,9 +50,11 @@ interface Parts {
   readonly knob: LayerId;
 }
 
-/** `value` brought within 0 to 1. */
+/** `value` brought within 0 to 1, in single precision, as the protocol
+ * carries it and the display reports it: a value that the app sets is
+ * the same number as that value heard back from the display. */
 function clamped(value: number): number {
-  return Math.min(Math.max(value, 0), 1);
+  return Math.fround(Math.min(Math.max(value, 0), 1));
 }
 
 /**
@@ -84,7 +86,8 @@ export class Slider<Msg> implements WidgetView<Msg> {
     this.onChange = options.onChange;
   }
 
-  /** The value, from 0 to 1, as the app last heard or set it. */
+  /** The value, from 0 to 1, as the app last heard or set it, in single
+   * precision: 0.1 is read back as `Math.fround(0.1)`. */
   get value(): number {
     return this.current;
   }
@@ -183,10 +186,10 @@ export class Slider<Msg> implements WidgetView<Msg> {
   gesture(cx: EventCx<Msg>, event: GestureEvent): void {
     this.dragging = event.phase !== "ended";
     // Compared as the protocol carries them, in single precision.
-    if (Math.fround(event.value) === Math.fround(this.value)) {
+    if (Math.fround(event.value) === this.value) {
       return;
     }
-    this.current = event.value;
+    this.current = Math.fround(event.value);
     if (this.onChange) {
       cx.send(this.onChange(event.value));
     }

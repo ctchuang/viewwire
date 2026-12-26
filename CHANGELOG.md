@@ -107,6 +107,11 @@ a one-line summary.
   array of children it kept, broke reconciliation without a word, and now
   gets a `TypeError`. The guide says that a view is never changed after it
   is made.
+- In TypeScript, a slider keeps and compares its value in single
+  precision, as the protocol carries it, so setting the value the display
+  just reported, such as 0.3, sends nothing; `Slider.value` returns that
+  number. A scroll view computes its offset from a gesture in single
+  precision, which gives 210 where it gave 209.9999964.
 
 ## [0.3.0] - 2026-12-26
 

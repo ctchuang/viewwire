@@ -193,3 +193,24 @@ test("a slider's description makes a slider like it", () => {
     onChange,
   ]);
 });
+
+test("the value is a single-precision number, as the display reports it", () => {
+  const harness = new Harness(0.1);
+  expect(harness.value).toBe(Math.fround(0.1));
+  const { ui, widgets, slider } = harness;
+  // The display reports three tenths, and the app sets what it heard,
+  // rounded as its state has it: nothing has changed.
+  const layer = widgets.layer(slider);
+  const reported = { layer, value: Math.fround(0.3), span: 200 };
+  expect(widgets.gesture(ui, { phase: "changed", ...reported })).toEqual([30]);
+  widgets.gesture(ui, { phase: "ended", ...reported });
+  harness.sync();
+  widgets.get(ui, slider).setValue(0.3);
+  widgets.get(ui, slider).animateValue(0.3, A_SECOND);
+  expect(ui.takeTransaction()).toBeUndefined();
+  expect(harness.value).toBe(Math.fround(0.3));
+  // Another value is still sent.
+  widgets.get(ui, slider).setValue(0.4);
+  expect(ui.takeTransaction()).toBeDefined();
+  expect(harness.value).toBe(Math.fround(0.4));
+});
