@@ -1064,3 +1064,139 @@ const through = new Keyframes().at(0.6, scale(1.2)).at(0.8, scale(0.95));
 ui.animateThrough(layer, scale(0), through, scale(1), { durationMs: 500 });
 ```
 
+## Testing
+
+`Bench`, from `viewwire/testing`, runs an app on the display's real
+scene, the code the web display runs, compiled to WebAssembly. It
+validates everything the app sends exactly as a display does, hit-tests
+presses, moves gesture values, and says what is drawn. A test taps what
+the user would tap and reads what the user would read:
+
+```ts
+import { expect, test } from "bun:test";
+import { Bench } from "viewwire/testing";
+import { Counter } from "./counter.ts";
+
+test("the counter counts taps, and resets", () => {
+  const bench = new Bench(new Counter());
+  expect(bench.texts()).toEqual(["0", "+1", "+10"]);
+
+  bench.tapText("+10");
+  bench.tapText("+1");
+  expect(bench.texts()).toEqual(["11", "+1", "+10", "Reset"]);
+
+  bench.tapText("Reset");
+  expect(bench.texts()[0]).toBe("0");
+});
+
+test("the count is drawn above the buttons, in the middle", () => {
+  const bench = new Bench(new Counter(), 400, 300);
+  const [x, y, width] = bench.rectOf("0");
+  expect(x + width / 2).toBe(200);
+  expect(y).toBeLessThan(bench.rectOf("+1")[1]);
+});
+```
+
+| `Bench` | Effect |
+|---|---|
+| `new Bench(app, width, height)` | Starts the app; the viewport is 800 by 600 if left out |
+| `texts()` | The texts drawn now, in drawing order |
+| `rectOf(text)` | Where the first such text is drawn, `[x, y, width, height]`; throws if it is not |
+| `draw()` | Everything drawn, in order: each a `Drawn` with a `kind`, `"fill"`, `"gradient"`, `"text"`, `"image"`, `"shadow"`, and its `rect`, `color`, `text`, `opacity`, and more |
+| `tapText(text)`, `tap(x, y)` | Presses and releases |
+| `drag(from, to)` | Presses, moves, and releases, slowly enough that nothing is flung |
+| `pointer(phase, x, y, pointerId)` | One pointer event |
+| `now` | The display's time, in milliseconds: add to it to let animations play |
+| `tick()` | Ticks the app once |
+| `expire()` | Makes the timers asked for with `commands.after` due, lets leaving widgets go, and ticks |
+| `resize(width, height)` | Gives the display another viewport |
+| `display.layerCount` | How many layers the display holds: the same before and after means nothing leaked |
+| `operationCount` | How many operations the app has sent: the difference across an event is how much it changed |
+
+A widget that has just entered with `enterFrom` or `itemsEnterFrom` is
+still transparent at the same `now`: add to `now` before reading what
+is drawn.
+
+Keep what can be tested without a display, such as the calculator's
+arithmetic, in a module that imports nothing from `viewwire`, and test
+it directly.
+
+## Packages and building
+
+An app uses no package but `viewwire`, and needs none: no framework, no
+bundler configuration. Its tools are [Bun](https://bun.sh), at the
+version WireOS pins, and the TypeScript compiler for checking types.
+
+An app is a directory in a repository of apps:
+
+```
+calculator/
+  package.json     "type": "module"; devDependencies: typescript and @types/bun only
+  tsconfig.json    strict, module nodenext, noEmit, allowImportingTsExtensions
+  src/main.ts      await serveOnStdin(new Calculator())
+  src/calculator.ts
+  test/calculator.test.ts
+```
+
+`viewwire` is not installed from a registry. The app reaches it through
+a link, `node_modules/viewwire`, to the `ts` directory of a checkout of
+this repository. The library's `package.json` exports TypeScript source,
+so nothing is built first. In a repository of apps, `scripts/typescript.sh`
+makes the link for every app, to the ViewWire in `VIEWWIRE_DIR`, after
+running the library's `ts/scripts/prepare.sh`, which installs the one
+package the library depends on; with `--testing`, it also builds the
+scene that `viewwire/testing` needs. By hand:
+
+```sh
+"$VIEWWIRE_DIR/ts/scripts/prepare.sh" --testing
+mkdir -p calculator/node_modules
+ln -sfn "$VIEWWIRE_DIR/ts" calculator/node_modules/viewwire
+```
+
+Imports name files with their extension, `./counter.ts`, and types are
+imported with `type`, as the examples do.
+
+| Import | Holds |
+|---|---|
+| `viewwire` | Everything in this document |
+| `viewwire/testing` | `Bench` |
+| `viewwire/protocol` | The protocol's messages, which an app does not need |
+
+An app is checked and built with:
+
+```sh
+bun fmt --check src test
+bun lint src test
+bun run tsc
+bun test
+bun build --compile --minify src/main.ts --outfile "$DIR/bin/calculator"
+```
+
+`bun build --compile` makes one executable that holds Bun and the app's
+code, so that nothing but the program needs to be in the app's sandbox.
+The repository's `scripts/check.sh` and `scripts/build.sh DIR` run
+these for every app, and WireOS's `scripts/make-world.sh` calls them;
+see `builtin-apps` for a repository to copy.
+
+## For those who knew the Rust API
+
+The widgets were written in Rust first, in `viewwire-sdk`, and
+[Widgets](widgets.md) still shows that API. The design is the same.
+What differs:
+
+| Rust | TypeScript |
+|---|---|
+| Builders: `Column::new().gap(8.0)` | Options objects: `new Column({ gap: 8 })` |
+| `ViewExt`: `.children(...).sizing(...).style(...)` | `element(widget, { children, sizing, style })` |
+| A tuple, a `Vec`, or an `Option` of views; `AnyView` | An array; `undefined` or `false`; no erasure is needed |
+| `Style::new().opacity(0.5)`, `Transform`, `Color` as structs with methods | Plain objects: `{ opacity: 0.5 }`, `{ rotateZ: 90 }`, `hex(0xff0000)` |
+| `Transition::new(250, easing::EASE_OUT)`, and `Duration` for a timer's delay | `{ durationMs: 250, easing: easing.EASE_OUT }`; every time is a number of milliseconds |
+| Enums: `Length::Fill`, `Align::Center`, `Response::Capture` | Strings: `"fill"`, `"center"`, `"capture"` |
+| `enum Msg` with `match` | A union of objects with `kind`, and `switch` ending in `unreachable` |
+| Panics on values the display would reject | Thrown errors, where the value is given |
+| `on_change(\|value\| Msg::Volume(value))` | `onChange: (value) => ({ kind: "volume", value })` |
+| `snake_case` methods, `scroll_to` | `camelCase`, `scrollTo` |
+| `impl WidgetView`, whose `type Widget` is what `make_widget` makes | `implements WidgetView<Msg>`: one class is the description and, made again by `makeWidget`, the widget |
+| `impl WidgetMut<'_, Label, M>` for a widget's setters | An editor class that extends `WidgetMut`, returned by the widget's `edit` |
+| `AppView`, `Embedded`, `RemoteApp` | Not in TypeScript: running an app inside another stays in Rust, in the launcher |
+| A message type is inferred | A view kept in a variable is given the type `View<Msg>` |
