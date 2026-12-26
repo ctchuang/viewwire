@@ -18,7 +18,7 @@ flowchart LR
     end
     subgraph device["User's device"]
         direction TB
-        display["Display<br/>draws layers on the GPU<br/>runs animations"]
+        display["Display<br/>draws layers on the GPU<br/>plays animations"]
     end
     tree -- "layers" --> display
     display -- "input" --> tree
@@ -26,10 +26,10 @@ flowchart LR
 
 ## Why
 
-- **Sharp and light.** The device renders at its native resolution, so text
+- **Sharp and light.** The display renders at the device's native resolution, so text
   stays crisp, and a change costs a few bytes instead of a video frame.
 - **Smooth on any network.** The app sends animation data once; the
-  device plays it on its own clock.
+  display plays it on its own clock.
 - **Secure.** Code, data, credentials, and the libraries the app uses
   stay on the server. The device only renders the output on screen.
   The display draws what an app sends, text included, on the GPU and
