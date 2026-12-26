@@ -61,9 +61,20 @@ export class Bench {
         this.sync();
       }
     });
+    this.report(width, height);
+    this.during(() => this.session.start());
+    this.sync();
+  }
+
+  private report(width: number, height: number): void {
     const viewport = { case: "viewport" as const, value: { width, height } };
     this.send(create(DisplayToAppSchema, { body: viewport }));
-    this.during(() => this.session.start());
+  }
+
+  /** Gives the display a viewport of another size, as when its window
+   * is resized, and reports it to the app. */
+  resize(width: number, height: number): void {
+    this.report(width, height);
     this.sync();
   }
 

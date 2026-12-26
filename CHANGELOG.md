@@ -35,7 +35,8 @@ a one-line summary.
   the color of its first stop, by how it is blended, by where it runs,
   and by how many stops it has, and describes the images drawn
   offscreen, each with its opacity and its lens. The pointer of the
-  `Bench` can be cancelled, can leave, and can be one of several.
+  `Bench` can be cancelled, can leave, and can be one of several, and
+  its viewport can change size.
 - `connectDescriptor` in TypeScript opens a stream on any socket the
   process inherited, on Bun or Node, as `serveOnStdin` does on standard
   input, so that a library with a connection of its own needs no

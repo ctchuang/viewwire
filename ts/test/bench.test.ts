@@ -175,3 +175,12 @@ test("a bench's pointer can be cancelled, leave, and be one of two", () => {
   bench.pointer("up", ...middle, 1);
   expect(bench.texts()).toEqual(["1", "More"]);
 });
+
+test("a bench's viewport can change size", () => {
+  const bench = new Bench(new Counter(), 400, 300);
+  const [x, , width] = bench.rectOf("More");
+  bench.resize(800, 300);
+  const [wideX, , wideWidth] = bench.rectOf("More");
+  // The column is in the middle of its viewport.
+  expect(wideX + wideWidth / 2).toBe(x + width / 2 + 200);
+});
