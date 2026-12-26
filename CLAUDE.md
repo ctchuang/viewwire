@@ -52,8 +52,8 @@ backend. The hardware is a **screen**, never a display. To refer to the tree of 
 | `crates/viewwire-protocol` | Rust types generated from the `.proto` file at build time (`prost` with `protox`, no system `protoc`) |
 | `crates/viewwire-display` | Platform-independent display core: scene graph, transaction validation, animation; no GPU or network code |
 | `crates/viewwire-web` | Web display, compiled to WebAssembly: WebGPU and WebGL 2 renderers sharing vertex building (text rasterized by a 2D canvas), background images downloaded over HTTP, WebSocket connection, pointer input, debug overlay |
-| `crates/viewwire-sdk` | App-side framework: `SceneProxy`, transport-independent `Session`, the `App` trait for apps written as views reconciled with the widget tree, `ImperativeApp` for apps that change widgets themselves, `SceneGraphApp` for apps written with layers, embedding apps in apps (`Embedded`), also from other processes (`RemoteApp`, over a byte stream with `stream`), commands, text and fonts, and widgets: a widget tree with layout and input, and stacks, rows, columns, grids, spacers, labels, images, buttons, sliders, toggles, scroll views, particles, app views, and layers |
-| `ts/` | The SDK, the TypeScript package `viewwire` that apps are written with: the layer level ported from `viewwire-sdk`, the widgets, views, `serveOnStdin`, and `Bench` for tests (`viewwire/testing`). `ts/test/docs` holds the examples that [docs/sdk.md](docs/sdk.md), [docs/widget-reference.md](docs/widget-reference.md), and `ts/README.md` show |
+| `crates/viewwire-sdk` | The layer level of the app's side, in Rust, with no widgets: `SceneProxy`, transport-independent `Session`, `SceneGraphApp` for apps written with layers, `serve` for running one on a socket, embedding apps in apps (`Embedded`), also from other processes (`RemoteApp`, over a byte stream with `stream`), text and fonts. WireOS's launcher service is written with it |
+| `ts/` | The SDK, the TypeScript package `viewwire` that apps are written with: the layer level, as in `viewwire-sdk`, the widgets, a widget tree with layout and input, views, `serveOnStdin`, and `Bench` for tests (`viewwire/testing`). `ts/test/docs` holds the examples that [docs/sdk.md](docs/sdk.md), [docs/widget-reference.md](docs/widget-reference.md), and `ts/README.md` show |
 | `fuzz/` | Fuzz target for the display's scene, run with `cargo +nightly fuzz`; not part of the workspace, which builds on stable |
 | `web/` | `index.html`, its stylesheet, script, and icons; `web/pkg/` is generated and not committed |
 
@@ -64,7 +64,7 @@ public and under the MIT license:
 
 | Repository | Contents |
 |---|---|
-| `viewwire` | This one: the library. `viewwire-sdk`, which apps are written with, stays here |
+| `viewwire` | This one: the library. The SDK that apps are written with, in `ts/`, stays here |
 | `wireos` | The server, the launcher, the documents about the whole system, and the main CI |
 | `builtin-apps` | Apps that come with the system: the calculator |
 | `demo-apps` | Apps that show what ViewWire can do: 3D cards, controls, list |
@@ -76,8 +76,8 @@ detail. This repository's CI covers the library only.
 Two decisions about the whole system shape this library, and `wireos`
 holds them; link there instead of repeating them here:
 
-- Widgets and everything above them are to be written in TypeScript,
-  and only the protocol, the scene graph, and the display stay in Rust
+- Widgets and everything above them are written in TypeScript, and
+  only the protocol, the scene graph, and the display stay in Rust
   ([design decision 11](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md#11-widgets-and-everything-above-them-are-written-in-typescript)).
 - Every app is started in a sandbox
   ([security](https://github.com/wireos-dev/wireos/blob/main/docs/security.md)).
@@ -143,9 +143,11 @@ must be, to the letter, an example in `ts/test/docs`, between
 `// #region name` and `// #endregion`; `ts/test/docs.test.ts` fails
 otherwise. Change the example there first, then the document.
 
-New code needs tests. Widgets and apps can be tested against a real
-`viewwire_display::Scene`, which validates transactions exactly as the display
-does and can hit-test presses.
+New code needs tests. Code that makes layers can be tested against a
+real `viewwire_display::Scene`, which validates transactions exactly as
+the display does and can hit-test presses; widgets and apps in
+TypeScript are tested against the same scene, compiled to WebAssembly
+(`crates/viewwire-test-scene`), with `Bench`.
 
 `scripts/screenshots.py` in the `wireos` repository draws a few scenes of
 the whole system in headless Chrome, rendering in software, with both
