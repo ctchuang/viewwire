@@ -356,10 +356,10 @@ the focus.
 
 ## The app's side
 
-An app can be written at three levels. Each is a trait, and each runs as
-the one below it:
+An app can be written at three levels. Each is an interface, and each
+runs as the one below it:
 
-| Trait | The app writes | For |
+| Interface | The app writes | For |
 |---|---|---|
 | `App` | `update`, which changes its state, and `view`, which describes its widgets for that state (see [Views](#views)) | Most apps |
 | `ImperativeApp` | `start`, which builds its widgets, and `update`, which changes them itself | What views cannot describe yet |
@@ -367,37 +367,26 @@ the one below it:
 
 The names say how the app is written
 ([design decision 17](design-decisions.md#17-app-imperativeapp-and-scenegraphapp-name-how-an-app-is-written)).
-`Session::new`, `Embedded::start`, and `AppView::start` take any of them,
-so an app is started as `Session::new(MyApp::new())`.
+`serveOnStdin` and `Session` take an `App` or a `SceneGraphApp`; an
+`ImperativeApp` is wrapped in its adapter first.
 
-An app that changes its widgets itself implements `ImperativeApp`:
+`ViewAdapter` runs an `App` as an `ImperativeApp`, and
+`ImperativeAdapter` runs an `ImperativeApp` as a `SceneGraphApp`. That
+adapter owns the `Widgets`, passes pointer events through capture and
+hover, calls `update` for each message, and runs layout before the
+transaction is sent. The app never handles raw pointer events or layout
+passes, and cannot forget one; a viewport change lays the widgets out
+again by itself, and `viewportChanged` is only for what the app places
+by hand. An app that changes its widgets itself gets a `Cx`, which gives
+access to the widgets and, for the escape hatch, to the `SceneProxy`;
+see
+[Changing widgets by hand](widget-reference.md#changing-widgets-by-hand).
 
-```rust
-pub trait ImperativeApp {
-    type Message;
-    /// Builds the widgets and returns the root.
-    fn start(&mut self, cx: &mut Cx<Self::Message>) -> WidgetId;
-    /// Handles a message sent by a widget.
-    fn update(&mut self, cx: &mut Cx<Self::Message>, msg: Self::Message);
-    /// Called when the viewport changes size, before layout.
-    fn viewport_changed(&mut self, _cx: &mut Cx<Self::Message>) {}
-    fn tick_interval(&self) -> Option<Duration> { None }
-    fn tick(&mut self, _cx: &mut Cx<Self::Message>) {}
-}
-```
-
-`ImperativeAdapter` runs it as a `SceneGraphApp`. That adapter owns the
-`Widgets`, passes pointer events through capture and hover, calls
-`update` for each message, and runs layout before the transaction is
-sent. The app never handles raw pointer events or layout passes, and
-cannot forget one; a viewport change lays the widgets out again by
-itself, and `viewport_changed` is only for what the app places by hand. `Cx` gives access to the widgets
-and, for the escape hatch, to `SceneProxy`.
-
-`SceneGraphApp`, `SceneProxy`, and `Props` remain: they are the layer
-API that widgets are written with. Apps of all three kinds run in the
-same session and can embed each other, since all end up as a
-`SceneGraphApp` sharing one `SceneProxy`.
+`SceneGraphApp`, `SceneProxy`, and `Props` remain beneath: they are the
+layer level that widgets are written with, and exist in TypeScript and
+in Rust (see [Widgets, layers, and the scene graph](scene-graph.md) and
+[Drawing with layers](sdk.md#drawing-with-layers)). Apps of all three
+kinds end up as a `SceneGraphApp` with one `SceneProxy`.
 
 ## Views
 
@@ -406,36 +395,9 @@ app's state must be set again in each branch of `update`, and a branch
 that forgets leaves the screen out of date. An app made of **views**
 does not change widgets at all
 ([design decision 16](design-decisions.md#16-apps-describe-their-widgets-as-views-reconciled-with-the-widget-tree)).
-It implements `App`:
-
-```rust
-pub trait App {
-    type Message;
-    /// Changes the app's state, and may ask for commands.
-    fn update(&mut self, msg: Self::Message, commands: &mut Commands<Self::Message>);
-    /// Describes the widgets for the app's state.
-    fn view(&self) -> impl View<Self::Message> + use<Self>;
-    /// Tells the app its viewport, for what it places by hand.
-    fn viewport_changed(&mut self, _viewport: (f32, f32)) {}
-}
-
-impl App for Counter {
-    type Message = Msg;
-
-    fn update(&mut self, msg: Msg, _: &mut Commands<Msg>) {
-        match msg {
-            Msg::Add => self.count += 1,
-        }
-    }
-
-    fn view(&self) -> impl View<Msg> + use<> {
-        Column::new().gap(8.0).children((
-            Label::new(&self.count.to_string()),
-            Button::new("+", STYLE).on_tap(Msg::Add),
-        ))
-    }
-}
-```
+It implements `App`, with `update`, which changes the app's state and
+may ask for commands, and `view`, which describes the widgets for that
+state; [The smallest app](sdk.md#the-smallest-app) is one.
 
 A view is a description of widgets, made anew after every message and
 dropped once used. The first view is **built**: its widgets are added to
@@ -446,20 +408,19 @@ text. The widgets stay, with their layers and their state, so what the
 display does by itself, such as a pressed look or a slider being dragged,
 is not disturbed.
 
-| View | Describes |
-|---|---|
-| A widget, such as `Label::new("Hi")` | That widget |
-| `.children(..)`, `.sizing(..)`, `.style(..)` on it | The widget with children, a sizing, and a style |
-| `.animate(transition)` on it | Changes to its style animate with the transition, on the display, instead of happening at once, and so do the widget's own colors and values: a label's text color, a button's and a slider's colors, the color of a toggle's knob, and where a slider's or a toggle's knob is |
-| `.enter_from(style)` on it | When the widget is built, its style starts from `style` and animates to its own; a new key makes it appear again |
-| `.animate(transition)` on a widget that places children | Its children slide to their new places when one is added, removed, or resized, and so do those of the widgets inside it that have no transition |
-| `.items_enter_from(style)`, `.items_exit_to(style)` on it | Each child added later fades or grows in from `style`, and each child removed leaves to `style` before its layers go, with the transition |
-| A tuple of views | The widgets of each, in order |
-| `Vec` of views | The widgets of each; a view takes over the widget of the view that had its place |
-| `Keyed::new([(key, view), ..])` | The widgets of each; a view takes over the widget of the view that had its key, wherever it was, so items can be inserted, removed, and reordered |
-| `Option` of a view | Its widgets, or none |
-| `AnyView` | A view of any type; when the type changes, the widgets are replaced |
-| `Cell::at(row, column).with(view)` | The view's widget, in that cell of the grid it is a child of |
+What a view can be, a widget, an `element` that gives it children, a
+sizing, a style, and transitions, an array, nothing, a `Keyed` list, or
+a view in a grid's cell, is in [Views](sdk.md#views). Two rules decide
+which widget a later view takes over:
+
+- In an array, a view takes over the widget of the view that had its
+  place.
+- In a `Keyed` list, a view takes over the widget of the view that had
+  its key, wherever it was, so items can be inserted, removed, and
+  reordered, and keep their state. A new key makes a widget anew, so
+  that it enters again.
+
+A view whose widget is of another kind than the one before replaces it.
 
 What the display moves by itself stays the widget's. A slider takes the
 value in the app's state, which follows the display with each message; a
@@ -471,22 +432,21 @@ where it is scrolled stays as the display left it.
 What `update` cannot do by changing the state, it asks for with
 **commands**, as Elm's `update` returns a `Cmd`. The framework carries
 them out after `update` returns.
-`commands.after(delay, msg)` sends `msg` after `delay`: an app that
+`commands.after(delayMs, message)` sends the message after the delay: an app that
 starts an animation, which the display plays, can act once its duration
 has passed, without the display reporting that it ended.
-`commands.scroll_to(id, offset)` scrolls a scroll view, and
-`commands.glide_to(id, offset, transition)` lets the display move it
+`commands.scrollTo(id, offset)` scrolls a scroll view, and
+`commands.glideTo(id, offset, transition)` lets the display move it
 there: where a view is scrolled is the display's, not the app's state,
 so the app can only ask. The app makes a `ScrollId`, keeps it in its
-state, and gives it to the view, `ScrollView::vertical().id(id)`, and to
+state, and gives it to the scroll view's view and to
 the command, which runs once the widgets match the new state, so the
 offset can lie in content that the same update added. An effect
 that state can describe is not a command: particles burst because the
-state says they are scattered, and an app view runs its app while it is
-shown
+state says they are scattered
 ([design decision 18](design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)). The app
 holds no timer, so a test can make the timers due at once
-(`ViewAdapter::expire_timers`). A message for something that can be
+(`ViewAdapter.expireTimers`). A message for something that can be
 undone first, such as closing an app that the user opens again before it
 is gone, carries which one it is for, so that a stale one is ignored.
 
@@ -573,28 +533,30 @@ ancestor. A message is an action.
 | | Reducer in a web framework | `update` here |
 |---|---|---|
 | The only place state changes | Yes | Yes |
-| What it is given | The state and an action | The app, mutably, and a message |
+| What it is given | The state and an action | The app, whose fields it changes, and a message |
 | What it returns | A new state; the old one is left as it was | Nothing; it changes the state in place |
 | How the UI learns of a change | It sees that the state is a new object | `view` runs after every message, and reconciling finds what differs |
 | Recording and replaying actions | Yes, since actions are values | Yes, since messages are values |
 | Going back to an earlier state | Free: old states are kept | Needs a state that can be cloned |
 | Splitting the state | `combineReducers`, one reducer per slice | Not yet (see below) |
 
-The reason for the difference is the language. In JavaScript any code
-can hold the state and change it, so a reducer returns a new object, and
-a framework notices a change by comparing objects. In Rust, `&mut self`
-already guarantees that nothing else touches the state while `update`
-runs, so changing it in place is as safe, and copies nothing. Nothing
-compares states here: views are compared instead.
+The reason for the difference is what is compared. A reducer returns a
+new object because a web framework notices a change by comparing
+states. Nothing compares states here: `view` runs after every message,
+and views are compared instead, so `update` changes the state in place
+and copies nothing. The design was made in Rust, where `&mut self`
+guarantees that nothing else touches the state while `update` runs; in
+TypeScript the same holds by convention, since an app keeps its state in
+private fields that only `update` changes.
 
 What is missing is **splitting**. A large app wants parts, each with its
 own state, its own message type, its own `update`, and its own `view`,
 as Elm does with `Html.map` and Redux with `combineReducers`. The state
-and `update` half needs nothing new: a part is a struct with an `update`
-of its own, and the app's message is an enum with a variant that wraps
-the part's message, which `update` hands down. The `view` half needs a
-view that turns the messages of the part's widgets into the app's, such
-as `part.view().map(Msg::Part)`, which views do not offer yet.
+and `update` half needs nothing new: a part is a class with an `update`
+of its own, and one kind of the app's message wraps the part's message,
+which `update` hands down. The `view` half needs a view that turns the
+messages of the part's widgets into the app's, as `Html.map` does, which
+views do not offer yet.
 
 ### Making a widget a view
 
