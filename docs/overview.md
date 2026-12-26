@@ -5,7 +5,7 @@
 - [Design philosophy](philosophy.md): what ViewWire is for, its
   principles, and the terms used everywhere else
 - [Widgets, layers, and the scene graph](scene-graph.md): how a UI is
-  built, drawn, and pressed, from widgets down to draw commands
+  built, rendered, and hit-tested, from widgets down to draw commands
 - [The SDK: writing an app](sdk.md): the guide to the TypeScript
   package apps are written with, from the smallest app to views,
   animation, custom widgets, layers, tests, and building; its examples
@@ -45,7 +45,7 @@ WebGPU and HDR.
   finger on the display, without a round trip
 - [Improving the widgets](widget-roadmap.md): what current UI frameworks
   suggest for the widgets, and what to do next, in order
-- [Security](security.md): what the display guarantees against a hostile
+- [Security](security.md): what the display guarantees against a malicious
   app, and what is left to the app
 - [Performance](performance.md): budgets, measurements, and what scenes
   with many layers cost
@@ -55,12 +55,12 @@ WebGPU and HDR.
 ## Elsewhere
 
 - [WireOS's documentation](https://github.com/wireos-dev/wireos/blob/main/docs/overview.md):
-  the system that runs apps, each in a process of its own, with a
+  the system that runs apps, each in its own process, with a
   launcher; its security; and how to run the demo, also over HTTPS
 - [WireOS's design decisions](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md):
   among them the language that widgets and apps are written in, and the
-  sandbox an app is started in. For both, WireOS's documents are the
-  ones to follow
+  sandbox an app is started in. For both, WireOS's documents are
+  authoritative
 - [Changelog](../CHANGELOG.md)
 - [TODO](../TODO.md): planned work, by section and priority
 - The README in other languages, which may lag behind the English one:
