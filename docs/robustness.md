@@ -94,7 +94,9 @@ A page left open while its server is updated reconnects to the new server
 but keeps running the old display, which ignores operations it does not
 know, such as those of a new feature, and so shows the app wrongly.
 `scripts/build-web.sh` therefore gives each build of the web display an ID,
-compiled into it and written next to it as `pkg/build-id`. On each
+compiled into it and written next to it as `pkg/build-id`: its own
+release and the commits since, or, when `VIEWWIRE_BUILD_ID` is set, what
+a system that it is built into names as its version. On each
 connection, the display fetches that file, past any cache, and reloads the
 page if the server offers another build. It reloads at most once for each
 build the server names, so that a server or a cache that keeps serving

@@ -52,6 +52,12 @@ a one-line summary.
   rewritten for it; a test fails unless every block of TypeScript they
   show is an example in `ts/test/docs` that compiles.
 
+### Changed
+
+- `scripts/build-web.sh` uses `VIEWWIRE_BUILD_ID` from the environment
+  as the display's build ID when it is set, so that a system the display
+  is built into can have it show the system's version.
+
 ### Fixed
 
 - In TypeScript, an app made of views that has a property called `start`

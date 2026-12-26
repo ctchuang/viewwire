@@ -26,10 +26,17 @@ fi
 # v0.2.0-3-g1a2b3c4. A build of uncommitted changes is marked dirty, with
 # the time in UTC, such as v0.2.0-3-g1a2b3c4-dirty.175533Z, so that two of
 # them differ; two builds of one commit are the same display.
-build_id="$(git describe --tags --always --dirty 2>/dev/null || echo unknown)"
-case "$build_id" in
-*-dirty) build_id="$build_id.$(date -u +%H%M%SZ)" ;;
-esac
+#
+# A system that this display is built into names its own version instead,
+# in VIEWWIRE_BUILD_ID: the display shows the ID, and to the user it is
+# the system's version, not this library's.
+build_id="${VIEWWIRE_BUILD_ID:-}"
+if [ -z "$build_id" ]; then
+    build_id="$(git describe --tags --always --dirty 2>/dev/null || echo unknown)"
+    case "$build_id" in
+    *-dirty) build_id="$build_id.$(date -u +%H%M%SZ)" ;;
+    esac
+fi
 VIEWWIRE_BUILD_ID="$build_id" \
     cargo build -p viewwire-web --target wasm32-unknown-unknown --release
 # Cargo's output is not always in ./target: a configuration file above
