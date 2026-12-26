@@ -52,6 +52,13 @@ a one-line summary.
   rewritten for it; a test fails unless every block of TypeScript they
   show is an example in `ts/test/docs` that compiles.
 
+### Fixed
+
+- In TypeScript, an app made of views that has a property called `start`
+  is run as one, not as an app of layers; an object that could be either,
+  and an `ImperativeApp` without its `ImperativeAdapter`, are refused with
+  an error that says so.
+
 ## [0.3.0] - 2026-12-26
 
 Apps can run as processes of their own, and the demo server, its
