@@ -3,7 +3,7 @@
 **Status:** Lens implemented; blur planned\
 **Date:** 2026-12-20
 
-This document designs how a layer can have its subtree rendered into an
+This document specifies how a layer can have its subtree rendered into an
 offscreen texture first, and then drawn with an effect, such as a convex
 glass lens that magnifies an icon. Rendering a group to a texture and
 compositing the texture is a common technique in 3D UI; this design brings
@@ -101,7 +101,7 @@ explains them.
    with layers outside the subtree: the image is then transformed with the
    layer, as one quad.
 3. **Clipping.** The image is clipped to the layer's frame and corner
-   radius. A descendant reaching outside the layer is cut off there.
+   radius. A descendant reaching outside the layer is clipped there.
 4. **Compositing.** The image is drawn with the layer's transform, its
    opacity applied once to the whole image (group opacity), and its blend
    mode. Inside the subtree, descendants' opacities multiply down from the
@@ -173,10 +173,10 @@ walks the same tree with the real screen transforms, so it ignores the
 ranges. For tests and tools, `DrawCommand::flatten_offscreen` places the
 contents of each range where its image goes.
 
-The shared frame builder of the web display turns the ranges into passes,
-ordered so that each image's pass comes before the pass that draws it, and
-puts every vertex in the clip space of its own pass. A renderer then draws
-each pass in one go, into a texture kept between frames, or onto the
+The shared frame builder of the web display turns the ranges into render
+passes, ordered so that each image's pass comes before the pass that draws
+it, and puts every vertex in the clip space of its own pass. A renderer then
+draws each pass in one go, into a texture kept between frames, or onto the
 screen last.
 
 ### Texture size
@@ -196,7 +196,7 @@ rasterized at that scale.
 - Both use ports of the same shader: the image is one more kind of quad,
   which samples its texture through the lens and is clipped to the frame's
   rounded corners.
-- A blur, when it comes, is two more passes over the texture, horizontal
+- A blur, when implemented, is two more passes over the texture, horizontal
   and vertical.
 
 ### Cost
@@ -210,7 +210,7 @@ may draw a subtree without its effect, and log it.
 ### Later optimization
 
 A subtree that did not change since the last frame, and is not animating,
-can keep its texture: only the composite is drawn again. A rotating glass
+can reuse its texture: only the composite is drawn again. A rotating glass
 icon then costs one quad per frame.
 
 ## Alternatives considered
