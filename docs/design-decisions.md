@@ -365,7 +365,7 @@ report crosses the network to the app.
   drawing area.
 - The display sends at most one movement per pointer for each frame it
   shows, with the latest position, and may skip movements while earlier
-  messages are still waiting to be sent.
+  messages are still queued for sending.
 - Movement is never reordered with presses.
 - Every display reports movement to every app; there is no subscription.
 
@@ -374,9 +374,9 @@ report crosses the network to the app.
 - A position nobody sees on screen is worth nothing to the app, so one per
   frame loses no visible information. It bounds the traffic at about one
   small message per frame while the pointer moves, and none while it rests.
-- Skipping movements while the connection is backed up keeps a slow
-  network from building a queue of stale positions, which would make the
-  lag grow instead of staying at one round trip.
+- Skipping movements under backpressure keeps a slow network from
+  building a queue of stale positions, which would make the lag grow
+  instead of staying at one round trip.
 - Keeping order with presses lets an app trust that the last movement it
   saw before a release is where the pointer was.
 
@@ -460,12 +460,12 @@ large content without carrying it in the session.
   it over the background color, scaled to cover the frame.
 - A path must start with a single `/`, so it cannot name another host.
 - Until the image has loaded, or if it cannot be, nothing is drawn for it,
-  and the app is not told.
+  and the app is not notified.
 
 ### Rationale
 
 - HTTP brings caching by browsers, proxies, and CDNs, and keeps large
-  downloads from holding up the session's transactions.
+  downloads from blocking the session's transactions.
 - Allowing only the session's origin keeps the trust rule of principle 6:
   an app cannot make the user's device contact third parties or the local
   network. The app's server stays in control of what each path serves.
@@ -477,7 +477,7 @@ large content without carrying it in the session.
 | Alternative | Why not yet |
 |---|---|
 | Any URL | Lets an app track users through third parties and probe their networks |
-| Content IDs, such as hashes, resolved on a base the session gives | Exact caching and checking, but needs a way to publish content by hash; can be added as another field |
+| Content IDs, such as hashes, resolved on a base the session gives | Exact caching and integrity checking, but needs a way to publish content by hash; can be added as another field |
 | Image bytes sent in the session | Large transactions delay everything behind them, and nothing is cached |
 
 ### Consequences
@@ -498,11 +498,11 @@ large content without carrying it in the session.
 
 The display validated each value against its range, but a review found
 three ways an app could still get past that. An easing curve may overshoot
-and keyframes take any valid values, so an animation could show an
-opacity of 19.5 or a lens stronger than 0.9. Numbers only had to be finite,
-so interpolating between two near the float limit overflowed to infinity.
+and keyframes take any valid values, so an animation could show an opacity
+of 19.5 or a lens stronger than 0.9. Numbers only had to be finite, so
+interpolating between two near the float limit overflowed to infinity.
 Nothing limited the number of layers, and one transaction that built a
-chain of 40,000 layers held the display for almost a minute in its cycle
+chain of 40,000 layers blocked the display for almost a minute in its cycle
 checks.
 
 ### Decision
@@ -518,9 +518,9 @@ checks.
 ### Rationale
 
 - Principle 6: the display cannot trust the app to keep its curves tame or
-  its trees reasonable, so it must hold every bound itself. Clamping keeps
-  the expressive overshoots that make motion feel alive, and only cuts off
-  values that would mean nothing to draw.
+  its trees reasonable, so it must enforce every bound itself. Clamping
+  keeps the expressive overshoots that make motion feel alive, and only
+  cuts off values that would mean nothing to draw.
 - The magnitude limit is far beyond any layout, and it makes overflow
   impossible rather than checked for.
 - The depth limit bounds the walk up the tree that a cycle check needs,
@@ -564,12 +564,12 @@ open question 4: a fixed vocabulary of responses to input, sent as data.
   subtree, pressed while a pointer that went down on it is down and over
   it. Pressed is applied after hover.
 - A look is shown on top of the layer's values and never changes them; the
-  app is not told when one begins or ends.
+  app is not notified when one begins or ends.
 
 ### Rationale
 
-- Principle 5: what the user must see at once runs on the display, as
-  animations do, and the network only carries what changes the app's
+- Principle 5: what the user must see immediately runs on the display,
+  as animations do, and the network only carries what changes the app's
   state.
 - Principle 6: a look is data within the same bounds as properties, and
   the display runs no app code.
@@ -589,7 +589,7 @@ open question 4: a fixed vocabulary of responses to input, sent as data.
 ### Consequences
 
 - `Button` shows its pressed background through a look, and no longer
-  animates it when the app hears the press.
+  animates it when the app receives the press.
 - The display core learns about pointers, which it did not before: a display
   must report each pointer event to its scene, as well as to the app.
 
@@ -621,8 +621,8 @@ points, momentum, and rubber banding.
 
 ### Rationale
 
-- Principle 5, as for looks (decision 11): the finger must see the knob
-  move at once.
+- Principle 5, as for looks (decision 11): the knob must follow the
+  finger immediately.
 - Replacing values is the simplest rule for how a bound property combines
   with the layer's own, and wrapping a layer in another gives both when
   they are needed.
@@ -643,8 +643,8 @@ points, momentum, and rubber banding.
 
 ### Consequences
 
-- `Slider` moves its knob and fill through bindings, and hears its value
-  from the display rather than computing it from pointer events.
+- `Slider` moves its knob and fill through bindings, and receives its
+  value from the display rather than computing it from pointer events.
 - Toggles, scroll views, and pagers will extend `SetGestureValue` with
   snap points, taps, relative values, and edges.
 
@@ -655,8 +655,8 @@ points, momentum, and rubber banding.
 
 ### Context
 
-`Toggle` flipped only when the app heard the tap, a round trip later, and
-its knob could not be dragged. Step 3 of
+`Toggle` flipped only when the app received the tap, a round trip later,
+and its knob could not be dragged. Step 3 of
 [direct manipulation](direct-manipulation.md) gives gesture values what a
 toggle needs.
 
@@ -673,7 +673,8 @@ toggle needs.
   pointer drags it: to a snap point after a release, and to a value the
   app sets.
 - The `GestureEvent` that ends a gesture carries the snap point, so the
-  app knows the outcome at once, while the value is still moving there.
+  app knows the outcome immediately, while the value is still moving
+  there.
 
 ### Rationale
 
@@ -777,26 +778,26 @@ or trackpad user scrolls with the wheel rather than by dragging. Step 4 of
   logical pixels per millisecond, or at 0 or 1.
 - With snap points, momentum chooses the snap point nearest where it
   would stop, and the value moves there with the transition.
-- Where it stops is computed at release, and the app hears it in the
+- Where it stops is computed at release, and the app receives it in the
   `GestureEvent` that ends the gesture.
 - An app that sets the value it already has does not interrupt the
   motion.
-- A gesture value with `wheel` moves at once with the wheel over its
+- A gesture value with `wheel` moves immediately with the wheel over its
   handle, as a drag the other way would. Each move is reported as a
-  gesture that begins and ends, coalesced until the app hears them.
+  gesture that begins and ends, coalesced until the app receives them.
 
 ### Rationale
 
 - The exponential decay is what native toolkits use; its rate per
   millisecond is the familiar parameter (0.998 and 0.99 on iOS), and its
-  end is known in closed form, so the app learns at once where content
-  will rest, for loading what will be seen there.
+  end is known in closed form, so the app learns immediately where
+  content will rest, for loading what will be seen there.
 - Snap points with momentum are how paging works: the fling picks the
   page.
 - Not stopping on a value the app already has lets a widget send its
   state back without fighting the display.
-- Moving at once with the wheel follows trackpads exactly, which already
-  send smoothed and decelerating deltas.
+- Moving immediately with the wheel follows trackpads exactly, which
+  already send smoothed and decelerating deltas.
 
 ### Alternatives considered
 
@@ -824,10 +825,9 @@ or trackpad user scrolls with the wheel rather than by dragging. Step 4 of
 
 An app built its widget tree once and changed it by hand in `update`.
 Building was verbose, and a change of state that `update` forgot to show
-left the screen out of date
-([Improving the widgets](widget-roadmap.md)). The question was what apps
-should write instead, given that a server runs many sessions and pays for
-each one's memory and CPU.
+left the UI stale ([Improving the widgets](widget-roadmap.md)). The
+question was what apps should write instead, given that a server runs
+many sessions and pays for each one's memory and CPU.
 
 ### Decision
 
@@ -835,8 +835,8 @@ each one's memory and CPU.
   `update` changes its state, and `view`
   returns a description of its widgets for that state, a **view**.
 - After every message, the new view is **reconciled** with the last: they
-  are compared, and only what differs changes in the retained widget
-  tree, and so in the scene graph.
+  are diffed, and only what differs changes in the retained widget tree,
+  and so in the scene graph.
 - A view is a short-lived value. The widgets it describes stay, with
   their layers, their state, and what the display does with them by
   itself, such as looks and gesture values.
@@ -853,15 +853,16 @@ each one's memory and CPU.
 
 ### Rationale
 
-- A screen computed from the state cannot miss a change.
+- A UI computed from the state cannot miss a change.
 - Describing a subtree in one expression removes most of the code that
   built it, so separate builders are not needed.
 - Reconciling against the retained tree keeps what ViewWire depends on:
   each change is the few operations it needs, and a widget keeps its
   layers, so the display's own response to input is not disturbed.
-- A view costs memory only while it is compared; what a session keeps is
-  one view and the widget tree. The CPU to build and compare a view per
-  message is the price. Views of unchanged state can later be skipped.
+- A view costs memory only while it is diffed; what a session keeps is
+  one view and the widget tree. The CPU time to build and diff a view
+  per message is the price. Views of unchanged state can later be
+  skipped.
 - Messages as plain values need no shared ownership, and can be recorded
   and replayed.
 
@@ -880,8 +881,8 @@ An app as `update` and `view`, with messages as plain values, follows
 
 The calculator shows the difference. In
 [version 0.2.0](https://github.com/wireos-dev/viewwire/blob/v0.2.0/crates/viewwire-demo-server/src/calculator/mod.rs)
-it kept a reference to every widget that could change, and brought them
-up to date by hand after each key:
+it kept a reference to every widget that could change, and updated them
+by hand after each key:
 
 ```rust
 pub struct Calculator {
@@ -950,18 +951,18 @@ ViewWire through iced; what happens beneath is not.
 | | Elm | Here |
 |---|---|---|
 | Messages | Plain values | The same; widgets already sent messages before this decision |
-| `update` | A pure function from a message and the model to a new model | Changes the app in place (`&mut self`), as iced does |
+| `update` | A pure function from a message and the model to a new model | Mutates the app in place (`&mut self`), as iced does |
 | `view` | A pure function from the model to a description | The same: it only reads the app |
 | Data flow | One way: state, view, message, state | The same |
-| How the screen follows | A virtual DOM is built whole and compared by a general algorithm | Typed views, each compared with the view that had its place, change a retained widget tree, as in Xilem |
-| State of a component | None: everything is in the model | Widgets keep state, such as a press, a scroll offset, or a gesture value, and the display moves some of it before the app hears. This is the opposite of Elm, and what a remote display needs |
+| How the screen follows | A virtual DOM is built whole and diffed by a general algorithm | Typed views, each diffed against the view at its position, update a retained widget tree, as in Xilem |
+| State of a component | None: everything is in the model | Widgets keep state, such as a press, a scroll offset, or a gesture value, and the display moves some of it before the app is notified. This is the opposite of Elm, and what a remote display needs |
 | Effects and subscriptions | `Cmd` and `Sub` | Not designed at the time, when an app had only `tick`; [design decision 18](#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be) later added commands |
 
 ### Alternatives considered
 
 | Alternative | Why not |
 |---|---|
-| Keeping only the retained tree, with builders | Less code to build a screen, but keeping it in step stays manual |
+| Keeping only the retained tree, with builders | Less code to build a screen, but keeping it in sync stays manual |
 | Fine-grained signals, as in Leptos and Slint | The least CPU per message, but a reactive graph in every session, and ownership that is harder in Rust |
 | Using iced or Masonry as the widgets | Their widgets decide how they look under the pointer in the app and draw every frame, which would put a round trip in every hover, press, drag, and animation |
 | Depending on `xilem_core` for the views | It fits, but its generality costs heavy generic types; a version for one widget tree is small |
@@ -1043,7 +1044,7 @@ time.
 - `App::update` is given `&mut Commands<M>`. A command is work outside
   the app that ends in a message to it. The first is
   `after(delay, message)`, a timer, which the `ViewAdapter` keeps and
-  checks every 10 ms; a test makes the timers due at once with
+  checks every 10 ms; a test fires the timers immediately with
   `expire_timers`.
 - What looks like a one-off command is described as state when it can
   be:
@@ -1053,17 +1054,17 @@ time.
     until it is removed.
   - `.enter_from(style)`: a widget that is built animates from `style`
     to its own; a new key makes it appear again.
-- A message for something that can be undone first carries which one it
-  is for, such as the launcher's `Closed(opening)`, so that a stale one
-  is ignored.
-- What the display moves continuously by itself, such as where a scroll
-  view is scrolled, does not become the app's state: following it would
-  take a message for every frame of a scroll. The app moves it with a
-  command instead: `commands.scroll_to(id, offset)`, or `glide_to` to
-  move there with a transition. The command names the scroll view by a
-  `ScrollId`, a value that the app makes and gives to the view, as
-  iced's `scrollable::Id` does, so the app still holds no widget. An app
-  that changes its widgets by hand has `WidgetMut::scroll_to`.
+- A message for something that can be cancelled first identifies which
+  one it is for, such as the launcher's `Closed(opening)`, so that a
+  stale one is ignored.
+- What the display moves continuously by itself, such as a scroll view's
+  offset, does not become the app's state: following it would take a
+  message for every frame of a scroll. The app moves it with a command
+  instead: `commands.scroll_to(id, offset)`, or `glide_to` to move there
+  with a transition. The command names the scroll view by a `ScrollId`,
+  a value that the app creates and passes to the view, as iced's
+  `scrollable::Id` does, so the app still holds no widget. An app that
+  changes its widgets by hand has `WidgetMut::scroll_to`.
 - `App::viewport_changed` tells the app its viewport, for what it places
   by hand, such as the icon an app grows out of.
 
@@ -1074,7 +1075,7 @@ time.
   and nothing can be fired twice or forgotten. A command is kept for
   what no state can describe, such as time passing.
 - As in Elm, where `update` returns a `Cmd`, the app performs no effect
-  itself: it asks, and hears back through a message, so `update` stays
+  itself: it asks, and gets the result as a message, so `update` stays
   easy to test.
 - A parameter, rather than a return value, means an app that asks for
   nothing writes nothing in each branch of `update`.
@@ -1160,10 +1161,10 @@ platform's name, such as "home screen widget", and not this one.
 ### Context
 
 Layout sets frames: after each message the app handles, one layout pass
-places the widgets that changed, and each frame that moved is set at
-once. So when a row is inserted in a column, the rows below it jump to
-make room, and a new row appears, and an old one goes, without
-transition. [Widgets](widgets.md#layout) planned a call,
+places the widgets that changed, and each frame that moved is set
+immediately. So when a row is inserted in a column, the rows below it
+jump to make room, and a new row appears, and an old one is removed,
+without transition. [Widgets](widgets.md#layout) planned a call,
 `cx.animate_layout`, that would animate every frame of one pass, as
 `UIView.animate` does around a layout change in UIKit. It is a command
 given by hand, which views avoid, and it says nothing about who decides
@@ -1180,16 +1181,16 @@ different ways.
   [the scene graph](scene-graph.md) already assigns `frame` to layout.
   It alone decides how the frame changes: when a layout pass moves or
   resizes the child, the frame animates with the layout widget's
-  transition, or changes at once if it has none. The child has no say:
-  `Style` sets no frame, as it already does not, so nothing else can
-  animate one.
-- In a view, `.animate(transition)` on a layout widget, such as a column,
-  a row, a grid, or a stack, gives it its transition. A layout widget
-  without one takes the transition of the nearest layout widget above it
-  that has one, so that what is inside a sliding row moves with it; the
-  owner is still the widget that places the frame. `Widgets::set_layout_transition`
-  sets it for an app that changes its widgets by hand. It replaces
-  `cx.animate_layout`, which was never built.
+  transition, or changes immediately if it has none. The child has no
+  say: `Style` sets no frame, as it already does not, so nothing else
+  can animate one.
+- In a view, `.animate(transition)` on a layout widget, such as a column, a row,
+  a grid, or a stack, gives it its transition. A layout widget without one
+  inherits the transition of its nearest ancestor layout widget that has one, so
+  that what is inside a sliding row moves with it; the owner is still the widget
+  that places the frame. `Widgets::set_layout_transition` sets it for an app
+  that changes its widgets by hand. It replaces `cx.animate_layout`, which was
+  never built.
 - **A layout widget decides how its children enter and leave.** It puts
   each child in an **item layer** of its own, which it owns, between
   itself and the child's root layer. A child that is added enters from
@@ -1198,13 +1199,13 @@ different ways.
   removed when the exit has played. The child's own style is untouched,
   so the child's and the container's animations never meet on one
   property.
-- A child placed for the first time takes its frame at once, so it
+- A child placed for the first time takes its frame immediately, so it
   enters where it belongs.
-- A pass that the viewport caused moves every frame at once, so that
+- A pass that the viewport caused moves every frame immediately, so that
   resizing a window is not followed by animations chasing it.
 - To make rows slide when they are reordered, give their views keys: in
-  a `Vec`, a view takes over the widget in its place, so the rows'
-  contents change instead and nothing moves.
+  a `Vec`, a view reuses the widget at its index, so the rows' contents
+  change instead and nothing moves.
 
 ### Rationale
 
@@ -1266,8 +1267,8 @@ architecture runs layout next to the platform.
   ([design decision 20](#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)).
 - **Text is measured with the display's help.** The app asks the display
   for the sizes of the text it lays out, a whole batch in one message,
-  such as every label of a screen, rather than one question per round
-  trip; how the protocol asks is
+  such as every label of a screen, rather than one query per round trip;
+  how the protocol asks is
   [open question 5](open-questions.md#5-how-does-the-app-ask-the-display-what-it-has).
   Until then, text sizes are estimated, as now.
 - A resize waits a round trip for the new layout, as now.
@@ -1368,12 +1369,12 @@ the viewer. The name had three problems:
 
 ### Context
 
-A scroll view stopped dead at its ends, which reads as a display that
-has stopped responding. Step 5 of
-[direct manipulation](direct-manipulation.md) lets a gesture value go
-beyond its ends and come back, on the display. The proposal listed three
-sets of parameters for an edge: the rubber band's coefficient, the
-spring's stiffness and damping, and the deceleration rate.
+A scroll view stopped dead at its ends, which reads as an unresponsive
+display. Step 5 of [direct manipulation](direct-manipulation.md) lets a
+gesture value go beyond its ends and come back, on the display. The
+proposal listed three sets of parameters for an edge: the rubber band's
+coefficient, the spring's stiffness and damping, and the deceleration
+rate.
 
 ### Decision
 
@@ -1389,8 +1390,8 @@ spring's stiffness and damping, and the deceleration rate.
   end, with the speed it arrived with, limited so that it goes no
   further than the band's length.
 - Bindings extend linearly beyond 0 and 1.
-- The app hears values clamped to 0 to 1. A scroll view's offset stays
-  within its range, and the app needs no change.
+- The app receives values clamped to 0 to 1. A scroll view's offset
+  stays within its range, and the app needs no change.
 - A wheel still stops at the ends.
 
 ### Rationale
@@ -1405,9 +1406,9 @@ spring's stiffness and damping, and the deceleration rate.
 - A critically damped spring returns fastest without passing the end
   again, has a closed form, and takes an initial speed, so a fling that
   hits the end keeps its speed instead of stopping and starting.
-- Clamping what the app hears keeps the rule that the app learns where
-  the value will rest (design decision 15), and no widget has to know
-  about values outside its range.
+- Clamping what the app receives keeps the rule that the app learns
+  where the value will rest (design decision 15), and no widget has to
+  know about values outside its range.
 - Trackpads and wheels already send smoothed deltas, and those of
   browsers stop at the ends of what they scroll; pulling beyond with
   them would need the end of the wheel gesture, which the web does not
@@ -1439,45 +1440,45 @@ started by the launcher
 ### Decision
 
 - An app in another process is an ordinary app: it runs in a `Session` and
-  speaks the protocol, over a byte stream with a length before each
-  message (`viewwire_sdk::stream`). It does not know it is embedded.
+  speaks the protocol, over a byte stream with length-prefixed messages
+  (`viewwire_sdk::stream`). It does not know it is embedded.
   `viewwire_sdk::serve` runs it on a Unix domain socket that the host
   passed as its standard input.
-- In the host, `RemoteApp` stands in for it: a `SceneGraphApp` that sends
+- In the host, `RemoteApp` is its proxy: a `SceneGraphApp` that forwards
   the events it is given to the remote app, and applies the transactions
   that come back to the host's `SceneProxy`. It is embedded like any other
   app, with `Embedded` or `AppView`, which give it its slot, its viewport,
   and its cleanup. (`AppView`, a widget, was removed with the Rust
   widgets; `Embedded` is what hosts use.)
-- The remote app numbers its layers itself. `RemoteApp` creates a layer of
+- The remote app assigns its own layer IDs. `RemoteApp` creates a layer of
   the host's for each and rewrites every ID in every operation, so a
   remote app can only name layers it created. An operation that names
-  another layer, or children the display would reject, ends the app: its
-  later messages are ignored.
+  another layer, or children the display would reject, terminates the app:
+  its later messages are ignored.
 - `RemoteApp` does no I/O. The host gives it a `Link`, which sends and
   receives whole messages without blocking. Processes and sockets are the
-  host's business.
-- `RemoteApp` does not check the values in an operation. A host that does
-  not trust the remote app checks its messages in its `Link`, with the
-  display's own `Scene`.
-- `RemoteApp` looks for messages with its tick, every 8 ms. A way to wake
+  host's responsibility.
+- `RemoteApp` does not validate the values in an operation. A host that
+  does not trust the remote app validates its messages in its `Link`,
+  with the display's own `Scene`.
+- `RemoteApp` polls for messages on its tick, every 8 ms. A way to wake
   an app when a message arrives is to replace this.
 
 ### Rationale
 
-- A stand-in app reuses everything embedding already does, and needs no
+- A proxy app reuses everything embedding already does, and needs no
   second kind of `AppView`.
 - Rewriting IDs is needed anyway, since two apps both number their layers
   from 1, and it is also what keeps a remote app out of its host's layers.
 - Keeping I/O out matches `Session`, and lets a host use threads, an
   event loop, or a test's queue.
-- Checking values needs the display's code, which the SDK does not depend
-  on, and only a host that runs untrusted apps needs it.
+- Validating values needs the display's code, which the SDK does not
+  depend on, and only a host that runs untrusted apps needs it.
 
 ### Alternatives considered
 
 | Alternative | Why not |
 |---|---|
-| The display connects to each app and composes them | Application logic on the device, and the host can no longer see or check what its apps draw |
+| The display connects to each app and composites them | Application logic on the device, and the host can no longer see or check what its apps draw |
 | Forwarding the remote app's transactions unchanged, in a reserved range of IDs | The remote app would have to know its range, so it could not be an ordinary app, and a wrong ID would reach the host's layers |
 | Validation inside `RemoteApp` | Makes every app depend on the display's core |
