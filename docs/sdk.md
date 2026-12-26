@@ -421,3 +421,288 @@ const card = element(new Stack({ padding: Insets.all(16) }), {
 - A style cannot set the frame, which layout owns, or text, which
   `Label` and `Button` own.
 
+## Animation
+
+Animations run on the display. The app says where a value goes and how
+long it takes; it sends nothing while the animation plays.
+
+A `Transition` is a plain object:
+
+```ts
+const FADE: Transition = { durationMs: 250, easing: easing.EASE_OUT };
+```
+
+| Field | Meaning |
+|---|---|
+| `durationMs` | How long one play takes, a whole number of milliseconds |
+| `delayMs` | How long to wait first; 0 if left out |
+| `easing` | A `CubicBezier`; linear if left out. `easing.LINEAR`, `EASE_IN`, `EASE_OUT`, `EASE_IN_OUT`, and `EASE_OUT_BACK`, which overshoots, or `{ x1, y1, x2, y2 }` |
+| `plays` | How many times it plays, or `"forever"`; once if left out |
+| `autoreverse` | Whether each play goes there and back |
+
+Given to `element` as `animate`, a transition animates what would
+otherwise change at once when a later view differs:
+
+- **The style.** Opacity, background color, transform, child
+  perspective, shadow, and corner radius animate. The other properties
+  are still set at once, and so is the first view's style.
+- **The widget's own values**, such as a slider's knob gliding to a
+  value the app set, or a label's color. The
+  [widget reference](widget-reference.md) says what each widget
+  animates.
+- **The frames of its children**: see [below](#layout-that-animates).
+
+```ts
+const banner = element(new Stack({ padding: Insets.all(12) }), {
+  style: {
+    backgroundColor: selected ? hex(0x2f6fed) : hex(0x2a3140),
+    opacity: 1,
+    transform: { translate: [0, 0, 0] },
+  },
+  // A later view with another color fades to it.
+  animate: FADE,
+  // The widget appears from above, fading in.
+  enterFrom: { opacity: 0, transform: { translate: [0, -20, 0] } },
+  children: new Label("Saved", { color: hex(0xffffff) }),
+});
+```
+
+`enterFrom` makes a new widget appear: the properties it names start at
+its values and animate to those of `style`, with the transition given
+as `animate`. Only properties that `style` names too animate, which is
+why the example names an opacity of 1. To make a widget appear again,
+give its view a new key, so that a new widget is built.
+
+To animate only some changes, give `animate` only then:
+`animate: this.fromApp ? GLIDE : undefined`.
+
+The app is not told when an animation is over. If it must do something
+then, it asks for a message after the transition's duration with
+[`commands.after`](#commands-timers-and-ticks).
+
+### Layout that animates
+
+A widget that places children, a `Stack`, `Row`, `Column`, or `Grid`,
+owns their frames. With `animate` on its view, its children slide to
+their new places when one is added, removed, or resized. A layout
+widget inside it that has no transition of its own slides its children
+the same way. A child's first frame is set at once, and so is every
+frame when the viewport changes.
+
+`itemsEnterFrom` makes each child that is added later enter from a
+style, and `itemsExitTo` makes each child that is removed leave to one,
+both with the transition given as `animate`, while the others slide.
+Only the style's opacity and transform are used. The children the
+widget is built with do not enter. A child that is leaving no longer
+takes presses.
+
+```ts
+const list: View<Msg> = element(new Column({ gap: 8 }), {
+  // The rows slide to their new places.
+  animate: FADE,
+  // A row that is added grows in, and one that is removed fades away.
+  itemsEnterFrom: { opacity: 0, transform: { scale: [0.85, 0.85] } },
+  itemsExitTo: { opacity: 0 },
+  children: new Keyed(
+    tasks.map((task): [number, View<Msg>] => [
+      task.id,
+      new Button(task.title, BUTTON, {
+        onTap: { kind: "remove", id: task.id },
+      }),
+    ]),
+  ),
+});
+```
+
+The rows need keys: in a plain array a view takes over the widget in
+its place, so nothing would move.
+
+## Commands, timers, and ticks
+
+`update` gets a second argument, `commands`, for what it wants done
+besides changing the state:
+
+| Command | Effect |
+|---|---|
+| `commands.after(delayMs, message)` | Sends the app `message` after the delay, up to 10 ms late |
+| `commands.scrollTo(id, offset)` | Scrolls a scroll view; see [Scrolling](#scrolling) |
+| `commands.glideTo(id, offset, transition)` | The same, with a transition |
+
+The app holds no timer itself. A message for something that may be
+overtaken says which one it is for, so that a stale one is told apart:
+
+```ts
+type SaverMsg =
+  | { readonly kind: "save" }
+  /** The notice of save number `save` has been shown long enough. */
+  | { readonly kind: "hide"; readonly save: number };
+
+export class Saver implements App<SaverMsg> {
+  /** How many times Save was tapped, and whether the notice shows. */
+  private saves = 0;
+  private notice = false;
+
+  update(message: SaverMsg, commands: Commands<SaverMsg>): void {
+    switch (message.kind) {
+      case "save":
+        this.saves += 1;
+        this.notice = true;
+        commands.after(2000, { kind: "hide", save: this.saves });
+        break;
+      case "hide":
+        // A later save keeps the notice until its own timer is due.
+        if (message.save === this.saves) {
+          this.notice = false;
+        }
+        break;
+      default:
+        unreachable(message);
+    }
+  }
+
+  view(): View<SaverMsg> {
+    return element(new Column({ gap: 8 }), {
+      children: [
+        new Button("Save", BUTTON, { onTap: { kind: "save" } }),
+        this.notice && new Label("Saved"),
+      ],
+    });
+  }
+}
+```
+
+An app that changes with time by itself has a `tickInterval`, in
+milliseconds, and a `tick`, which changes the state. The view is
+described again after every tick. Return `undefined` from
+`tickInterval` while there is nothing to do, so that the app sleeps.
+
+```ts
+export class Stopwatch implements App<never> {
+  private seconds = 0;
+
+  update(): void {}
+
+  tickInterval(): number {
+    return 1000;
+  }
+
+  tick(): void {
+    this.seconds += 1;
+  }
+
+  view(): View<never> {
+    return new Label(`${this.seconds} s`);
+  }
+}
+```
+
+Do not animate with ticks: give the display a transition instead. A
+tick is for state that changes, such as a clock's.
+
+### Messages from outside the display
+
+What does not come from a widget or a timer, such as the answer to a
+request or a line on a connection of the app's own, reaches the app
+through `connect`. The library calls it once, before the first `view`,
+with `send`. A message sent at any time is handled like a widget's:
+`update` runs, the widgets follow the new view, and the display is told
+at once.
+
+```ts
+type QuoteMsg =
+  | { readonly kind: "load" }
+  | { readonly kind: "loaded"; readonly text: string };
+
+export class Quote implements App<QuoteMsg> {
+  private text = "";
+  private send: (message: QuoteMsg) => void = () => {};
+
+  /** `load` fetches a quote from wherever the app keeps them. */
+  constructor(private readonly load: () => Promise<string>) {}
+
+  connect(send: (message: QuoteMsg) => void): void {
+    this.send = send;
+  }
+
+  update(message: QuoteMsg): void {
+    switch (message.kind) {
+      case "load":
+        // The answer comes later, as a message of its own.
+        void this.load().then((text) => this.send({ kind: "loaded", text }));
+        break;
+      case "loaded":
+        this.text = message.text;
+        break;
+      default:
+        unreachable(message);
+    }
+  }
+
+  view(): View<QuoteMsg> {
+    return element(new Column({ gap: 8 }), {
+      children: [
+        new Label(this.text),
+        new Button("Another", BUTTON, { onTap: { kind: "load" } }),
+      ],
+    });
+  }
+}
+```
+
+An app also has an optional `viewportChanged(viewport)`, called with
+`[width, height]` at the start and whenever the size changes. Layout
+fits the widgets without it; it is only for an app that computes
+something from the size itself.
+
+## Scrolling
+
+A `ScrollView` shows a part of its one child, along one axis,
+`"vertical"` or `"horizontal"`, and clips it. The display scrolls it by
+itself, with momentum and a rubber band at the ends, for a finger, a
+mouse, or a wheel. A press on the content still reaches its widgets,
+unless the pointer moves along the axis first.
+
+Where the content is scrolled is the display's, not the app's state,
+and the view does not describe it. The app moves it with a command. For
+that it makes a `ScrollId`, keeps it in its state, and gives it to the
+view and to the command:
+
+```ts
+type LogMsg = { readonly kind: "top" };
+
+export class Log implements App<LogMsg> {
+  /** Names the scroll view, for the command that scrolls it. */
+  private readonly scroll = ScrollId.create();
+  private readonly lines = Array.from({ length: 100 }, (_, n) => `Line ${n}`);
+
+  update(_message: LogMsg, commands: Commands<LogMsg>): void {
+    commands.glideTo(this.scroll, 0, FADE);
+  }
+
+  view(): View<LogMsg> {
+    const lines = element(new Column({ gap: 4, horizontal: "start" }), {
+      sizing: { width: "fill", height: "fit" },
+      children: this.lines.map((line) => new Label(line)),
+    });
+    return element(new Column({ gap: 8 }), {
+      sizing: Sizing.FILL,
+      children: [
+        new Button("Top", BUTTON, { onTap: { kind: "top" } }),
+        element(new ScrollView("vertical", { id: this.scroll }), {
+          sizing: Sizing.FILL,
+          children: lines,
+        }),
+      ],
+    });
+  }
+}
+```
+
+The offset is in logical pixels from the start, and is kept within what
+can be scrolled. A command aims at the content as it is after the
+update, so it can scroll to a row the same update adds. Nothing happens
+while a finger holds the content.
+
+Give the scroll view a size, such as `Sizing.FILL`, and let its child
+fill across the axis and fit along it.
+
