@@ -213,33 +213,39 @@ a viewport change lays out everything again.
 
 The layout widget that places a child owns the child's frame
 ([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)).
-Frames change at once unless it has a transition, given by `.animate` on
-its view, or by `Widgets::set_layout_transition`: then its children
+Frames change at once unless it has a transition, given by `animate` on
+its view, or by `Widgets.setLayoutTransition`: then its children
 slide to their new places on the display. A widget without a transition
 takes that of the nearest widget above it that has one. A child's first
 frame is set at once, and so is every frame when the viewport changes.
 It also decides how its children enter and leave, with
-`.items_enter_from(style)` and `.items_exit_to(style)` on its view, or
-`Widgets::set_item_effects`: it then keeps an item layer of its own
+`itemsEnterFrom` and `itemsExitTo` on its view, or
+`Widgets.setItemEffects`: it then keeps an item layer of its own
 around each child, where the effect plays, so the child's style is never
 involved. A child added later starts at the enter style's opacity and
 transform; a removed child's widget goes at once, and its layers when
-the exit has played, which the widget tree times. The app lays out every widget; the display
-only draws the frames
+the exit has played, which the widget tree times. The app lays out
+every widget; the display only draws the frames
 ([design decision 21](design-decisions.md#21-the-app-lays-out-widgets)).
+[Layout that animates](sdk.md#layout-that-animates) shows both in a
+view.
+
+Layout computes in double precision, except where a whole number of
+pixels or a value the display reports back depends on it: a label's
+estimated size, a scroll view's offset, and the particles are computed
+in single precision, the precision of the protocol's numbers.
 
 ### Text has no measured size yet
 
-The display lays out text with its own fonts
-([`text.rs`](../crates/viewwire-sdk/src/text.rs)), and the app, which has
+The display lays out text with its own fonts, and the app, which has
 no fonts (principle 1), cannot know how wide a string will be. A `Label`
-with `Fit` width needs that width. In the first version:
+whose width is `"fit"` needs that width. For now:
 
 - A label's height is known: one line of its font size.
 - A label's `Fit` width is an estimate from the font size and the number
   of characters, which the display's alignment hides when the estimate is
   close. Labels whose width matters, such as the calculator's readout,
-  take `Fill` or `Fixed` width instead.
+  fill their space or take a fixed width instead.
 
 This is the first of the [open questions](#open-questions) below.
 
@@ -280,15 +286,15 @@ The display hits a layer wherever its frame is, drawn or not, so a
 container that covers others, such as a row of buttons laid over a whole
 screen, would catch the presses on its empty space. A style with
 `pointer_transparent` lets presses pass through the widget's own layer to
-what lies beneath, while its children are still hit. The launcher's
-particles and the holder of its zoom copy use it.
+what lies beneath, while its children are still hit. Particles laid
+over a screen use it.
 
 ### Hover
 
 For pointers that are not down, `Widgets` keeps track of the widget under
 each one, and tells widgets when the pointer **enters** and **leaves**
 them, as CSS `:hover` and Compose's enter and exit events do. The
-launcher's icons light up and wobble this way.
+launcher app's icons light up and wobble this way.
 
 ### Press behavior
 
@@ -311,12 +317,12 @@ things in the protocol let the display respond by itself instead (see
 [direct manipulation](direct-manipulation.md)):
 
 - **Looks**: `Button` gives its layer a pressed look with
-  `SceneProxy::set_looks`, which the display shows as soon as the button is
+  `SceneProxy.setLooks`, which the display shows as soon as the button is
   pressed.
 - **Gesture values**: `Slider` puts a gesture value on its layer with
-  `SceneProxy::set_gesture_value`, bound to its knob and fill. The display
+  `SceneProxy.setGestureValue`, bound to its knob and fill. The display
   drags the value, so the knob follows the finger, and reports it; the
-  widget tree passes the reports to `Widget::gesture`, and the slider sends
+  widget tree passes the reports to the widget's `gesture`, and the slider sends
   its message from there. It still captures the pointer on the press, so
   that the widgets around it do not see the drag. `Toggle` does the same
   with a relative gesture value that snaps to off and on, and that a tap
@@ -331,22 +337,16 @@ things in the protocol let the display respond by itself instead (see
 ### Messages
 
 A widget reports what the user did by sending one of the app's messages:
-`Button::new(...).on_tap(Msg::Key(key))`. The app handles each message in
-one place, with its whole state at hand:
+a button is given the message to send when tapped, such as one that
+names a key. The app handles each message in one place, `update`, with
+its whole state at hand, and its `view` then shows the new readout (see
+[State, messages, and update](sdk.md#state-messages-and-update)).
 
-```rust
-fn update(&mut self, msg: Msg, _: &mut Commands<Msg>) {
-    match msg {
-        Msg::Key(key) => self.engine.press(key),
-    }
-}
-```
-
-The app's `view` then shows the new readout. Messages are plain values,
-which need no shared ownership and nothing specific to Rust
-(principle 8). A widget that reports a value, such as a slider, is given
-a function that turns the value into a message, such as
-`move |value| Msg::Mix(channel, value)`.
+Messages are plain values: in TypeScript, objects told apart by a
+`kind`. They need no shared ownership and nothing specific to one
+language (principle 8), so they can be recorded, compared in a test, and
+sent again. A widget that reports a value, such as a slider, is given a
+function that turns the value into a message.
 
 ### Keyboard and focus
 
