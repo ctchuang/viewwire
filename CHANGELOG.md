@@ -50,11 +50,11 @@ the Rust library ends at the layer level.
   as a message on a connection of its own, without waiting for input:
   `App.connect` gives an app made of views a function that sends it a
   message at any time, and `SceneGraphApp.onWake` gives an app of layers
-  one that has it ticked at once. The `Bench` of `viewwire/testing`
+  one that has it ticked immediately. The `Bench` of `viewwire/testing`
   shows such a message as soon as it is sent.
 - [The SDK: writing an app](docs/sdk.md), the guide to the TypeScript
   library, and the [widget reference](docs/widget-reference.md)
-  rewritten for it; a test fails unless every block of TypeScript they
+  rewritten for it; a test fails unless every TypeScript code block they
   show is an example in `ts/test/docs` that compiles.
 
 ### Changed
@@ -75,13 +75,13 @@ the Rust library ends at the layer level.
 - In TypeScript, `Widgets.setChildren` refuses a cycle before it changes
   anything, where it left parent links that looped and the next layout
   never ended.
-- In TypeScript, a transition is checked when it is given, wherever it is
-  kept for later: `Widgets.setLayoutTransition`, the `animate` of
+- In TypeScript, a transition is validated when it is given, wherever it
+  is kept for later: `Widgets.setLayoutTransition`, the `animate` of
   `element`, `Commands.glideTo`, and the methods of sliders, toggles,
   scroll views, buttons, and labels that take one. A bad one used to fail
   in a later layout, or after the widget had already changed.
 - In TypeScript, a widget that was removed while a pointer left others is
-  not told that the pointer left it, which threw.
+  not notified that the pointer left it, which threw.
 - In TypeScript, a widget that is laid out or given an event from inside
   one of its own methods throws "a widget is laid out inside itself" or "a
   widget handles an event inside itself", as the Rust library panics,
@@ -102,22 +102,21 @@ the Rust library ends at the layer level.
   error, as prost drops it; protobuf-es read the field by its declared
   type and the rest from the wrong place. Unknown fields are still
   skipped, and groups are refused.
-- In TypeScript, an app made of views hears its viewport before `connect`
-  and so before the messages sent while it connects, and what those
-  messages asked to scroll is scrolled in the first view. A message from
-  outside the display that still waits is handled before a later message
-  of a widget and before a change of the viewport, and without anything to
-  wake, `ViewAdapter.tickInterval` asks for a tick at once while one
-  waits.
+- In TypeScript, an app made of views receives its viewport before
+  `connect` and so before the messages sent while it connects, and what
+  those messages asked to scroll is scrolled in the first view. A message
+  from outside the display that is still queued is handled before a later
+  message of a widget and before a change of the viewport, and without
+  anything to wake, `ViewAdapter.tickInterval` requests a tick immediately
+  while one is queued.
 - In TypeScript, a `WidgetView` whose `makeWidget` makes a widget of
   another class than its own is reconciled with that widget, where the
   first reconciliation threw.
 - In TypeScript, what `element`, `Keyed`, and `Cell.with` return is
   frozen, with the options and the arrays of views given to them: an app
-  that changed a view it had already returned, such as by adding to an
-  array of children it kept, broke reconciliation without a word, and now
-  gets a `TypeError`. The guide says that a view is never changed after it
-  is made.
+  that mutated a view it had already returned, such as by appending to an
+  array of children it kept, broke reconciliation silently, and now gets a
+  `TypeError`. The guide says that a view is immutable.
 - In TypeScript, a slider keeps and compares its value in single
   precision, as the protocol carries it, so setting the value the display
   just reported, such as 0.3, sends nothing; `Slider.value` returns that
@@ -128,8 +127,8 @@ the Rust library ends at the layer level.
   panics; it restyled or removed the app's own layers instead.
 - In TypeScript, a `Look`, the bindings, snap points, and transition of a
   `GestureValue`, and `Keyframes` keep frozen copies of what they are made
-  of, so that changing the objects afterwards cannot get past the checks
-  made when they were given.
+  of, so that mutating the objects afterwards cannot bypass the validation
+  done when they were given.
 - In TypeScript, `Particles` computes where its particles rest, drift, and
   burst to step by step in single precision, which gives the numbers of
   the Rust library; computed in double precision, they could differ by one
@@ -175,12 +174,12 @@ which is why this is not 0.2.4.
 - An app can end by itself (`SceneGraphApp::finished`), and
   `AppView::on_exit` tells its host.
 - `viewwire_sdk::stream` carries the protocol over a byte stream, such as
-  a Unix domain socket, with a length before each message.
+  a Unix domain socket, with length-prefixed messages.
 - `viewwire_sdk::serve` runs an app as a process of its own, for a host
   at the other end of its standard input.
 - `RemoteApp` shows an app that runs in another process, embedded like
-  any other app, and keeps it to the layers it created (design decision
-  24).
+  any other app, and confines it to the layers it created (design
+  decision 24).
 
 ## [0.2.3] - 2026-12-24
 
