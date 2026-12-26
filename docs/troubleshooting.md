@@ -13,7 +13,7 @@ page's query string, for example `http://localhost:8080/?renderer=webgl`.
 
 ## "Not WebGPU: insecure context"
 
-Browsers offer WebGPU only to
+Browsers expose WebGPU only in
 [secure contexts](https://developer.mozilla.org/docs/Web/Security/Secure_Contexts):
 pages served over HTTPS, and pages on `localhost`. The WireOS server serves
 plain HTTP, so a page opened at `http://localhost:8080/` gets WebGPU, but
@@ -31,8 +31,8 @@ Ways to get WebGPU:
   3. Set the flag to **Enabled** and click **Relaunch**.
 
   This affects only that browser, and only for the origins you entered. It
-  makes Chrome treat a connection that is not encrypted as secure, so use
-  it only for development.
+  makes Chrome treat an unencrypted connection as secure, so use it only
+  for development.
 - **Forward a local port over SSH**, so that the page is on `localhost`:
 
   ```sh
@@ -42,18 +42,18 @@ Ways to get WebGPU:
   Then open `http://localhost:8080/`.
 - **Serve the page over HTTPS**, behind a reverse proxy, as
   [Building and running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/building-and-running.md#serving-it-over-https)
-  describes. This is the way for a server that others connect to.
+  describes. Use this for a server that others connect to.
 
 ## "Not WebGPU: this browser does not offer WebGPU"
 
-The browser has no WebGPU, or has it turned off. Use a browser version that
+The browser has no WebGPU, or has it disabled. Use a browser version that
 ships it, or keep using WebGL 2, which draws the same pixels.
 
 ## "Not WebGPU" with another message
 
-WebGPU is present but could not be set up, for example because the browser
-found no suitable GPU adapter or blocks the GPU. The message is the
-browser's. In Chrome, `chrome://gpu` shows whether WebGPU is enabled and
+WebGPU is present but could not be initialized, for example because the
+browser found no suitable GPU adapter or blocklists the GPU. The message is
+the browser's. In Chrome, `chrome://gpu` shows whether WebGPU is enabled and
 why not.
 
 ## "HDR: off"
@@ -64,7 +64,7 @@ are shown. They need all of:
 - **The WebGPU renderer.** WebGL cannot show HDR (`WebGL cannot show HDR`).
   See the sections above for why WebGPU may not be used.
 - **An HDR screen, as the browser reports it** (`the screen is not HDR`).
-  The display asks with the CSS media query `(dynamic-range: high)`. On
+  The display queries it with the CSS media query `(dynamic-range: high)`. On
   macOS, a built-in Liquid Retina XDR screen, or an external HDR screen
   with HDR turned on, qualifies. On Windows, turn on **Use HDR** in the
   display settings.
