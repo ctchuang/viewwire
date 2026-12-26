@@ -247,38 +247,88 @@ the app ([design decisions 11 to 13](design-decisions.md#11-the-display-shows-ho
 
 ### Button
 
-A label on a background, which sends a message when tapped.
+Centered text on a background, which sends a message when tapped. It is
+one layer; its shape comes from its style, such as a corner radius.
 
 | | |
 |---|---|
-| View | `Button::new(text, ButtonStyle { background, pressed_background, text }).font(Font).padding(Insets).on_tap(message)` |
-| Sends | The `on_tap` message, when a press is released over it |
-| `.animate` | New colors change with the view's transition; without it, with the button's own short one |
+| View | `new Button(text, style, options)` |
+| `style` | A `ButtonStyle`, required: `{ background, pressedBackground, text }`, three colors |
+| `font` | A `Font`; `DEFAULT_FONT` |
+| `padding` | Space between the text and the edges; `Insets.symmetric(16, 8)` |
+| `onTap` | The message to send; left out, the button sends none |
+| Sends | The `onTap` message, when a press is released over it |
+| `animate` | New colors change with the view's transition; without it, with the button's own of 150 ms |
+| Editor | `ButtonMut`: `setText(text)`, `setFont(font)`, `setPadding(padding)`, `setStyle(style)`, `animateStyle(style, transition)`, `setOnTap(message)`, `clearOnTap()` |
+
+```ts
+const style: ButtonStyle = {
+  background: hex(0x2f6fed),
+  pressedBackground: hex(0x1f4fb5),
+  text: hex(0xffffff),
+};
+const save: View<Msg> = element(
+  new Button("Save", style, {
+    font: { size: 17, weight: 600 },
+    padding: Insets.symmetric(24, 12),
+    onTap: { kind: "save" },
+  }),
+  { style: { cornerRadius: 12 } },
+);
+```
 
 ### Slider
 
 Chooses a value from 0 to 1 by dragging a knob along a track, or by
-pressing the track where the value should be.
+pressing the track where the value should be. It is 200 wide unless its
+sizing says otherwise, and 28 high, `KNOB_SIZE`.
 
 | | |
 |---|---|
-| View | `Slider::new(value, SliderStyle { track, fill, knob }).on_change(\|value\| message)` |
-| Sends | `on_change(value)` each time the value changes |
-| `.animate` | The knob glides to a value the app sets, and new colors change gradually; a drag still moves the knob at once |
+| View | `new Slider(value, style, options)`; a value outside 0 to 1 is brought within |
+| `style` | A `SliderStyle`, required: `{ track, fill, knob }`, the colors of the track right of the knob, the track left of it, and the knob |
+| `onChange` | `(value: number) => Msg`, which makes the message; left out, the slider sends none |
+| Sends | `onChange(value)` each time the value changes |
+| `animate` | The knob glides to a value the app sets, and new colors change gradually; a drag still moves the knob at once |
+| Editor | `SliderMut`: `setValue(value)`, `animateValue(value, transition)`, `setStyle(style)`, `animateStyle(style, transition)`, `setOnChange(onChange)`; none of them sends a message |
 
 The view always takes the value in the app's state, which follows the
 display with each message.
 
+```ts
+const colors = {
+  track: hex(0x3a4254),
+  fill: hex(0x2f6fed),
+  knob: hex(0xffffff),
+};
+const slider: View<Msg> = element(
+  new Slider(volume, colors, {
+    onChange: (value) => ({ kind: "volume", value }),
+  }),
+  { sizing: { width: "fill", height: "fit" }, animate: GLIDE },
+);
+```
+
 ### Toggle
 
 A switch that is on or off, which flips when tapped, and whose knob can
-be dragged across.
+be dragged across. It is 52 by 32.
 
 | | |
 |---|---|
-| View | `Toggle::new(on, ToggleStyle { off, on, knob }).on_change(\|on\| message)` |
-| Sends | `on_change(on)` each time it flips |
-| `.animate` | The knob slides with the view's transition instead of the toggle's own 200 ms, for taps as well as values the app sets, and the knob's color changes gradually; the track's colors change at once |
+| View | `new Toggle(on, style, options)` |
+| `style` | A `ToggleStyle`, required: `{ off, on, knob }`, the colors of the track when off and when on, and of the knob |
+| `onChange` | `(on: boolean) => Msg`, which makes the message; left out, the toggle sends none |
+| Sends | `onChange(on)` each time it flips |
+| `animate` | The knob slides with the view's transition instead of the toggle's own 200 ms, for taps as well as values the app sets, and the knob's color changes gradually; the track's colors change at once |
+| Editor | `ToggleMut`: `setOn(on)`, `animateOn(on, transition)`, `setStyle(style)`, `animateStyle(style, transition)`, `setOnChange(onChange)`; none of them sends a message |
+
+```ts
+const colors = { off: hex(0x3a4254), on: hex(0x32d74b), knob: hex(0xffffff) };
+const toggle: View<Msg> = new Toggle(muted, colors, {
+  onChange: (on) => ({ kind: "mute", on }),
+});
+```
 
 ## Containers with behavior
 
@@ -291,8 +341,25 @@ on the display. It clips the child to its frame.
 
 | | |
 |---|---|
-| View | `ScrollView::vertical()` or `ScrollView::horizontal()`, with one child; `.id(scroll_id)` names it for commands |
-| Notes | The view describes only the axis and the ID. Where it is scrolled is the display's, not the app's state, so the app moves it with a command: `commands.scroll_to(id, offset)` at once, or `commands.glide_to(id, offset, transition)`, with a `ScrollId` the app made and gave the view; an app that changes its widgets by hand calls `scroll_to` or `glide_to` on the widget ([design decision 18](design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)) |
+| View | `new ScrollView(axis, options)`, with `"vertical"` or `"horizontal"`, and one child |
+| `id` | A `ScrollId` from `ScrollId.create()`, which names the view for commands; none |
+| Throws | If it has more than one child |
+| Editor | `ScrollViewMut`: `scrollTo(offset)`, `glideTo(offset, transition)` |
+| Notes | The view describes only the axis and the ID. Where it is scrolled is the display's, not the app's state, so the app moves it with a command: `commands.scrollTo(id, offset)` at once, or `commands.glideTo(id, offset, transition)`, with a `ScrollId` the app made, keeps in its state, and gave the view ([design decision 18](design-decisions.md#18-an-update-asks-for-commands-and-effects-are-state-where-they-can-be)). A view with another axis scrolls back to the start |
+
+```ts
+// In the app's state: const scroll = ScrollId.create();
+const feed = element(new ScrollView("vertical", { id: scroll }), {
+  sizing: Sizing.FILL,
+  children: element(new Column({ gap: 8 }), {
+    sizing: { width: "fill", height: "fit" },
+    children: lines.map((line) => new Label(line)),
+  }),
+});
+// In update, at once or with a transition:
+commands.scrollTo(scroll, 0);
+commands.glideTo(scroll, 0, GLIDE);
+```
 
 ## Specialized
 
@@ -300,47 +367,113 @@ on the display. It clips the child to its frame.
 
 Glowing particles that drift and breathe over the widget's area, for a
 background; presses pass through them. They can burst off the area and
-gather back.
+gather back. The widget fills the space it is given unless its sizing
+says otherwise.
 
 | | |
 |---|---|
-| View | `Particles::new(count, &palette, seed).scattered(bool).gather_ms(ms)` |
-| Notes | They burst when `scattered` becomes true, and gather back over `gather_ms` when it becomes false |
+| View | `new Particles(count, palette, seed, options)`: `count` particles, whose halos take the colors of `palette` in turn; `seed`, a whole number, picks their sizes, places, and timing, the same every time |
+| `scattered` | Whether they are flown off; `false`. They burst when it becomes true, and gather back when it becomes false |
+| `gatherMs` | How long gathering back fades them in; 400 |
+| Throws | If `palette` is empty |
+| Editor | `ParticlesMut`: `burst()`, `gather(fadeMs)` |
+| Notes | A later view changes only `scattered`: for another count, palette, or seed, give the view a new key |
+
+```ts
+const palette = [hex(0x2f6fed), hex(0xd7263d), hex(0xf3a712)];
+const sparks = element(
+  new Particles(24, palette, 7, { scattered, gatherMs: 600 }),
+  { sizing: Sizing.FILL },
+);
+```
 
 ### AppView
 
-Runs another app inside it, as if that app had a display the widget's
-size. It has no widget children, since the app's layers take their
-place.
-
-| | |
-|---|---|
-| View | `AppView::running(\|\| MyApp::new())` runs the app from when its widget is built until it is removed; a new key starts another |
-| Sends | `.on_exit(message)`: the app ended by itself, as an app in another process (`RemoteApp`) does when its process exits |
-| Notes | The app gets the pointer events on the widget, its ticks, and a new viewport when the widget's size changes |
+`AppView`, which runs another app inside a widget, has no TypeScript
+version: embedding apps stays in Rust.
 
 ### Layers
 
 The escape hatch: a widget whose layers the app makes itself, for what
-no widget offers. It has no widget children.
+no widget offers. It has no widget children, and fills the space it is
+given unless its sizing says otherwise.
 
 | | |
 |---|---|
-| View | `Layers::new().layer(props).layer(props)`: the widget makes one layer for each, in order, with frames in its own coordinates. A later view changes the properties that differ, with the transition of `.animate` if it has one, and adds or removes layers at the end |
-| By hand | `cx.add(Layers::new())`, then `add_layer(props)` or `set_layers` with layers the app created |
+| View | `new Layers(described)`, with the `Props` of one layer each, the last on top: the widget makes one layer for each, with frames in its own coordinates. `[]` if left out |
+| `animate` | A later view changes the properties that differ, with the transition if there is one, and adds or removes layers at the end. A property a later view no longer names keeps its value |
+| Throws | If it is given widget children |
+| Editor | `LayersMut`: `addLayer(props)`, which returns the new layer, and `setLayers(layers)` with layers the app created with `cx.ui.createLayer` |
+
+```ts
+const rule = element(
+  new Layers([
+    { frame: rect(0, 0, 200, 1), backgroundColor: hex(0x3a4254) },
+    { frame: rect(0, 0, 40, 1), backgroundColor: hex(0x2f6fed) },
+  ]),
+  { sizing: Sizing.fixed(200, 1) },
+);
+```
+
+## Changing widgets by hand
+
+An app that implements `ImperativeApp<Msg>` instead of `App<Msg>`
+builds its widgets in `start` and changes them itself in `update`. It
+is for what views cannot describe; whatever such an app forgets to
+change stays on the screen as it was. `cx.add(widget)` adds a widget
+and returns a `WidgetRef`, which remembers the widget's class, and
+`cx.get(ref)` returns the widget's editor.
+
+```ts
+/** An app that changes its widgets by hand. Its one message is "greet". */
+export class Greeter implements ImperativeApp<"greet"> {
+  private label: WidgetRef<Label> | undefined;
+
+  start(cx: Cx<"greet">): WidgetId {
+    this.label = cx.add(new Label("Hello"));
+    const button = cx.add(
+      new Button<"greet">("Greet", BUTTON, { onTap: "greet" }),
+    );
+    const column = cx.add(new Column({ gap: 8 }));
+    cx.setChildren(column, [this.label, button]);
+    return column;
+  }
+
+  update(cx: Cx<"greet">): void {
+    if (this.label !== undefined) {
+      // A LabelMut: the label, borrowed from the tree.
+      cx.get(this.label).setText("Hello again");
+    }
+  }
+}
+```
+
+| `Cx` | Effect |
+|---|---|
+| `add(widget)` | Adds a widget, with no parent, and returns its `WidgetRef` |
+| `get(ref)` | The widget's editor; `.widget` on it is the widget, to read |
+| `setChildren(parent, children)` | Gives a widget its children, in drawing order |
+| `setRoot(id)`, `remove(id)` | Makes a widget the one that fills the viewport; removes a widget and its descendants |
+| `setSizing(id, sizing)`, `setStyle(id, style)` | What `element` gives a view |
+| `animate(id, to, transition)`, `animateFrom(id, from, to, transition)` | Animates a widget's style |
+| `setItemEffects(id, enter, exit)` | What `itemsEnterFrom` and `itemsExitTo` give a view |
+| `frame(id)`, `viewport` | The frame layout last gave a widget; the size of the drawing area |
+| `ui` | The `SceneProxy`, for the layers beneath the widgets |
+| `widgets` | The widget tree, a `Widgets`, for the rest, such as `cx.widgets.setLayoutTransition(id, transition)`, which is what `animate` gives a layout widget |
+
+Such an app is not a `SceneGraphApp` by itself: run it as
+`serveOnStdin(new ImperativeAdapter(new Greeter()))`.
 
 ## Writing a widget
 
-A new widget implements `Widget`, which measures and places it and
-handles its input, and `WidgetView`, which makes it from a view and
-changes it to match a newer one; see
-[the widget trait](widgets.md#widget-trait) and
-[making a widget a view](widgets.md#making-a-widget-a-view). The demo
-apps' own widgets, such as the cards and the launcher's icons, are
-examples.
+A new widget implements `WidgetView<Msg>`: it measures and places
+itself, handles its input, makes the widget that joins the tree, and
+changes one to match a newer description. See
+[Writing a widget](sdk.md#writing-a-widget), which builds one. The
+demo apps' own widgets, such as the cards, are examples.
 
 A widget that makes layers of its own inside its root layer gives them
-their frames in `place` with `cx.set_frame(layer, frame)`: when the
+their frames in `place` with `cx.setFrame(layer, frame)`: when the
 widget's own frame slides or grows with its parent's layout transition,
-its layers change with it, and otherwise at once. `cx.transition()` is
-that transition, for what `set_frame` does not cover.
+its layers change with it, and otherwise at once. `cx.transition` is
+that transition, for what `setFrame` does not cover.

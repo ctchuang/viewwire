@@ -2,7 +2,16 @@
 // scene, so that the document shows nothing the display would reject.
 
 import { expect, test } from "bun:test";
-import { type App, Column, Sizing, type View, element } from "viewwire";
+import {
+  type App,
+  Column,
+  Commands,
+  ImperativeAdapter,
+  ScrollId,
+  Sizing,
+  type View,
+  element,
+} from "viewwire";
 import { Bench } from "viewwire/testing";
 import * as examples from "./widget-reference.ts";
 
@@ -10,6 +19,7 @@ type Msg = examples.Msg;
 
 /** Every example that is a view, in a column. */
 function gallery(sent: Msg[]): App<Msg> {
+  const id = ScrollId.create();
   const view = (): View<Msg> =>
     element(new Column({ gap: 4 }), {
       sizing: Sizing.FILL,
@@ -20,6 +30,12 @@ function gallery(sent: Msg[]): App<Msg> {
         examples.linear(),
         examples.grid(),
         examples.image(),
+        examples.button(),
+        examples.slider(0.5),
+        examples.toggle(false),
+        examples.scroll(id, ["First line", "Second line"], new Commands()),
+        examples.particles(false),
+        examples.layers(),
       ],
     });
   return { update: (message) => void sent.push(message), view };
@@ -34,6 +50,7 @@ test("the examples are drawn, and their controls send their messages", () => {
   for (const text of ["New", "Total", "Caption", "Draft", "Below both"]) {
     expect(texts).toContain(text);
   }
+  expect(texts).toContain("First line");
   expect(bench.draw().some((one) => one.kind === "image")).toBe(true);
 
   bench.tapText("Save");
@@ -47,4 +64,11 @@ test("a cell's frame is what the example says", () => {
     width: 100,
     height: 50,
   });
+});
+
+test("an app changes a widget through its editor", () => {
+  const bench = new Bench(new ImperativeAdapter(new examples.Greeter()));
+  expect(bench.texts()).toEqual(["Hello", "Greet"]);
+  bench.tapText("Greet");
+  expect(bench.texts()).toEqual(["Hello again", "Greet"]);
 });

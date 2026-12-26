@@ -8,20 +8,32 @@ import {
   type ButtonStyle,
   Cell,
   Column,
+  type Commands,
+  type Cx,
   Grid,
   GridLayout,
   HorizontalAlignment,
   Image,
+  type ImperativeApp,
   Insets,
   type Key,
   Keyed,
   Label,
+  Layers,
+  Particles,
   type Rect,
   Row,
+  ScrollId,
+  ScrollView,
   Sizing,
+  Slider,
   Spacer,
   Stack,
+  Toggle,
+  type Transition,
   type View,
+  type WidgetId,
+  type WidgetRef,
   easing,
   element,
   hex,
@@ -39,6 +51,8 @@ const BUTTON: ButtonStyle = {
   pressedBackground: hex(0x1f4fb5),
   text: hex(0xffffff),
 };
+
+const GLIDE: Transition = { durationMs: 250, easing: easing.EASE_OUT };
 
 export function common(): View<Msg> {
   // #region common
@@ -148,3 +162,118 @@ export function image(): View<Msg> {
   // #endregion
   return photo;
 }
+
+export function button(): View<Msg> {
+  // #region button
+  const style: ButtonStyle = {
+    background: hex(0x2f6fed),
+    pressedBackground: hex(0x1f4fb5),
+    text: hex(0xffffff),
+  };
+  const save: View<Msg> = element(
+    new Button("Save", style, {
+      font: { size: 17, weight: 600 },
+      padding: Insets.symmetric(24, 12),
+      onTap: { kind: "save" },
+    }),
+    { style: { cornerRadius: 12 } },
+  );
+  // #endregion
+  return save;
+}
+
+export function slider(volume: number): View<Msg> {
+  // #region slider
+  const colors = {
+    track: hex(0x3a4254),
+    fill: hex(0x2f6fed),
+    knob: hex(0xffffff),
+  };
+  const slider: View<Msg> = element(
+    new Slider(volume, colors, {
+      onChange: (value) => ({ kind: "volume", value }),
+    }),
+    { sizing: { width: "fill", height: "fit" }, animate: GLIDE },
+  );
+  // #endregion
+  return slider;
+}
+
+export function toggle(muted: boolean): View<Msg> {
+  // #region toggle
+  const colors = { off: hex(0x3a4254), on: hex(0x32d74b), knob: hex(0xffffff) };
+  const toggle: View<Msg> = new Toggle(muted, colors, {
+    onChange: (on) => ({ kind: "mute", on }),
+  });
+  // #endregion
+  return toggle;
+}
+
+export function scroll(
+  scroll: ScrollId,
+  lines: readonly string[],
+  commands: Commands<Msg>,
+): View<Msg> {
+  // #region scroll
+  // In the app's state: const scroll = ScrollId.create();
+  const feed = element(new ScrollView("vertical", { id: scroll }), {
+    sizing: Sizing.FILL,
+    children: element(new Column({ gap: 8 }), {
+      sizing: { width: "fill", height: "fit" },
+      children: lines.map((line) => new Label(line)),
+    }),
+  });
+  // In update, at once or with a transition:
+  commands.scrollTo(scroll, 0);
+  commands.glideTo(scroll, 0, GLIDE);
+  // #endregion
+  return feed;
+}
+
+export function particles(scattered: boolean): View<Msg> {
+  // #region particles
+  const palette = [hex(0x2f6fed), hex(0xd7263d), hex(0xf3a712)];
+  const sparks = element(
+    new Particles(24, palette, 7, { scattered, gatherMs: 600 }),
+    { sizing: Sizing.FILL },
+  );
+  // #endregion
+  return sparks;
+}
+
+export function layers(): View<Msg> {
+  // #region layers
+  const rule = element(
+    new Layers([
+      { frame: rect(0, 0, 200, 1), backgroundColor: hex(0x3a4254) },
+      { frame: rect(0, 0, 40, 1), backgroundColor: hex(0x2f6fed) },
+    ]),
+    { sizing: Sizing.fixed(200, 1) },
+  );
+  // #endregion
+  return rule;
+}
+
+// #region editor
+/** An app that changes its widgets by hand. Its one message is "greet". */
+export class Greeter implements ImperativeApp<"greet"> {
+  private label: WidgetRef<Label> | undefined;
+
+  start(cx: Cx<"greet">): WidgetId {
+    this.label = cx.add(new Label("Hello"));
+    const button = cx.add(
+      new Button<"greet">("Greet", BUTTON, { onTap: "greet" }),
+    );
+    const column = cx.add(new Column({ gap: 8 }));
+    cx.setChildren(column, [this.label, button]);
+    return column;
+  }
+
+  update(cx: Cx<"greet">): void {
+    if (this.label !== undefined) {
+      // A LabelMut: the label, borrowed from the tree.
+      cx.get(this.label).setText("Hello again");
+    }
+  }
+}
+// #endregion
