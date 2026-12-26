@@ -135,8 +135,13 @@ export function serve(
         interval = wanted;
         scheduleTick();
       }
+      // A stream may deliver its first bytes before `connect` has
+      // returned it: what the app changed waits for the stream.
+      if (!stream) {
+        return;
+      }
       const message = session.takeMessage();
-      if (!message || !stream) {
+      if (!message) {
         return;
       }
       const bytes = frame(message);
@@ -229,6 +234,8 @@ export function serve(
         end: () => finish(),
         error: (reason) => finish({ reason }),
       });
+      // What the app changed before there was a stream to write to.
+      settle();
     });
   });
 }

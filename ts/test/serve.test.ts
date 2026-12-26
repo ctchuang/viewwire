@@ -357,3 +357,17 @@ test("an interval longer than a timer waits does not tick at once", async () => 
   host.end();
   await served;
 });
+
+test("what arrives while the stream is opened is answered", async () => {
+  const host = new Host();
+  // A stream that delivers the viewport before `connect` returns it.
+  const eager: Connect = (handlers) => {
+    const stream = host.connect(handlers);
+    handlers.data(viewport(320, 240));
+    return stream;
+  };
+  const served = serve(eager, blinker(), SERVE_LIMITS);
+  expect(host.messages().map(width)).toEqual([320]);
+  host.end();
+  await served;
+});

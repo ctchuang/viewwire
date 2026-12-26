@@ -83,6 +83,9 @@ a one-line summary.
   infinite is an error, which ends an app that is served, and one longer
   than a timer can wait is shortened to that: each used to become a timer
   that fired every millisecond.
+- In TypeScript, `serve` sends the first transaction also when the stream
+  delivers the viewport before `connect` has returned; it was taken and
+  never written.
 
 ## [0.3.0] - 2026-12-26
 
