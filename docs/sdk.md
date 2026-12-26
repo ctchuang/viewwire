@@ -175,3 +175,249 @@ The rules that make this work:
 The message type can be anything. The calculator's is its engine's
 `Key`; a union of strings works for an app with a few buttons.
 
+## Views
+
+A `View<Msg>` describes none, one, or several widgets, which send
+messages of type `Msg`:
+
+| A view | Describes |
+|---|---|
+| A widget, such as `new Label("Hi")` | That widget, as large as its content, with no children |
+| `element(widget, options)` | The widget with children, a sizing, a style, and transitions |
+| An array of views | The widgets of its views, one after another |
+| `undefined` or `false` | No widget, so that `shown && view` is a view |
+| `new Keyed([[key, view], ...])` | The widgets of its views, each matched to the one before it by its key |
+| `Cell.with(cell, view)` | The widgets of the view, each in that cell of a grid |
+
+`element` takes a widget and what to give it. Every option may be left
+out:
+
+| Option | Type | Effect |
+|---|---|---|
+| `children` | `View<Msg>` | The widget's children: one view, or an array |
+| `sizing` | `Sizing` | How large the widget asks to be; `Sizing.FIT` if left out. See [Sizing](#sizing-insets-and-alignment) |
+| `style` | `Style` | The look of the widget's root layer. See [Style](#style) |
+| `animate` | `Transition` | What would change at once animates. See [Animation](#animation) |
+| `enterFrom` | `Style` | The widget appears from this style |
+| `itemsEnterFrom`, `itemsExitTo` | `Style` | How children added and removed later come and go |
+
+```ts
+const panel: View<Msg> = element(new Column({ gap: 12 }), {
+  sizing: { width: 320, height: "fit" },
+  style: { backgroundColor: hex(0x1a1f29), cornerRadius: 16 },
+  children: [
+    new Label("Tasks", { color: hex(0xffffff) }),
+    new Button("Add", BUTTON, { onTap: { kind: "add" } }),
+  ],
+});
+```
+
+### Views that come and go
+
+When a view is compared with the one before it, each view in an array
+takes over the widget of the view that had its place. The widget is
+kept if both describe a widget of the same class, and is replaced by a
+new one otherwise. So a view that is shown only sometimes leaves
+`false` or `undefined` in its place, and the views after it keep their
+widgets:
+
+```ts
+const children: View<Msg> = [
+  new Label(`${tasks.length} tasks`),
+  tasks.length === 0 && new Label("Nothing to do"),
+  tasks.length > 0
+    ? new Button("Clear", BUTTON, { onTap: { kind: "clear" } })
+    : undefined,
+];
+```
+
+### Keys
+
+In an array, an item added or removed in the middle changes every
+widget after it. `Keyed` matches views by key instead: a row keeps its
+widget, and the widget's state, wherever it moves. A key is a string or
+a number. Two equal keys throw.
+
+```ts
+const rows = new Keyed<Msg>(
+  tasks.map((task) => [
+    task.id,
+    new Button(task.title, BUTTON, {
+      onTap: { kind: "remove", id: task.id },
+    }),
+  ]),
+);
+const list: View<Msg> = element(new Column({ gap: 8 }), { children: rows });
+```
+
+Use `Keyed` for every list whose items are inserted, removed, or
+reordered, and always when the list animates.
+
+### Cells
+
+The children of a `Grid` fill its cells in order, a row at a time.
+`Cell.with` puts a view in a cell of its choice, which may span several:
+`Cell.at(row, column)`, and `Cell.span(cell, rows, columns)`. A cell
+outside the grid throws.
+
+```ts
+const wide = Cell.span(Cell.at(1, 0), 1, 3);
+const grid: View<Msg> = element(new Grid(2, 3, 8), {
+  children: [
+    new Label("1"),
+    new Label("2"),
+    new Label("3"),
+    Cell.with(wide, new Label("A whole row")),
+  ],
+});
+```
+
+### Saying which messages a view sends
+
+`element` does not work out the message type from its arguments. It
+takes it from where the view goes: the value that `view` returns, or
+the children of an element whose type is known. A view kept in a
+variable goes nowhere yet, so its message type is `never`. That is
+right for widgets that send nothing, since a `Label` fits every app,
+and an error for one that sends a message. The same holds for a widget
+kept in a variable without `element`: there TypeScript widens the
+message to `{ kind: string }`, which is no `Msg`.
+
+**Give every variable that holds a view with widgets that send messages
+the type `View<Msg>`:**
+
+```ts
+// @ts-expect-error: nothing says which messages this button sends.
+const wrong = element(new Button("Add", BUTTON, { onTap: { kind: "add" } }));
+
+// The variable's type says it.
+const add: View<Msg> = element(
+  new Button("Add", BUTTON, { onTap: { kind: "add" } }),
+  { sizing: Sizing.fixed(72, 40) },
+);
+const clear: View<Msg> = new Button("Clear", BUTTON, {
+  onTap: { kind: "clear" },
+});
+
+// A widget that sends nothing needs no type.
+const title = element(new Label("Tasks"), { sizing: Sizing.FILL });
+```
+
+A function that returns a view says it in its return type:
+
+```ts
+/** A row of the page: a name, and what belongs to it. */
+function row(name: string, children: View<Msg>): View<Msg> {
+  return element(new Row({ gap: 12 }), {
+    sizing: { width: "fill", height: "fit" },
+    children: [new Label(name), new Spacer(), children],
+  });
+}
+```
+
+Such a function is also how an app makes a part it uses often. It needs
+no class and no new widget.
+
+Where no variable or return type can say it, name the type on the
+call: `element<Msg>(...)`, `new Button<Msg>(...)`, or
+`new Keyed<Msg>(...)`.
+
+## Sizing, insets, and alignment
+
+A widget asks for a width and a height, each a `Length`:
+
+| `Length` | Meaning |
+|---|---|
+| `"fit"` | As large as its content. The default |
+| `"fill"` | As large as its parent allows. Where that has no limit, as along a scroll view, like `"fit"` |
+| A number | That many logical pixels, if the parent allows it |
+
+A `Sizing` is `{ width, height }`. `Sizing.FIT` and `Sizing.FILL` ask
+for the same along both axes, and `Sizing.fixed(width, height)` for a
+fixed size.
+
+- The app's root widget is given exactly the viewport.
+- In a `Row` or a `Column`, a child that fills along the axis, or a
+  `Spacer`, takes an equal share of the space left over.
+- `Image`, `Particles`, and `Layers` have no size of their own, and
+  fill the space they are given unless their sizing says otherwise.
+- A `Label`'s width is an estimate, since only the display has the
+  fonts. A label whose width matters fills its space, or has a fixed
+  width, and aligns its text within it:
+  `new Label(text, { alignment: HorizontalAlignment.RIGHT })`.
+
+`Insets` are the space kept free inside each edge, as a widget's
+`padding`: `Insets.all(16)`, `Insets.symmetric(horizontal, vertical)`,
+`Insets.ZERO`, or `{ left, top, right, bottom }`.
+
+An `Align` is `"start"`, `"center"`, or `"end"`. `Stack`, `Row`, and
+`Column` take a `horizontal` and a `vertical` one:
+
+| Widget | `horizontal` | `vertical` |
+|---|---|---|
+| `Stack` | Each child within the padding; `"center"` | The same; `"center"` |
+| `Row` | The children together, when width is left over; `"start"` | Each child across the row; `"center"` |
+| `Column` | Each child across the column; `"center"` | The children together, when height is left over; `"start"` |
+
+```ts
+const title = element(new Label("Inbox"), {
+  // As wide as the row allows, and as high as a line of text.
+  sizing: { width: "fill", height: "fit" },
+});
+const photo = element(new Image("/images/me.jpg"), {
+  sizing: Sizing.fixed(48, 48),
+});
+const header = element(
+  new Row({ gap: 12, padding: Insets.symmetric(16, 8), vertical: "end" }),
+  { sizing: { width: "fill", height: 64 }, children: [photo, title] },
+);
+```
+
+## Style
+
+A `Style` is a plain object with the properties of the widget's root
+layer that neither layout nor the widget owns. All are optional:
+
+| Property | Value |
+|---|---|
+| `backgroundColor` | A `Color`: `hex(0x2f6fed)`, `rgba(red, green, blue, alpha)` with components from 0 to 1, `TRANSPARENT`. `brighter(color, 3)` is brighter than white on an HDR screen |
+| `backgroundGradient` | `linearGradient(start, end, ...stops)` or `radialGradient(center, radius, ...stops)`, in fractions of the frame, each stop `[position, color]`, at most 8. Drawn over the background color. `GRADIENT_NONE` removes it |
+| `backgroundImage` | The path of an image on the server the session came from, such as `"/images/photo.jpg"`. An empty path removes it |
+| `cornerRadius` | The radius of the corners. Children are not clipped by it unless `clipsChildren` is set |
+| `shadow` | `shadow(color, offsetX, offsetY, radius)` |
+| `opacity` | From 0 to 1, for the widget and everything in it |
+| `transform` | `{ translate: [x, y, z], rotateX, rotateY, rotateZ, scale: [x, y], anchor: [x, y] }`, angles in degrees, the anchor in fractions of the frame; what is left out is as in `IDENTITY` |
+| `childPerspective` | The distance of the eye for the children, which gives their 3D transforms depth; 0 for none |
+| `childLight` | A `Light` for the descendants: `{ direction: [x, y, z], diffuse, ambient, specular, shininess, highlightBrightness }`. `LIGHT_NONE` removes it |
+| `backfaceVisible` | Whether the layer shows when its back faces the screen |
+| `blendMode` | `BlendMode.NORMAL` or `BlendMode.ADD` |
+| `subtreeEffect` | Draws the widget and everything in it as one image through an effect, such as `lens(0.5)`; see [offscreen subtrees](offscreen-subtrees.md). `SUBTREE_EFFECT_NONE` removes it |
+| `pointerTransparent` | Presses pass through the widget's own layer to what lies beneath; its children are still hit |
+| `clipsChildren` | The layer clips its descendants to its frame and corners |
+
+```ts
+const card = element(new Stack({ padding: Insets.all(16) }), {
+  style: {
+    backgroundColor: hex(0x1f4fb5),
+    backgroundGradient: linearGradient(
+      [0, 0],
+      [0, 1],
+      [0, hex(0x2f6fed)],
+      [1, rgba(0.18, 0.44, 0.93, 0)],
+    ),
+    cornerRadius: 16,
+    shadow: shadow(rgba(0, 0, 0, 0.4), 0, 8, 24),
+    transform: { rotateZ: -2, scale: [1.05, 1.05] },
+  },
+  children: new Label("Hello", { color: hex(0xffffff) }),
+});
+```
+
+- Only the properties a style names are set. A property that a later
+  view no longer names keeps its value: to reset it, name it with its
+  default, such as `opacity: 1`.
+- The transform and the opacity do not affect layout. A widget can be
+  moved, turned, or faded without its neighbors moving.
+- A style cannot set the frame, which layout owns, or text, which
+  `Label` and `Button` own.
+
