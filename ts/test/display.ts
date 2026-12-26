@@ -26,6 +26,19 @@ export interface Drawn {
   highlight?: { center: number; brightness: number };
   /** How a gradient is blended. */
   blend?: "normal" | "add";
+  /** Where a gradient runs, in fractions of its rectangle: a linear one
+   * from `start` to `end`, a radial one out from `center` to `radius`. */
+  shape?: {
+    start?: [number, number];
+    end?: [number, number];
+    center?: [number, number];
+    radius?: [number, number];
+  };
+  /** How many stops a gradient has. */
+  stops?: number;
+  /** Of an image drawn offscreen: the strength of the lens it is drawn
+   * through, 0 without one. */
+  lens?: number;
   text?: string;
   fontSize?: number;
   url?: string;
@@ -70,6 +83,13 @@ export class Display {
    * it ends up on the screen, and not the images. */
   offscreenCount(now: number): number {
     return this.scene.offscreenCount(now);
+  }
+
+  /** The images drawn offscreen at `now`, in drawing order: each of the
+   * kind `"endOffscreen"`, with where it is drawn, its opacity, and its
+   * lens. */
+  offscreens(now: number): Drawn[] {
+    return JSON.parse(this.scene.offscreens(now)) as Drawn[];
   }
 
   /** Whether what is drawn at `now` is still changing by itself. */

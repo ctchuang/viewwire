@@ -32,7 +32,9 @@ a one-line summary.
   view that would send a message its app does not take is a type error,
   and `unreachable` makes a `switch` that misses a kind of message one.
 - The scene that the TypeScript tests draw with describes a gradient by
-  the color of its first stop and by how it is blended.
+  the color of its first stop, by how it is blended, by where it runs,
+  and by how many stops it has, and describes the images drawn
+  offscreen, each with its opacity and its lens.
 - `connectDescriptor` in TypeScript opens a stream on any socket the
   process inherited, on Bun or Node, as `serveOnStdin` does on standard
   input, so that a library with a connection of its own needs no

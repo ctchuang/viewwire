@@ -6,7 +6,10 @@
 //! `scripts/build-test-scene.sh` compiles this to WebAssembly.
 
 use prost::Message;
-use viewwire_display::{BlendMode, Color, DrawCommand, GesturePhase, PointerPhase, Quad, Scene};
+use viewwire_display::{
+    BlendMode, Color, DrawCommand, GesturePhase, GradientShape, PointerPhase, Quad, Scene,
+    SubtreeEffect,
+};
 use viewwire_protocol::v1::{AppToDisplay, app_to_display};
 use wasm_bindgen::prelude::*;
 
@@ -61,6 +64,17 @@ impl TestScene {
         self.scene.draw(now, &mut commands);
         let begins = |command: &&DrawCommand| matches!(command, DrawCommand::BeginOffscreen { .. });
         commands.iter().filter(begins).count()
+    }
+
+    /// The images the scene draws offscreen at `now`, in drawing order,
+    /// as JSON: for each, where it is drawn, its `opacity`, and the
+    /// strength of its `lens` if it is drawn through one.
+    pub fn offscreens(&self, now: f64) -> String {
+        let mut commands = Vec::new();
+        self.scene.draw(now, &mut commands);
+        let ends = |command: &&DrawCommand| matches!(command, DrawCommand::EndOffscreen { .. });
+        let drawn: Vec<String> = commands.iter().filter(ends).map(describe).collect();
+        format!("[{}]", drawn.join(","))
     }
 
     /// Whether what the scene draws at `now` is still changing by itself,
@@ -146,9 +160,11 @@ fn pointer_phase(name: &str) -> Result<PointerPhase, String> {
 
 /// One draw command as a JSON object: its `kind`, the `rect` its quad
 /// covers on screen as `[x, y, width, height]`, and its color, text, or
-/// URL, where it has one. A gradient has the color of its first stop, and
-/// how it is blended, `normal` or `add`. A fill that a light gives a
-/// highlight has the highlight at its `center`, and its `brightness`.
+/// URL, where it has one. A gradient has the color of its first stop, how
+/// it is blended, `normal` or `add`, its `shape`, and how many `stops` it
+/// has. A fill that a light gives a highlight has the highlight at its
+/// `center`, and its `brightness`. An image drawn offscreen has its
+/// `opacity`, and the strength of its `lens` if it has one.
 fn describe(command: &DrawCommand) -> String {
     match command {
         DrawCommand::Shadow { quad, color, .. } => {
@@ -187,9 +203,19 @@ fn describe(command: &DrawCommand) -> String {
                 BlendMode::Normal => "normal",
                 BlendMode::Add => "add",
             };
+            let pair = |[x, y]: [f32; 2]| format!("[{},{}]", number(x), number(y));
+            let shape = match gradient.shape {
+                GradientShape::Linear { start, end } => {
+                    format!(r#"{{"start":{},"end":{}}}"#, pair(start), pair(end))
+                }
+                GradientShape::Radial { center, radius } => {
+                    format!(r#"{{"center":{},"radius":{}}}"#, pair(center), pair(radius))
+                }
+            };
             format!(
-                r#"{{"kind":"gradient",{}{color},"blend":"{blend}"}}"#,
-                rect(quad)
+                r#"{{"kind":"gradient",{}{color},"blend":"{blend}","shape":{shape},"stops":{}}}"#,
+                rect(quad),
+                gradient.stops().len()
             )
         }
         DrawCommand::Image {
@@ -210,11 +236,20 @@ fn describe(command: &DrawCommand) -> String {
             number(text.font.size)
         ),
         DrawCommand::BeginOffscreen { .. } => r#"{"kind":"beginOffscreen"}"#.to_owned(),
-        DrawCommand::EndOffscreen { quad, opacity, .. } => format!(
-            r#"{{"kind":"endOffscreen",{},"opacity":{}}}"#,
-            rect(quad),
-            number(*opacity)
-        ),
+        DrawCommand::EndOffscreen {
+            quad,
+            opacity,
+            effect,
+            ..
+        } => {
+            let SubtreeEffect::Lens(lens) = effect;
+            format!(
+                r#"{{"kind":"endOffscreen",{},"opacity":{},"lens":{}}}"#,
+                rect(quad),
+                number(*opacity),
+                number(lens.strength)
+            )
+        }
     }
 }
 
@@ -320,7 +355,7 @@ mod tests {
     }
 
     #[test]
-    fn a_gradient_is_described_by_its_first_color_and_its_blending() {
+    fn a_gradient_is_described_by_its_first_color_its_blending_and_its_shape() {
         use viewwire_protocol::v1::{Gradient, GradientStop, RadialGradient, gradient::Shape};
         let stop = |position, alpha| GradientStop {
             position,
@@ -355,7 +390,8 @@ mod tests {
             drawn,
             [concat!(
                 r#"{"kind":"gradient","rect":[10,20,30,40],"cornerRadius":0,"#,
-                r#""color":[1,0,0,0.5],"blend":"add"}"#
+                r#""color":[1,0,0,0.5],"blend":"add","#,
+                r#""shape":{"center":[0.5,0.5],"radius":[0.5,0.5]},"stops":2}"#
             )]
         );
     }

@@ -98,8 +98,41 @@ test("the display's scene counts what it draws offscreen", () => {
   });
   display.apply(toBinary(AppToDisplaySchema, message), 0);
   expect(display.offscreenCount(0)).toBe(1);
+  expect(display.offscreens(0)).toEqual([
+    {
+      kind: "endOffscreen",
+      rect: [10, 20, 30, 40],
+      cornerRadius: 0,
+      opacity: 1,
+      lens: 0.5,
+    },
+  ]);
   // The layer's fill is still described, where it ends up on the screen.
   expect(display.draw(0)[0]).toMatchObject({ kind: "fill" });
+});
+
+test("the display's scene says where a gradient runs", () => {
+  const display = new Display();
+  display.apply(transaction(1), 0);
+  const stop = (position: number) => ({ position, color: { alpha: 1 } });
+  const linear = { startX: 0.25, startY: 0, endX: 0.75, endY: 1 };
+  const gradient = {
+    shape: { case: "linear" as const, value: linear },
+    stops: [stop(0), stop(0.5), stop(1)],
+  };
+  const layer = { id: 1, properties: { backgroundGradient: gradient } };
+  const message = create(AppToDisplaySchema, {
+    body: {
+      case: "transaction",
+      value: { operations: [{ kind: { case: "setLayer", value: layer } }] },
+    },
+  });
+  display.apply(toBinary(AppToDisplaySchema, message), 0);
+  expect(display.draw(0)[1]).toMatchObject({
+    kind: "gradient",
+    shape: { start: [0.25, 0], end: [0.75, 1] },
+    stops: 3,
+  });
 });
 
 test("the display's scene follows a pointer, and shows looks", () => {
