@@ -1,12 +1,14 @@
 # ViewWire
 
+[![CI](https://github.com/wireos-dev/viewwire/actions/workflows/ci.yml/badge.svg)](https://github.com/wireos-dev/viewwire/actions/workflows/ci.yml)
+
 [English](../../../README.md) · [简体中文](../zh-CN/README.md)
 
 > 本文譯自英文版 README。內容以英文版為準，譯文可能落後於英文版。
 
 一個實驗性的遠端 UI 框架。App 在伺服器上以 headless（無畫面）的方式執行，把它的 UI
-以場景圖（scene graph，也就是一棵由圖層組成的樹）的形式送到使用者的裝置。裝置把
-圖層（layer）畫出來，再把輸入送回去。網路上不串流、也不壓縮任何影片。
+以場景圖（scene graph，也就是一棵由圖層組成的樹）的形式送到使用者的裝置。裝置負責
+算繪圖層（layer），再把輸入送回去。網路上不串流、也不壓縮任何影片。
 
 可以把它想成 X11 揉合了一些現代的元素，例如 GPU 加速、60fps 動畫、HDR、反鋸齒等等。
 
@@ -31,7 +33,7 @@ flowchart LR
 - **在任何網路上都流暢。** App 只把動畫資料送出一次；顯示端依自己的時鐘播放。
 - **安全。** 程式碼、資料、憑證，以及 app 用到的函式庫，都留在伺服器上。裝置只負責
   把輸出畫到螢幕上。App 送來的東西，包括文字在內，顯示端（display）都是在 GPU
-  上畫出來的，絕不會把它轉成 HTML 或 JavaScript，所以它無法把 script 注入頁面：
+  上算繪的，絕不會把它轉換成 HTML 或 JavaScript，所以不可能發生指令碼注入：
   不存在跨站指令碼攻擊（XSS）。
 - **小巧的顯示端。** 就算 app 在伺服器上有好幾 GB 的資料，瀏覽器也只需要下載網頁
   顯示端，而且只下載一次：一個 WebAssembly 模組和它的 JavaScript 膠水程式碼，用
@@ -45,7 +47,7 @@ flowchart LR
 最快的方式是 <https://demo.wireos.dev/> 上的 demo。
 
 這個 demo 就是 [WireOS](https://github.com/wireos-dev/wireos)，它把 launcher（啟動器）和每個 app
-各自跑在自己的行程（process）裡，它們全都是 ViewWire app。想自己跑起來，請照著
+各自跑在獨立的行程（process）裡，它們全都是 ViewWire app。想自己跑起來，請照著
 [建置與執行 WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/building-and-running.md) 做；它
 也會一併建置這個 repository 的網頁顯示端。那些 app 放在
 [builtin-apps](https://github.com/wireos-dev/builtin-apps) 和
@@ -53,10 +55,10 @@ flowchart LR
 最佳範例。
 
 從另一台機器連過來時，單純的 `http://` 位址不算安全環境（secure context），所以
-瀏覽器不提供 WebGPU，顯示端會改用 WebGL 2 繪製；請見
+瀏覽器不提供 WebGPU，顯示端會退回（fall back）WebGL 2；請見
 [疑難排解](../../troubleshooting.md#not-webgpu-insecure-context)。
 
-這些 demo 在 HDR 螢幕上、用能透過 WebGPU 顯示 HDR 的瀏覽器（例如 Chrome）來看，
+這些 demo 在 HDR 螢幕上、用支援透過 WebGPU 顯示 HDR 的瀏覽器（例如 Chrome）來看，
 效果最好：這時高光和光暈可以比白色還亮。在其他螢幕上，它們會被截成白色；如果 HDR
 一直沒有開啟，請見[疑難排解](../../troubleshooting.md#hdr-off)。
 
@@ -109,13 +111,12 @@ block-beta
 - **build**、**reconcile**：第一次的描述會被建立（build）成 widget；之後的每一次
   描述則與這些 widget 調和（reconcile），只改動有差異的部分。
 - **圖層**：widget 由圖層構成，圖層則組成場景圖。
-- **transaction**：只有變動過的圖層會送到顯示端，由顯示端把它們畫出來並播放它們的
-  動畫。
+- **transaction**：只有變動過的圖層會送到顯示端，由顯示端算繪並播放它們的動畫。
 - **輸入**：顯示端回報指標事件，以及使用者拖曳或捲動出來的數值；這些數值顯示端
-  自己早已先呈現在畫面上了。
-- **訊息**、**update**：輸入所對應的 widget 會把它轉成 app 的某一種訊息，再由
-  `update` 改變狀態。接著 `view` 會再執行一次。`update` 也可以要求執行 command，
-  例如計時器，而 command 最後同樣會以訊息收尾。
+  早已在本機算繪出來了。
+- **訊息**、**update**：輸入的目標 widget 會把它對應成 app 的某一種訊息，再由
+  `update` 改變狀態。接著 `view` 會再執行一次。`update` 也可以請求 command，
+  例如計時器，而 command 同樣會產生訊息。
 
 訊息只留在 app 裡：顯示端收到的是圖層，送出的是輸入，對每個 app 都一樣。更多內容見
 [Widgets](../../widgets.md#views) 和 [Protocol](../../protocol.md)。
@@ -131,7 +132,7 @@ view，再與一棵保留下來的 widget 樹調和，這個做法來自
 
 圖層模型，連同它帶樣式的圖層、transaction，以及由另一個行程依自己的時鐘播放的動畫，
 是向 Apple 的 Core Animation 學來的；Core Animation 的 render server 本來就是在
-app 之外繪製 app 的圖層，而 ViewWire 把這道分界拉長到橫跨整個網路。其中有些想法，
+app 的行程之外算繪 app 的圖層，而 ViewWire 把這道分界拉長到橫跨整個網路。其中有些想法，
 例如時間軸上的關鍵影格，還可以追溯到更早的設計，例如 Flash。ViewWire 沒有使用它們
 的任何程式碼。
 
@@ -146,5 +147,5 @@ app 之外繪製 app 的圖層，而 ViewWire 把這道分界拉長到橫跨整�
 [文件總覽](../../overview.md)列出了主要文件，從設計理念到協定，也列出了安全性、
 效能等專題。各項變更記錄在[變更紀錄](../../../CHANGELOG.md)裡。
 
-目前仍在早期開發階段：協定仍可能出現不相容的變更。
+目前仍在早期開發階段：協定仍可能出現破壞性變更（breaking change）。
 以 [MIT](../../../LICENSE) 授權。

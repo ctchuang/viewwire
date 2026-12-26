@@ -1,12 +1,14 @@
 # ViewWire
 
+[![CI](https://github.com/wireos-dev/viewwire/actions/workflows/ci.yml/badge.svg)](https://github.com/wireos-dev/viewwire/actions/workflows/ci.yml)
+
 [English](../../../README.md) · [繁體中文](../zh-TW/README.md)
 
 > 本文译自英文版 README。内容以英文版为准，译文可能落后于英文版。
 
 一个实验性的远程 UI 框架。App 以 headless（无界面）方式运行在服务器上，把它的 UI
-作为场景图（scene graph，即一棵由图层构成的树）发送到用户的设备。设备把图层（layer）
-画出来，并把输入传回去。网络上既不传输视频流，也不压缩任何视频。
+作为场景图（scene graph，即一棵由图层构成的树）发送到用户的设备。设备负责渲染图层
+（layer），并把输入传回去。网络上既不传输视频流，也不压缩任何视频。
 
 可以把它看作融入了现代元素的 X11，比如 GPU 加速、60fps 动画、HDR、抗锯齿等等。
 
@@ -30,8 +32,8 @@ flowchart LR
   而不是一整帧视频。
 - **在任何网络上都流畅。** App 只把动画数据发送一次；显示端按自己的时钟播放。
 - **安全。** 代码、数据、凭据以及 app 用到的库，都留在服务器上。设备只负责把输出
-  画到屏幕上。App 发来的内容，包括文字在内，显示端（display）都是在 GPU 上画出来的，
-  绝不会把它变成 HTML 或 JavaScript，所以它无法向页面注入脚本：不存在跨站脚本
+  画到屏幕上。App 发来的内容，包括文字在内，显示端（display）都是在 GPU 上渲染的，
+  绝不会把它转换成 HTML 或 JavaScript，所以不可能发生脚本注入：不存在跨站脚本
   攻击（XSS）。
 - **小巧的显示端。** 即使 app 在服务器上有好几 GB 的数据，浏览器也只需要下载网页
   显示端，而且只下载一次：一个 WebAssembly 模块及其 JavaScript 胶水代码，用 gzip
@@ -53,10 +55,10 @@ flowchart LR
 最好的例子。
 
 从另一台机器访问时，普通的 `http://` 地址不属于安全上下文（secure context），所以
-浏览器不提供 WebGPU，显示端会改用 WebGL 2 绘制；参见
+浏览器不提供 WebGPU，显示端会回退（fall back）到 WebGL 2；参见
 [故障排查](../../troubleshooting.md#not-webgpu-insecure-context)。
 
-这些演示在 HDR 屏幕上、用能通过 WebGPU 显示 HDR 的浏览器（比如 Chrome）观看，
+这些演示在 HDR 屏幕上、用支持通过 WebGPU 显示 HDR 的浏览器（比如 Chrome）观看，
 效果最好：这时高光和辉光可以比白色更亮。在其他屏幕上，它们会被截断为白色；如果 HDR
 一直没有开启，参见[故障排查](../../troubleshooting.md#hdr-off)。
 
@@ -109,13 +111,13 @@ block-beta
 - **build**、**reconcile**：第一次的描述会被构建（build）成 widget；此后的每一次
   描述则与这些 widget 进行协调（reconcile），只改动有差异的部分。
 - **图层**：widget 由图层构成，图层又组成场景图。
-- **transaction**：只有发生变化的图层才会发送给显示端，显示端把它们画出来，并播放
+- **transaction**：只有发生变化的图层才会发送给显示端，显示端渲染它们，并播放
   它们的动画。
-- **输入**：显示端上报指针事件，以及用户拖动或滚动得到的数值；这些数值显示端自己
-  早已先显示出来了。
-- **消息**、**update**：输入所对应的 widget 把它转换成 app 的某一种消息，再由
-  `update` 修改状态。随后 `view` 再运行一次。`update` 还可以请求执行 command，
-  比如定时器，而 command 最终同样以消息结束。
+- **输入**：显示端上报指针事件，以及用户拖动或滚动得到的数值；这些数值显示端早已
+  在本地渲染出来了。
+- **消息**、**update**：输入的目标 widget 把它映射成 app 的某一种消息，再由
+  `update` 修改状态。随后 `view` 再运行一次。`update` 还可以请求 command，
+  比如定时器，而 command 同样会产生消息。
 
 消息只留在 app 内部：显示端接收的是图层，发送的是输入，对每个 app 都一样。更多内容见
 [Widgets](../../widgets.md#views) 和 [Protocol](../../protocol.md)。
@@ -131,7 +133,7 @@ view，再与一棵保留下来的 widget 树进行协调，这一做法沿袭�
 
 图层模型，包括带样式的图层、transaction，以及由另一个进程按自己的时钟播放的动画，
 借鉴自 Apple 的 Core Animation；Core Animation 的 render server 本来就是在 app
-之外绘制 app 的图层，ViewWire 则把这道分界拉长到了网络的两端。其中一些想法，比如
+的进程之外渲染 app 的图层，ViewWire 则把这道分界拉长到了网络的两端。其中一些想法，比如
 时间轴上的关键帧，还可以追溯到更早的设计，比如 Flash。ViewWire 没有使用它们的
 任何代码。
 
@@ -146,5 +148,5 @@ view，再与一棵保留下来的 widget 树进行协调，这一做法沿袭�
 [文档总览](../../overview.md)列出了主要文档，从设计理念到协议，也列出了安全性、
 性能等专题。各项变更记录在[更新日志](../../../CHANGELOG.md)中。
 
-目前仍处于早期开发阶段：协议仍可能出现不兼容的变更。
+目前仍处于早期开发阶段：协议仍可能出现破坏性变更（breaking change）。
 以 [MIT](../../../LICENSE) 许可证发布。

@@ -1,10 +1,12 @@
 # ViewWire
 
+[![CI](https://github.com/wireos-dev/viewwire/actions/workflows/ci.yml/badge.svg)](https://github.com/wireos-dev/viewwire/actions/workflows/ci.yml)
+
 [繁體中文](docs/translations/zh-TW/README.md) · [简体中文](docs/translations/zh-CN/README.md)
 
 An experimental remote UI framework. The app runs headless on a server
 and sends its UI to the user's device as a scene graph (i.e., a tree of
-layers). The device draws the layers and sends input back. No video is
+layers). The device renders the layers and sends input back. No video is
 streamed or compressed across the network.
 
 Think of it as X11 blended with modern elements, such as GPU
@@ -32,9 +34,9 @@ flowchart LR
   display plays it on its own clock.
 - **Secure.** Code, data, credentials, and the libraries the app uses
   stay on the server. The device only renders the output on screen.
-  The display draws what an app sends, text included, on the GPU and
-  never turns it into HTML or JavaScript, so it cannot inject a script
-  into the page: there is no cross-site scripting (XSS).
+  The display renders what an app sends, text included, on the GPU and
+  never converts it to HTML or JavaScript, so script injection is
+  impossible: there is no cross-site scripting (XSS).
 - **A small display.** Even when an app has gigabytes of data on the
   server, the browser only needs to download the web display, once: a
   WebAssembly module and its JavaScript glue, about 145 KB compressed
@@ -48,7 +50,7 @@ More in [docs/philosophy.md](docs/philosophy.md).
 The quickest way is the demo at <https://demo.wireos.dev/>.
 
 The demo is [WireOS](https://github.com/wireos-dev/wireos), which runs a launcher and each
-app in a process of its own, all of them ViewWire apps. To run it
+app in its own process, all of them ViewWire apps. To run it
 yourself, follow [Building and running WireOS](https://github.com/wireos-dev/wireos/blob/main/docs/building-and-running.md); it
 builds this repository's web display too. The apps are in
 [builtin-apps](https://github.com/wireos-dev/builtin-apps) and
@@ -56,10 +58,11 @@ builds this repository's web display too. The apps are in
 examples of how an app is written.
 
 From another machine, a plain `http://` address is not a secure context,
-so the browser offers no WebGPU and the display draws with WebGL 2; see
+so the browser does not expose WebGPU and the display falls back to
+WebGL 2; see
 [Troubleshooting](docs/troubleshooting.md#not-webgpu-insecure-context).
 
-The demos look best on an HDR screen, in a browser that shows HDR
+The demos look best on an HDR screen, in a browser that supports HDR
 through WebGPU, such as Chrome: highlights and glows can then be brighter
 than white. On other screens they are clipped to white; see
 [Troubleshooting](docs/troubleshooting.md#hdr-off) if HDR stays off.
@@ -115,13 +118,13 @@ block-beta
   each later one is reconciled with them, changing only what differs.
 - **layers**: widgets are made of layers, which form the scene graph.
 - **transaction**: only the layers that changed go to the display, which
-  draws them and plays their animations.
+  renders them and plays their animations.
 - **input**: the display reports pointer events, and the values the user
-  dragged or scrolled, which it has already shown by itself.
-- **message**, **update**: the widget an input is for turns it into one
-  of the app's messages, and `update` changes the state. Then `view`
-  runs again. `update` can also ask for commands, such as a timer,
-  which end in messages too.
+  dragged or scrolled, which it has already rendered locally.
+- **message**, **update**: the input's target widget maps it to one of
+  the app's messages, and `update` changes the state. Then `view` runs
+  again. `update` can also request commands, such as a timer, which
+  produce messages too.
 
 Messages stay in the app: the display receives layers and sends input,
 the same for every app. More in [Widgets](docs/widgets.md#views) and
@@ -139,9 +142,9 @@ as `update` and `view` with plain messages follows
 from.
 
 The layer model, with its styled layers, transactions, and animations
-that a separate process plays by its own clock, learns from Apple's
-Core Animation, whose render server already draws an app's layers
-outside the app; ViewWire stretches that split across a network. Some
+that a separate process plays on its own clock, learns from Apple's
+Core Animation, whose render server already renders an app's layers
+out of process; ViewWire stretches that split across a network. Some
 of the ideas, such as keyframes on a timeline, go back further, to
 earlier designs such as Flash. ViewWire uses none of their code.
 
@@ -160,5 +163,5 @@ from the design philosophy to the protocol, and the special topics, such
 as security and performance. Changes are recorded in the
 [changelog](CHANGELOG.md).
 
-Early development: the protocol may still change incompatibly.
+Early development: breaking changes to the protocol are still possible.
 Licensed under [MIT](LICENSE).
