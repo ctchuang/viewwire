@@ -6,11 +6,17 @@
   principles, and the terms used everywhere else
 - [Widgets, layers, and the scene graph](scene-graph.md): how a UI is
   built, drawn, and pressed, from widgets down to draw commands
+- [The SDK: writing an app](sdk.md): the guide to the TypeScript
+  package apps are written with, from the smallest app to views,
+  animation, custom widgets, layers, tests, and building; its examples
+  are compiled
 - [Widgets](widgets.md): the design of the widget tree, its layout, and
   its input; the three levels an app can be written at; and views, with
-  which most apps describe their widgets for their state
+  which most apps describe their widgets for their state. Its code is
+  still the Rust the widgets were first written in
 - [Widget reference](widget-reference.md): each widget, from the most
-  general to the most specialized, and how to use it in a view
+  general to the most specialized, with its options, their defaults,
+  and an example
 - [Protocol](protocol.md), defined in
   [`proto/viewwire/v1/viewwire.proto`](../proto/viewwire/v1/viewwire.proto)
 - [Design decisions](design-decisions.md), with their rationale, and
@@ -24,7 +30,7 @@ follow the path for what you are doing:
 
 | You are | Read, in order |
 |---|---|
-| Writing an app | [Widgets](widgets.md), from [The app's side](widgets.md#the-apps-side) on: the levels an app is written at, views, and commands. Then the [widget reference](widget-reference.md), and the earlier sections of Widgets when you need a widget's design. [The scene graph](scene-graph.md) only to work with layers directly. The protocol is not needed |
+| Writing an app | [The SDK](sdk.md), which is enough by itself. Then the [widget reference](widget-reference.md) for each widget's options, and [Widgets](widgets.md) when you need a widget's design. [The scene graph](scene-graph.md) only to work with layers directly. The protocol is not needed |
 | Working on the display or the protocol | [The scene graph](scene-graph.md), then the [protocol](protocol.md), then the special topics below |
 | Taking part in design decisions | The [design decisions](design-decisions.md), the [open questions](open-questions.md), and [improving the widgets](widget-roadmap.md) |
 

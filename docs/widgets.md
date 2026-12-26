@@ -8,6 +8,11 @@
 > What this document says of Rust, such as why widgets send messages
 > instead of calling closures, describes the widgets as they are now.
 
+The code samples here are still in Rust, as the widgets were first
+written. To write an app, and for the TypeScript API that apps use now,
+see [The SDK: writing an app](sdk.md) and the
+[widget reference](widget-reference.md).
+
 This document designs the widgets of `viewwire-sdk`: the objects an app
 builds its UI from. It sets out what a widget is, the basic widgets and how
 they fit together, how widgets are laid out and receive input, and what

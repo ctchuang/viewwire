@@ -47,6 +47,7 @@ backend. The hardware is a **screen**, never a display. To refer to the tree of 
 | `crates/viewwire-display` | Platform-independent display core: scene graph, transaction validation, animation; no GPU or network code |
 | `crates/viewwire-web` | Web display, compiled to WebAssembly: WebGPU and WebGL 2 renderers sharing vertex building (text rasterized by a 2D canvas), background images downloaded over HTTP, WebSocket connection, pointer input, debug overlay |
 | `crates/viewwire-sdk` | App-side framework: `SceneProxy`, transport-independent `Session`, the `App` trait for apps written as views reconciled with the widget tree, `ImperativeApp` for apps that change widgets themselves, `SceneGraphApp` for apps written with layers, embedding apps in apps (`Embedded`), also from other processes (`RemoteApp`, over a byte stream with `stream`), commands, text and fonts, and widgets: a widget tree with layout and input, and stacks, rows, columns, grids, spacers, labels, images, buttons, sliders, toggles, scroll views, particles, app views, and layers |
+| `ts/` | The SDK, the TypeScript package `viewwire` that apps are written with: the layer level ported from `viewwire-sdk`, the widgets, views, `serveOnStdin`, and `Bench` for tests (`viewwire/testing`). `ts/test/docs` holds the examples that [docs/sdk.md](docs/sdk.md), [docs/widget-reference.md](docs/widget-reference.md), and `ts/README.md` show |
 | `fuzz/` | Fuzz target for the display's scene, run with `cargo +nightly fuzz`; not part of the workspace, which builds on stable |
 | `web/` | `index.html`, its stylesheet, script, and icons; `web/pkg/` is generated and not committed |
 
@@ -122,8 +123,19 @@ end of the file, and commit that.
 `./scripts/check.sh` runs rustfmt, clippy for the native and WebAssembly
 targets with warnings as errors, all tests, and `cargo-deny`, which fails
 on known vulnerabilities in the dependencies
-(`cargo install --locked cargo-deny`). CI runs the same script. It must
-pass before committing.
+(`cargo install --locked cargo-deny`). It then runs
+`ts/scripts/check.sh`, the checks of the TypeScript library: the
+generated protocol, formatting, lints, types, tests, and `bun audit`.
+That needs Bun, at the version `tools.lock` in `wireos` names, which
+WireOS's `scripts/check-world.sh` brings; outside CI, a machine without
+Bun skips them, and says so. CI runs the same script. It must pass
+before committing.
+
+A block of TypeScript in [docs/sdk.md](docs/sdk.md),
+[docs/widget-reference.md](docs/widget-reference.md), or `ts/README.md`
+must be, to the letter, an example in `ts/test/docs`, between
+`// #region name` and `// #endregion`; `ts/test/docs.test.ts` fails
+otherwise. Change the example there first, then the document.
 
 New code needs tests. Widgets and apps can be tested against a real
 `viewwire_display::Scene`, which validates transactions exactly as the display

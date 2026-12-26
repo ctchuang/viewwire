@@ -47,6 +47,10 @@ a one-line summary.
   message at any time, and `SceneGraphApp.onWake` gives an app of layers
   one that has it ticked at once. The `Bench` of `viewwire/testing`
   shows such a message as soon as it is sent.
+- [The SDK: writing an app](docs/sdk.md), the guide to the TypeScript
+  library, and the [widget reference](docs/widget-reference.md)
+  rewritten for it; a test fails unless every block of TypeScript they
+  show is an example in `ts/test/docs` that compiles.
 
 ## [0.3.0] - 2026-12-26
 
