@@ -1,21 +1,19 @@
-//! App-side ViewWire framework.
+//! App-side ViewWire framework, at the level of layers.
 //!
-//! An app implements [`App`]: it changes its state in `update`, and
-//! describes its widgets for that state in `view`; see [`widgets`].
-//!
-//! Beneath the widgets, an app can implement [`SceneGraphApp`] and change
-//! its UI through [`SceneProxy`], the app's stand-in for the display's scene
-//! graph, which assigns layer IDs, records the structure of the tree, and
-//! collects changes into transactions. Few apps need to.
+//! An app implements [`SceneGraphApp`] and changes its UI through
+//! [`SceneProxy`], the app's stand-in for the display's scene graph, which
+//! assigns layer IDs, records the structure of the tree, and collects
+//! changes into transactions. Widgets, views, and everything above them
+//! are in the TypeScript package `viewwire`, in `ts/`, which most apps are
+//! written with.
 //!
 //! A [`Session`] connects an app to one display: it decodes and validates what
 //! the display sends and encodes what the app changed. It does no networking,
 //! so any transport that moves whole messages can carry it. Over a byte
 //! stream, [`stream`] marks where each message ends.
 //!
-//! The [`widgets`] module builds common controls out of layers. An app can
-//! run other apps inside its own layers with [`Embedded`], and with
-//! [`RemoteApp`] such an app can run in another process.
+//! An app can run other apps inside its own layers with [`Embedded`], and
+//! with [`RemoteApp`] such an app can run in another process.
 
 mod checks;
 pub mod easing;
@@ -29,7 +27,6 @@ pub mod stream;
 mod text;
 mod transform;
 mod ui;
-pub mod widgets;
 
 use std::time::Duration;
 
@@ -41,12 +38,9 @@ pub use text::{Font, HorizontalAlignment, Text, VerticalAlignment};
 pub use transform::Transform;
 pub use ui::{Deceleration, GestureValue, Keyframes, LayerId, Look, Props, SceneProxy, Transition};
 pub use viewwire_protocol::v1::{BlendMode, Color, CubicBezier, Rect};
-pub use widgets::App;
 
 /// An app written with the layers of the scene graph, the lowest level an
-/// app can be written at, and what a [`Session`] runs. Most apps implement
-/// [`App`] instead, which [`widgets::ViewAdapter`] and
-/// [`widgets::ImperativeAdapter`] run as a `SceneGraphApp`.
+/// app can be written at, and what a [`Session`] runs.
 ///
 /// All methods receive the [`SceneProxy`] to change; the changes made during
 /// one call reach the display as one transaction.
@@ -75,38 +69,22 @@ pub trait SceneGraphApp: Send {
 
     /// Whether the app has ended by itself and will draw nothing more, as
     /// a [`RemoteApp`] has when its process exited. Whatever runs the app
-    /// may then stop it; a [`widgets::AppView`] tells its host.
+    /// may then stop it.
     fn finished(&self) -> bool {
         false
     }
 }
 
-/// What a [`Session`], an [`Embedded`] app, or a
-/// [`widgets::AppView`] can run: an [`App`], an
-/// [`widgets::ImperativeAdapter`] running an
-/// [`widgets::ImperativeApp`], or any boxed [`SceneGraphApp`].
+/// What a [`Session`] or an [`Embedded`] app can run: any boxed
+/// [`SceneGraphApp`].
 pub trait IntoSceneGraphApp {
-    /// The app, with the adapters that run it as a [`SceneGraphApp`].
+    /// The app as a [`SceneGraphApp`].
     fn into_scene_graph_app(self) -> Box<dyn SceneGraphApp>;
 }
 
 impl IntoSceneGraphApp for Box<dyn SceneGraphApp> {
     fn into_scene_graph_app(self) -> Box<dyn SceneGraphApp> {
         self
-    }
-}
-
-impl<A: App> IntoSceneGraphApp for A {
-    fn into_scene_graph_app(self) -> Box<dyn SceneGraphApp> {
-        Box::new(widgets::ImperativeAdapter::new(widgets::ViewAdapter::new(
-            self,
-        )))
-    }
-}
-
-impl<A: widgets::ImperativeApp> IntoSceneGraphApp for widgets::ImperativeAdapter<A> {
-    fn into_scene_graph_app(self) -> Box<dyn SceneGraphApp> {
-        Box::new(self)
     }
 }
 

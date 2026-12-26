@@ -66,10 +66,9 @@ impl std::error::Error for RemoteError {}
 /// An app that runs somewhere else, shown here: to the app it is the
 /// display, and to whatever runs it, it is the app.
 ///
-/// Run it like any other app, most usefully embedded in a host, with
-/// [`Embedded`](crate::Embedded) or a
-/// [`widgets::AppView`](crate::widgets::AppView): the remote app then
-/// believes it has a display the size of its slot.
+/// Run it like any other app, most usefully embedded in a host with
+/// [`Embedded`](crate::Embedded): the remote app then believes it has a
+/// display the size of its slot.
 ///
 /// The remote app numbers its layers itself. Each gets a layer of this
 /// `SceneProxy` with an ID from here, and every operation is rewritten, so
