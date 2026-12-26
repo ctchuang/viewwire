@@ -12,8 +12,8 @@
   are compiled
 - [Widgets](widgets.md): the design of the widget tree, its layout, and
   its input; the three levels an app can be written at; and views, with
-  which most apps describe their widgets for their state. Its code is
-  still the Rust the widgets were first written in
+  which most apps describe their widgets for their state: the
+  concepts and the reasons, with the code in the SDK document
 - [Widget reference](widget-reference.md): each widget, from the most
   general to the most specialized, with its options, their defaults,
   and an example

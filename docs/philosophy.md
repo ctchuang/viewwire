@@ -168,7 +168,7 @@ definition and layer model are shared code rather than two implementations
 kept in sync by hand.
 
 This holds up to the scene graph. The widgets and the apps above it are
-to be written in TypeScript, with the protocol as the boundary between
+written in TypeScript, with the protocol as the boundary between
 the two languages; the decision and its reasons are in
 [WireOS's design decision 11](https://github.com/wireos-dev/wireos/blob/main/docs/design-decisions.md#11-widgets-and-everything-above-them-are-written-in-typescript).
 

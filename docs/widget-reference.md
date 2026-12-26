@@ -389,8 +389,10 @@ const sparks = element(
 
 ### AppView
 
-`AppView`, which runs another app inside a widget, has no TypeScript
-version: embedding apps stays in Rust.
+There is no widget that runs another app. The Rust widgets had one,
+`AppView`, which was removed with them: embedding apps is done with
+layers, in Rust, by WireOS's launcher service
+([Apps inside apps](scene-graph.md#apps-inside-apps)).
 
 ### Layers
 

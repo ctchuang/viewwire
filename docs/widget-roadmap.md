@@ -46,7 +46,9 @@ the survey found them before views; the first is now mostly solved:
 ## What other frameworks do
 
 Only what bears on ViewWire, whose app is far from its display, runs many
-sessions per server, and is written in Rust.
+sessions per server, and was written in Rust when this was surveyed;
+the widgets are in TypeScript now, and the Rust names below are those
+of the time.
 
 - **SwiftUI.** Observation invalidates only the views that read a changed
   property

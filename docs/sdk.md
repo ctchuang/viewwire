@@ -1192,9 +1192,12 @@ see `builtin-apps` for a repository to copy.
 
 ## For those who knew the Rust API
 
-The widgets were written in Rust first, in `viewwire-sdk`, and
-[Widgets](widgets.md) still shows that API. The design is the same.
-What differs:
+The widgets were written in Rust first, in `viewwire-sdk`. They were
+removed after version 0.3.0, once the TypeScript ones had replaced them
+(see `Unreleased` in the [changelog](../CHANGELOG.md)); the crate keeps
+the layer level. The design is the same, and is described in
+[Widgets](widgets.md). For someone reading code written with the Rust
+widgets, what differs:
 
 | Rust | TypeScript |
 |---|---|
@@ -1210,9 +1213,9 @@ What differs:
 | `snake_case` methods, `scroll_to` | `camelCase`, `scrollTo` |
 | `impl WidgetView`, whose `type Widget` is what `make_widget` makes | `implements WidgetView<Msg>`: usually one class is the description and, made again by `makeWidget`, the widget; `makeWidget` may also make a widget of another class |
 | `impl WidgetMut<'_, Label, M>` for a widget's setters | An editor class that extends `WidgetMut`, returned by the widget's `edit` |
-| `AppView`, `Embedded`, `RemoteApp` | Not in TypeScript: running an app inside another stays in Rust, in the launcher |
+| `AppView`, a widget that ran another app | Removed, and not in TypeScript: running an app inside another is done with layers, with `Embedded` and `RemoteApp`, which stay in Rust for WireOS's launcher service |
 | A message type is inferred | A view kept in a variable is given the type `View<Msg>` |
 
-Layout computes in double precision where the Rust library computes in
-single precision, so a frame may differ from the Rust library's by one
-step of an `f32`.
+Layout computes in double precision where the Rust widgets computed in
+single precision, so a frame may differ from theirs by one step of an
+`f32`.
