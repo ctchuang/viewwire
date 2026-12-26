@@ -38,8 +38,8 @@ flowchart LR
 
 | Level | Where | Knows about | Code |
 |---|---|---|---|
-| Widgets | App | Layout, input routing, messages, which layers form one control | `viewwire_sdk::widgets` |
-| Layers | App and display | Rectangles in a tree with properties and animations | `viewwire_sdk::SceneProxy`, `viewwire_display::Scene` |
+| Widgets | App | Layout, input routing, messages, which layers form one control | The widgets of the TypeScript package `viewwire`, in `ts/src/widgets` |
+| Layers | App and display | Rectangles in a tree with properties and animations | `SceneProxy`, in TypeScript in `viewwire` and in Rust in `viewwire_sdk`; `viewwire_display::Scene` |
 | Draw commands | Display only | Quads in 3D, fills, gradients, text, offscreen images | `viewwire_display::DrawCommand`, `viewwire-web` |
 
 The display knows only layers. It has no idea which layers form a button,
@@ -51,6 +51,15 @@ are not part of the protocol: they are how this display's core hands its
 work to a renderer, and another display, such as a native one, may draw the
 same layers in any way that gives the same picture. The protocol speaks
 only of layers, properties, animations, and input.
+
+The layer level exists on the app's side in two languages. Apps are
+written in TypeScript, with the package `viewwire`, which has the
+widgets and, beneath them, `SceneProxy` and `SceneGraphApp`
+([Drawing with layers](sdk.md#drawing-with-layers)). The Rust crate
+`viewwire-sdk` has the layer level only, the same `SceneProxy` and
+`SceneGraphApp`, with `Embedded` and `RemoteApp`, which run apps inside
+an app: WireOS's launcher service is written with it. Widgets are in
+TypeScript only.
 
 ## The scene graph
 
@@ -308,11 +317,15 @@ so an app can animate them freely, as the cards do.
 
 ### Apps inside apps
 
-An app can run inside another app's layer, the slot: `Embedded`, or the
-`AppView` widget. The embedded app gets its own root, which becomes the
-slot's only child, and sees the slot's size as its viewport. All apps share
-one `SceneProxy`, so the display still sees one app and one scene graph
+An app can run inside another app's layer, the slot, with `Embedded`,
+in Rust's `viewwire-sdk`. The embedded app gets its own root, which
+becomes the slot's only child, and sees the slot's size as its viewport.
+All apps share one `SceneProxy`, so the display still sees one app and
+one scene graph
 ([design decision 2](design-decisions.md#2-apps-run-inside-other-apps-on-the-app-side)).
+With `RemoteApp`, the embedded app runs in a process of its own, which
+is how WireOS's launcher service shows every app. There is no widget for
+it: the host places the slot with layers.
 
 ### Escape hatches
 
@@ -323,7 +336,7 @@ with widgets.
 
 ## Example: a launcher icon
 
-One icon of the launcher, with the widget that owns it, and each layer's
+One icon of WireOS's launcher app, with the widget that owns it, and each layer's
 children from left to right in drawing order:
 
 ```mermaid
@@ -354,7 +367,7 @@ flowchart TD
   are.
 - **A press** anywhere on the tile or the label hits one of these layers.
   The app maps it to the `Icon` widget, which captures the pointer, dims
-  the tile, and on release sends `Msg::Open`.
+  the tile, and on release sends the message that opens the app.
 - **Hover.** As the mouse moves over the icon, the widget animates the
   dome's and the caustic's gradients toward the pointer over 120 ms, so
   the light glides between reports. The display runs the animations.
@@ -374,7 +387,7 @@ flowchart TD
   ([design decision 20](design-decisions.md#20-a-layout-widget-owns-its-childrens-frames-and-animates-them)).
   A widget that places layers of its own inside its root layer keeps
   them in step with a frame that animates by setting their frames with
-  `LayoutCx::set_frame`. What a gesture value moves cannot follow: a
+  `cx.setFrame` in `place`. What a gesture value moves cannot follow: a
   slider's track and knob are placed at once, so a slider whose width
   animates draws at its new width from the start. So does an embedded
   app, which is told its new viewport at once.
