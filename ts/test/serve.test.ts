@@ -274,3 +274,43 @@ test("the timer follows the interval the app asks for", async () => {
   host.end();
   await served;
 });
+
+test("an app that wakes is ticked and sent at once", async () => {
+  const host = new Host();
+  let wake = () => {};
+  let size = 1;
+  const app: SceneGraphApp = {
+    onWake(given) {
+      wake = given;
+    },
+    start(ui) {
+      ui.setRoot(ui.createLayer({ frame: rect(0, 0, size, size) }));
+    },
+    tick(ui) {
+      this.start(ui);
+    },
+  };
+  const served = serve(host.connect, app, SERVE_LIMITS);
+  // Before the app has started, waking it shows nothing.
+  wake();
+  await sleep(5);
+  expect(host.messages()).toEqual([]);
+  host.write(viewport(320, 240));
+  expect(host.messages().map(width)).toEqual([1]);
+
+  // The app asks for no ticks, and the host says nothing more.
+  size = 2;
+  wake();
+  wake();
+  expect(host.messages()).toEqual([]);
+  await sleep(5);
+  expect(host.messages().map(width)).toEqual([2]);
+
+  // Nothing is ticked after the stream has closed.
+  size = 3;
+  wake();
+  host.end();
+  await served;
+  await sleep(5);
+  expect(host.messages()).toEqual([]);
+});

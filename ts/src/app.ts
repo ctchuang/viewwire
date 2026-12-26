@@ -32,6 +32,15 @@ export interface SceneGraphApp {
   /** Called every `tickInterval`. */
   tick?(ui: SceneProxy): void;
 
+  /**
+   * Gives the app `wake`, once, before `start`. The app calls it when
+   * something outside the display happened that it has to show, such as
+   * a message on a connection of its own, at any time: whatever runs the
+   * app then calls `tick` soon, and sends the display what changed,
+   * without waiting for `tickInterval` or for input.
+   */
+  onWake?(wake: () => void): void;
+
   /** Whether the app has ended by itself and will draw nothing more, as
    * an app in another process has when its process exited. Whatever runs
    * the app may then stop it. */

@@ -55,10 +55,19 @@ export class Session {
   private readonly app: SceneGraphApp;
   private readonly ui = new SceneProxy();
   private started = false;
+  private woken: (() => void) | undefined;
 
   /** `app` is an `App` made of views, or a `SceneGraphApp`. */
   constructor(app: IntoSceneGraphApp) {
     this.app = intoSceneGraphApp(app);
+    this.app.onWake?.(() => this.woken?.());
+  }
+
+  /** Has `woken` called whenever the app asks to be ticked at once, as
+   * `SceneGraphApp.onWake` says: the transport then calls `tick` soon,
+   * not inside the call, and sends what `takeMessage` returns. */
+  onWake(woken: () => void): void {
+    this.woken = woken;
   }
 
   /** Lets the app build its initial UI, ideally after the display's first

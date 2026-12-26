@@ -72,6 +72,7 @@ export function serve(
     let interval: number | undefined;
     let tickTimer: ReturnType<typeof setTimeout> | undefined;
     let sendTimer: ReturnType<typeof setTimeout> | undefined;
+    let wakeTimer: ReturnType<typeof setTimeout> | undefined;
     /** The bytes given to the stream so far. */
     let written = 0;
 
@@ -83,6 +84,7 @@ export function serve(
       clearTimeout(viewportTimer);
       clearTimeout(tickTimer);
       clearTimeout(sendTimer);
+      clearTimeout(wakeTimer);
       stream?.close();
       if (error) {
         reject(error.reason);
@@ -160,6 +162,17 @@ export function serve(
         scheduleTick();
         settle();
       });
+    // An app that wakes is ticked once the code that woke it has
+    // returned, however often it woke, and what it changed is sent.
+    session.onWake(() => {
+      wakeTimer ??= setTimeout(() => {
+        wakeTimer = undefined;
+        guarded(() => {
+          session.tick();
+          settle();
+        });
+      }, 0);
+    });
     const start = () => {
       started = true;
       clearTimeout(viewportTimer);
