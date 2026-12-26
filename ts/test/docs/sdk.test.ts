@@ -5,7 +5,17 @@
 import { expect, test } from "bun:test";
 import { type App, type View, element, Stack } from "viewwire";
 import { Bench } from "viewwire/testing";
-import { Log, Quote, Saver, Stopwatch, download, fragments } from "./sdk.ts";
+import {
+  Knob,
+  Log,
+  Quote,
+  Saver,
+  Square,
+  Stopwatch,
+  bounce,
+  download,
+  fragments,
+} from "./sdk.ts";
 
 /** An app that shows one view, which sends it nothing it handles. */
 function showing<Msg>(view: () => View<Msg>): App<Msg> {
@@ -83,4 +93,38 @@ test("a meter is filled as far as its value says, and sends a tap", () => {
   bench.tick();
   bench.now += 1000;
   expect(widths()).toEqual([400, 200]);
+});
+
+test("the square turns when tapped", () => {
+  const bench = new Bench(new Square(), 400, 300);
+  const drawn = () => JSON.stringify(bench.draw());
+  const before = drawn();
+  bench.tap(200, 150, 1000);
+  expect(drawn()).not.toBe(before);
+  bench.tap(200, 150, 1000);
+  expect(drawn()).toBe(before);
+  // Outside the square, nothing turns.
+  bench.tap(20, 20, 1000);
+  expect(drawn()).toBe(before);
+});
+
+test("the display moves the knob, and tells the app where it is", () => {
+  const knob = new Knob();
+  const bench = new Bench(knob);
+  bench.drag([60, 60], [200, 60]);
+  bench.now += 1000;
+  expect(knob.value).toBe(1);
+  const [x] = bench.draw().at(-1)?.rect ?? [];
+  expect(x).toBe(240);
+});
+
+test("the display accepts the keyframes", () => {
+  const app = {
+    start(ui: Parameters<typeof bounce>[0]) {
+      const layer = ui.createLayer({});
+      ui.setRoot(layer);
+      bounce(ui, layer);
+    },
+  };
+  expect(() => new Bench(app)).not.toThrow();
 });

@@ -17,16 +17,23 @@ import {
   type Commands,
   Constraints,
   type EventCx,
+  type GestureEvent,
+  GestureValue,
   Grid,
   Image,
   Insets,
   Keyed,
+  Keyframes,
   Label,
   type LayerId,
+  Layers,
   type LayoutCx,
+  Look,
+  type PointerEvent,
   Press,
   type Response,
   Row,
+  type SceneGraphApp,
   type SceneProxy,
   ScrollId,
   ScrollView,
@@ -39,10 +46,12 @@ import {
   WidgetMut,
   type WidgetPointer,
   type WidgetView,
+  brighter,
   easing,
   element,
   hex,
   linearGradient,
+  radialGradient,
   rect,
   rgba,
   shadow,
@@ -476,6 +485,126 @@ export function download(done: number): View<DownloadMsg> {
 }
 // #endregion
 
+/** Layers in a view. */
+export function glow(lit: boolean): View<never> {
+  // #region layers
+  const white = hex(0xffffff);
+  const glow = element(
+    new Layers([
+      { frame: rect(0, 0, 120, 120), backgroundColor: hex(0x101420) },
+      {
+        frame: rect(20, 20, 80, 80),
+        opacity: lit ? 1 : 0.2,
+        // Brighter than white on an HDR screen, and fading out to nothing.
+        backgroundGradient: radialGradient(
+          [0.5, 0.5],
+          [0.5, 0.5],
+          [0, brighter(white, 3)],
+          [1, rgba(1, 1, 1, 0)],
+        ),
+      },
+    ]),
+    { sizing: Sizing.fixed(120, 120), animate: FADE },
+  );
+  // #endregion
+  return glow;
+}
+
+// #region scene-graph-app
+const PRESS: Transition = { durationMs: 50 };
+const RELEASE: Transition = { durationMs: 250, easing: easing.EASE_OUT };
+const TURN: Transition = { durationMs: 400, easing: easing.EASE_OUT_BACK };
+
+/** A square that dims while it is pressed, and turns when tapped. */
+export class Square implements SceneGraphApp {
+  private square: LayerId | undefined;
+  private turned = false;
+
+  start(ui: SceneProxy): void {
+    const [width, height] = ui.viewport;
+    const root = ui.createLayer({
+      frame: rect(0, 0, width, height),
+      backgroundColor: hex(0x0e1116),
+    });
+    const square = ui.createLayer({
+      frame: rect(width / 2 - 60, height / 2 - 60, 120, 120),
+      backgroundColor: hex(0x2f6fed),
+      cornerRadius: 16,
+    });
+    // The display dims the square by itself, as soon as it is pressed.
+    ui.setLooks(square, undefined, new Look({ opacity: 0.6 }, PRESS, RELEASE));
+    ui.setChildren(root, [square]);
+    ui.setRoot(root);
+    this.square = square;
+  }
+
+  viewportChanged(ui: SceneProxy): void {
+    // The simplest way to fit a new size: build everything again.
+    this.start(ui);
+  }
+
+  pointer(ui: SceneProxy, event: PointerEvent): void {
+    const { square } = this;
+    if (event.phase !== "up" || square === undefined) {
+      return;
+    }
+    if (event.layer === undefined || !ui.isWithin(event.layer, square)) {
+      return;
+    }
+    this.turned = !this.turned;
+    const transform = { rotateZ: this.turned ? 90 : 0 };
+    ui.animate(square, { transform }, TURN);
+  }
+}
+// #endregion
+
+// #region gesture
+/** A knob that the display moves along a track with the finger. */
+export class Knob implements SceneGraphApp {
+  /** Where the knob is, from 0 to 1, as the display last said. */
+  value = 0;
+
+  start(ui: SceneProxy): void {
+    const track = ui.createLayer({
+      frame: rect(40, 40, 240, 40),
+      backgroundColor: hex(0x2a3140),
+      cornerRadius: 20,
+    });
+    const knob = ui.createLayer({
+      frame: rect(0, 0, 40, 40),
+      backgroundColor: hex(0xffffff),
+      cornerRadius: 20,
+    });
+    ui.setChildren(track, [knob]);
+    ui.setRoot(track);
+    // The knob's center follows the pointer from x = 20 to x = 220 in the
+    // track, and settles on the nearer end when released.
+    const gesture = GestureValue.horizontal(20, 220, this.value)
+      .snapPoints([0, 1])
+      .transition(RELEASE)
+      .bind(
+        knob,
+        { transform: { translate: [0, 0, 0] } },
+        { transform: { translate: [200, 0, 0] } },
+      );
+    ui.setGestureValue(track, gesture);
+  }
+
+  gesture(_ui: SceneProxy, event: GestureEvent): void {
+    this.value = event.value;
+  }
+}
+// #endregion
+
+/** An animation through keyframes. */
+export function bounce(ui: SceneProxy, layer: LayerId): void {
+  // #region keyframes
+  const scale = (by: number) => ({ transform: { scale: [by, by] } }) as const;
+  const through = new Keyframes().at(0.6, scale(1.2)).at(0.8, scale(0.95));
+  ui.animateThrough(layer, scale(0), through, scale(1), { durationMs: 500 });
+  // #endregion
+}
+
 /** The fragments about views, in one view, for the test that builds
  * them. */
 export function fragments(tasks: readonly Task[]): View<Msg> {
@@ -491,6 +620,7 @@ export function fragments(tasks: readonly Task[]): View<Msg> {
       card(),
       banner(tasks.length > 0),
       sliding(tasks),
+      glow(tasks.length > 0),
     ],
   });
 }

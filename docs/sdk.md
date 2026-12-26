@@ -866,3 +866,201 @@ A widget with widget children measures and places them and leaves the
 rest to the views: the cards demo's `Card` lays its two faces over each
 other, and the faces are labels given to it as `children`.
 
+## Drawing with layers
+
+Everything a widget shows is made of layers: rectangles in a tree, each
+with a frame in its parent's coordinates, a background, text, a
+transform, and more. [Widgets, layers, and the scene graph](scene-graph.md)
+describes them, and how they are drawn and pressed. An app meets them
+in three places.
+
+### Layers in a view
+
+`Layers` is a widget whose layers the app describes itself, for what no
+widget draws. It takes the `Props` of one layer each, the last on top,
+with frames in the widget's coordinates. `Props` are a style's
+properties and three more: `frame`, `text`, and `textColor`.
+
+```ts
+const white = hex(0xffffff);
+const glow = element(
+  new Layers([
+    { frame: rect(0, 0, 120, 120), backgroundColor: hex(0x101420) },
+    {
+      frame: rect(20, 20, 80, 80),
+      opacity: lit ? 1 : 0.2,
+      // Brighter than white on an HDR screen, and fading out to nothing.
+      backgroundGradient: radialGradient(
+        [0.5, 0.5],
+        [0.5, 0.5],
+        [0, brighter(white, 3)],
+        [1, rgba(1, 1, 1, 0)],
+      ),
+    },
+  ]),
+  { sizing: Sizing.fixed(120, 120), animate: FADE },
+);
+```
+
+A later view changes the properties that differ, with the transition
+given as `animate` if there is one, and adds or removes layers at the
+end.
+
+### Layers in a widget
+
+A widget's `mount` gets the `SceneProxy` and creates layers under its
+root layer, as the meter above does.
+
+### An app of layers
+
+A `SceneGraphApp` has no widgets, no layout, and no messages. It builds
+layers and hears the pointer. It is for an app that is one drawing, and
+it is what every other kind of app is run as.
+
+```ts
+const PRESS: Transition = { durationMs: 50 };
+const RELEASE: Transition = { durationMs: 250, easing: easing.EASE_OUT };
+const TURN: Transition = { durationMs: 400, easing: easing.EASE_OUT_BACK };
+
+/** A square that dims while it is pressed, and turns when tapped. */
+export class Square implements SceneGraphApp {
+  private square: LayerId | undefined;
+  private turned = false;
+
+  start(ui: SceneProxy): void {
+    const [width, height] = ui.viewport;
+    const root = ui.createLayer({
+      frame: rect(0, 0, width, height),
+      backgroundColor: hex(0x0e1116),
+    });
+    const square = ui.createLayer({
+      frame: rect(width / 2 - 60, height / 2 - 60, 120, 120),
+      backgroundColor: hex(0x2f6fed),
+      cornerRadius: 16,
+    });
+    // The display dims the square by itself, as soon as it is pressed.
+    ui.setLooks(square, undefined, new Look({ opacity: 0.6 }, PRESS, RELEASE));
+    ui.setChildren(root, [square]);
+    ui.setRoot(root);
+    this.square = square;
+  }
+
+  viewportChanged(ui: SceneProxy): void {
+    // The simplest way to fit a new size: build everything again.
+    this.start(ui);
+  }
+
+  pointer(ui: SceneProxy, event: PointerEvent): void {
+    const { square } = this;
+    if (event.phase !== "up" || square === undefined) {
+      return;
+    }
+    if (event.layer === undefined || !ui.isWithin(event.layer, square)) {
+      return;
+    }
+    this.turned = !this.turned;
+    const transform = { rotateZ: this.turned ? 90 : 0 };
+    ui.animate(square, { transform }, TURN);
+  }
+}
+```
+
+Every method gets the `SceneProxy`, which stands in for the scene
+graph. What an app changes during one call reaches the display as one
+transaction.
+
+| `SceneProxy` | Effect |
+|---|---|
+| `viewport` | The size of the drawing area, `[width, height]` |
+| `createLayer(props)` | Creates a layer, with no parent, and returns its `LayerId` |
+| `set(layer, props)` | Sets properties at once |
+| `animate(layer, to, transition)` | Animates properties to new values. Text, a background image, the blend mode, and the properties that are true or false cannot be animated, and throw |
+| `animateFrom(layer, from, to, transition)` | The same, from given values |
+| `animateThrough(layer, from, keyframes, to, transition)` | The same, through values on the way |
+| `setChildren(parent, children)` | Replaces a layer's children, back to front |
+| `setRoot(layer)` | Makes a layer the root of what is shown |
+| `remove(layer)` | Removes a layer and its descendants |
+| `setLooks(layer, hover, pressed)` | What the display shows by itself while a pointer hovers over the layer or presses it |
+| `setGestureValue(handle, gesture)` | A value the display drags by itself |
+| `isWithin(layer, ancestor)` | Whether a layer is another or inside it; safe with the IDs the display reports |
+
+| `SceneGraphApp` | Called |
+|---|---|
+| `start(ui)` | Once, to build the UI. Required |
+| `viewportChanged(ui)` | When the drawing area changed size |
+| `pointer(ui, event)` | For each pointer event: its `phase`, `"down"`, `"move"`, `"up"`, `"cancel"`, or `"leave"`, its position, and the deepest `layer` under it |
+| `gesture(ui, event)` | When a pointer changed a gesture value |
+| `tickInterval()`, `tick(ui)` | Regularly |
+| `onWake(wake)` | Once, before `start`, with what the app calls to be ticked at once |
+
+A `Look` is what the display shows a layer as while a pointer is on it,
+without waiting for the app: values on top of the layer's own, and the
+transitions to and from them. It may set only opacity, background
+color, text color, transform, and shadow. A button's pressed color is
+one.
+
+A `GestureValue` is a number from 0 to 1 that the display changes by
+itself while a pointer drags on a layer, its handle, and that bound
+layers follow: a slider's knob, a toggle, and a scroll view's content
+are all moved by one. [Direct manipulation](direct-manipulation.md)
+explains them.
+
+```ts
+/** A knob that the display moves along a track with the finger. */
+export class Knob implements SceneGraphApp {
+  /** Where the knob is, from 0 to 1, as the display last said. */
+  value = 0;
+
+  start(ui: SceneProxy): void {
+    const track = ui.createLayer({
+      frame: rect(40, 40, 240, 40),
+      backgroundColor: hex(0x2a3140),
+      cornerRadius: 20,
+    });
+    const knob = ui.createLayer({
+      frame: rect(0, 0, 40, 40),
+      backgroundColor: hex(0xffffff),
+      cornerRadius: 20,
+    });
+    ui.setChildren(track, [knob]);
+    ui.setRoot(track);
+    // The knob's center follows the pointer from x = 20 to x = 220 in the
+    // track, and settles on the nearer end when released.
+    const gesture = GestureValue.horizontal(20, 220, this.value)
+      .snapPoints([0, 1])
+      .transition(RELEASE)
+      .bind(
+        knob,
+        { transform: { translate: [0, 0, 0] } },
+        { transform: { translate: [200, 0, 0] } },
+      );
+    ui.setGestureValue(track, gesture);
+  }
+
+  gesture(_ui: SceneProxy, event: GestureEvent): void {
+    this.value = event.value;
+  }
+}
+```
+
+| `GestureValue` | Effect |
+|---|---|
+| `GestureValue.horizontal(start, end, value)`, `.vertical(...)` | The value follows the pointer's x, or y, in the handle's coordinates: 0 at `start`, 1 at `end` |
+| `.bind(layer, atStart, atEnd)` | The layer shows `atStart` at 0 and `atEnd` at 1, and what lies between in between. Both set the same properties, of those a look may set |
+| `.relative()` | The value moves as far as the pointer moves, instead of jumping to it |
+| `.snapPoints(points)` | It settles on the nearest point when released |
+| `.tapToNextSnapPoint()` | A tap moves it to the next point, as a toggle flips |
+| `.transition(transition)` | How it moves when no pointer drags it |
+| `.momentum(Deceleration.NORMAL)` | It moves on when released while moving, as scrolling does |
+| `.wheel()` | A wheel moves it |
+| `.rubberBand(length)` | It can be pulled beyond its ends, and springs back |
+
+Each method returns a new value. `Keyframes` are the values an
+animation passes through on its way, by their offsets from 0 to 1:
+
+```ts
+const scale = (by: number) => ({ transform: { scale: [by, by] } }) as const;
+const through = new Keyframes().at(0.6, scale(1.2)).at(0.8, scale(0.95));
+ui.animateThrough(layer, scale(0), through, scale(1), { durationMs: 500 });
+```
+
