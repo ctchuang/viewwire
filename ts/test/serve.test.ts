@@ -314,3 +314,46 @@ test("an app that wakes is ticked and sent at once", async () => {
   await sleep(5);
   expect(host.messages()).toEqual([]);
 });
+
+/** An app that asks to be ticked every `interval`, and counts. */
+function ticker(interval: number): SceneGraphApp & { ticks: number } {
+  return {
+    ticks: 0,
+    start() {},
+    tickInterval: () => interval,
+    tick() {
+      this.ticks += 1;
+    },
+  };
+}
+
+test("an interval that is no time ends the app", async () => {
+  for (const interval of [NaN, -1, Infinity, -Infinity]) {
+    const host = new Host();
+    const app = ticker(interval);
+    const served = serve(host.connect, app, quick);
+    host.write(viewport(1, 1));
+    await expect(served).rejects.toThrow(
+      `a tick interval is a finite number of milliseconds, zero or more, not ${interval}`,
+    );
+    expect(host.closed).toBe(true);
+    await sleep(5);
+    expect(app.ticks).toBe(0);
+  }
+});
+
+test("an interval longer than a timer waits does not tick at once", async () => {
+  const host = new Host();
+  const app = ticker(2 ** 31);
+  const timeout = spyOn(globalThis, "setTimeout");
+  const served = serve(host.connect, app, quick);
+  host.write(viewport(1, 1));
+  const waits = timeout.mock.calls.map(([, ms]) => ms);
+  timeout.mockRestore();
+  expect(waits).toContain(2 ** 31 - 1);
+  expect(waits).not.toContain(2 ** 31);
+  await sleep(20);
+  expect(app.ticks).toBe(0);
+  host.end();
+  await served;
+});

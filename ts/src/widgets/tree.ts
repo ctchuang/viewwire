@@ -3,6 +3,7 @@
 import type { LayerId } from "../layer-id.ts";
 import { type Transition, checkTransition } from "../animation.ts";
 import type { GestureEvent, PointerEvent } from "../app.ts";
+import { shortestInterval } from "../interval.ts";
 import type { Props } from "../props.ts";
 import type { SceneProxy } from "../scene-proxy.ts";
 import { type Rect, rect } from "../values.ts";
@@ -592,13 +593,13 @@ export class Widgets<Msg> {
   /** The shortest interval at which a widget wants to be ticked, in
    * milliseconds. */
   tickInterval(): number | undefined {
-    const intervals = [...this.nodes.values()]
-      .map((node) => node.widget.tickInterval?.())
-      .filter((interval) => interval !== undefined);
+    const intervals = [...this.nodes.values()].map((node) =>
+      node.widget.tickInterval?.(),
+    );
     if (this.exits.length > 0) {
       intervals.push(EXIT_RESOLUTION);
     }
-    return intervals.length > 0 ? Math.min(...intervals) : undefined;
+    return shortestInterval(intervals);
   }
 
   /** Removes the layers of removed widgets whose exit has played. */

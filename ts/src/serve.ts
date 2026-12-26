@@ -6,6 +6,7 @@
 // and standard error stay free for logs. Messages are framed as stream.ts
 // describes.
 
+import { MAX_TIMER_MS } from "./interval.ts";
 import type { IntoSceneGraphApp } from "./into.ts";
 import { InputError, Session } from "./session.ts";
 import { Frames, MAX_MESSAGE_LENGTH, frame } from "./stream.ts";
@@ -53,7 +54,8 @@ export async function serveOnStdin(app: IntoSceneGraphApp): Promise<void> {
  *
  * The promise is rejected, and the stream closed, if the stream fails, if
  * the host sends a message longer than a stream carries, if the app
- * throws, or if the host stops reading: when it has taken nothing for
+ * throws or asks to be ticked at an interval that is not a finite number
+ * of milliseconds, zero or more, or if the host stops reading: when it has taken nothing for
  * `sendTimeoutMs` of a message that waits for it, or when more than
  * `maxQueued` bytes wait. An app has nothing to do then but end, since
  * without its host it shows nothing.
@@ -149,8 +151,11 @@ export function serve(
     };
     const scheduleTick = () => {
       clearTimeout(tickTimer);
+      // A timer cannot wait longer than this: the app is ticked sooner.
       tickTimer =
-        interval === undefined ? undefined : setTimeout(tick, interval);
+        interval === undefined
+          ? undefined
+          : setTimeout(tick, Math.min(interval, MAX_TIMER_MS));
     };
     const tick = () =>
       guarded(() => {

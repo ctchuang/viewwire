@@ -1,5 +1,6 @@
 // Apps made of views.
 
+import { shortestInterval } from "../interval.ts";
 import type { ViewportSize } from "../scene-proxy.ts";
 import type { Cx, ImperativeApp } from "./app.ts";
 import { Commands } from "./commands.ts";
@@ -190,9 +191,7 @@ export class ViewAdapter<
 
   tickInterval(): number | undefined {
     const timers = this.timers.length > 0 ? TIMER_RESOLUTION : undefined;
-    const wanted = [this.app.tickInterval?.(), timers];
-    const intervals = wanted.filter((interval) => interval !== undefined);
-    return intervals.length > 0 ? Math.min(...intervals) : undefined;
+    return shortestInterval([this.app.tickInterval?.(), timers]);
   }
 
   tick(cx: Cx<Msg>): void {

@@ -26,7 +26,9 @@ export interface SceneGraphApp {
    * `SceneProxy.setGestureValue`. */
   gesture?(ui: SceneProxy, event: GestureEvent): void;
 
-  /** How often `tick` should be called, in milliseconds, if at all. */
+  /** How often `tick` should be called, in milliseconds, if at all: a
+   * finite number, zero or more. Anything else is an error, which ends
+   * an app that is served. */
   tickInterval?(): number | undefined;
 
   /** Called every `tickInterval`. */

@@ -9,6 +9,7 @@ import {
   PointerEvent_Phase,
 } from "../gen/viewwire/v1/viewwire_pb.js";
 import type { GesturePhase, PointerPhase, SceneGraphApp } from "./app.ts";
+import { shortestInterval } from "./interval.ts";
 import { type IntoSceneGraphApp, intoSceneGraphApp } from "./into.ts";
 import { LayerId } from "./layer-id.ts";
 import { SceneProxy } from "./scene-proxy.ts";
@@ -169,9 +170,11 @@ export class Session {
     }
   }
 
-  /** How often the app wants `tick` called, in milliseconds, if at all. */
+  /** How often the app wants `tick` called, in milliseconds, if at all.
+   * Throws if the app asks for an interval that is not a finite number,
+   * zero or more. */
   tickInterval(): number | undefined {
-    return this.app.tickInterval?.();
+    return shortestInterval([this.app.tickInterval?.()]);
   }
 
   /** The encoded message to send to the display, if the app changed

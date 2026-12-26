@@ -79,6 +79,10 @@ a one-line summary.
   one of its own methods throws "a widget is laid out inside itself" or "a
   widget handles an event inside itself", as the Rust library panics,
   where it was called again with its state half changed.
+- In TypeScript, an interval from `tickInterval` that is NaN, negative, or
+  infinite is an error, which ends an app that is served, and one longer
+  than a timer can wait is shortened to that: each used to become a timer
+  that fired every millisecond.
 
 ## [0.3.0] - 2026-12-26
 

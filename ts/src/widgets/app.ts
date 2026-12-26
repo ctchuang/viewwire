@@ -2,6 +2,7 @@
 
 import type { Transition } from "../animation.ts";
 import type { GestureEvent, PointerEvent, SceneGraphApp } from "../app.ts";
+import { shortestInterval } from "../interval.ts";
 import type { SceneProxy, ViewportSize } from "../scene-proxy.ts";
 import type { Rect } from "../values.ts";
 import type { Sizing } from "./layout.ts";
@@ -169,8 +170,7 @@ export class ImperativeAdapter<
 
   tickInterval(): number | undefined {
     const intervals = [this.app.tickInterval?.(), this.widgets.tickInterval()];
-    const wanted = intervals.filter((interval) => interval !== undefined);
-    return wanted.length > 0 ? Math.min(...wanted) : undefined;
+    return shortestInterval(intervals);
   }
 
   tick(ui: SceneProxy): void {
