@@ -22,8 +22,9 @@ const LINE_HEIGHT = 1.25;
 
 /** The estimated size of one line of `text` in `font`. */
 export function estimate(text: string, font: Font): Size {
-  // In single precision, as the library computes in Rust, so that both
-  // estimate the same whole number of pixels.
+  // In single precision, as the widgets computed when they were
+  // written in Rust, so that an estimate is the same whole number of
+  // pixels as it was then, and the layouts made with it stay.
   const scaled = (share: number, by: number) =>
     Math.ceil(Math.fround(Math.fround(by) * Math.fround(share)));
   const fontSize = Math.fround(font.size ?? DEFAULT_FONT.size);

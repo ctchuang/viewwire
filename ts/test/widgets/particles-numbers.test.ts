@@ -1,8 +1,9 @@
-// The numbers that the Rust library gives for three particles with seed
-// 7 in an area of 800 by 600: what its `Particles` holds, and what it
-// sends for where they rest, drift to, and burst to. They were printed
-// by a test added for the purpose to
-// crates/viewwire-sdk/src/widgets/particles.rs, each `f32` as `f64`.
+// The numbers that the Rust widgets gave for three particles with seed
+// 7 in an area of 800 by 600: what their `Particles` held, and what it
+// sent for where they rest, drift to, and burst to. They were printed,
+// each `f32` as `f64`, by a test added for the purpose to the Rust
+// `Particles`, which was in crates/viewwire-sdk/src/widgets/particles.rs
+// until the Rust widgets were removed after version 0.3.0.
 
 import { expect, test } from "bun:test";
 import { fromBinary } from "@bufbuild/protobuf";
@@ -87,7 +88,7 @@ function places(
   });
 }
 
-test("particles are where the Rust library puts them", () => {
+test("particles are where the Rust widgets put them", () => {
   const ui = new SceneProxy();
   const widgets = new Widgets<never>();
   const palette = [hex(0x7fb2ff), hex(0xffc56b)];

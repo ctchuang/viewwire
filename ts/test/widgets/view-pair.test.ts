@@ -1,5 +1,4 @@
-// A description and the widget it makes may be of different classes, as
-// in Rust, where a view names the type of its widget.
+// A description and the widget it makes may be of different classes.
 
 import { expect, test } from "bun:test";
 import { SceneProxy } from "../../src/index.ts";

@@ -206,8 +206,7 @@ export const HANDLES_INSIDE = "a widget handles an event inside itself";
  *
  * Throws `refusal` if a method of that widget is running already: a
  * widget that is laid out, or given an event, from inside one of its
- * own methods would see its state half changed. The Rust library
- * refuses the same, by taking the widget out of the tree for the call.
+ * own methods would see its state half changed.
  * Only for the library's own use.
  */
 export function calling<R>(

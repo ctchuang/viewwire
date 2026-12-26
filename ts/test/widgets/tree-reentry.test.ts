@@ -1,5 +1,5 @@
 // A widget is not laid out, or given an event, from inside one of its
-// own methods, as in Rust, where the tree takes it out for the call.
+// own methods: the tree refuses the call.
 
 import { expect, test } from "bun:test";
 import { SceneProxy } from "../../src/index.ts";

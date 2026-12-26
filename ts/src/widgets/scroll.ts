@@ -227,8 +227,8 @@ export class ScrollView implements WidgetView<never> {
   gesture(_cx: EventCx<never>, event: GestureEvent): void {
     // In pixels, as the display measured it: the range may have changed
     // since, when the content did.
-    // In single precision, as the Rust library computes it: seven
-    // tenths of 300 is 210, not 209.9999964.
+    // In single precision, which the value and the span came in:
+    // seven tenths of 300 is 210, not 209.9999964.
     const offset = Math.fround(event.value * event.span);
     this.scrolled = within(offset, this.reach);
     if (this.sent) {

@@ -49,7 +49,7 @@ interface Exit {
  * removed up to this late. */
 const EXIT_RESOLUTION = 10;
 
-/** The largest ID a widget can have, as in Rust, where it has 32 bits. */
+/** The largest ID a widget can have: IDs have 32 bits. */
 const MAX_ID = 0xffff_ffff;
 
 /** The widgets that are in a tree, whichever it is. */

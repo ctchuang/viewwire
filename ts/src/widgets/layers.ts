@@ -94,7 +94,7 @@ export class Layers implements WidgetView<never> {
       return;
     }
     if (this.own.length < before.length) {
-      // Checked before anything changes; the Rust library panics here.
+      // Checked before anything changes.
       throw new Error(
         `a Layers widget keeps the layers its view describes: of the ` +
           `${before.length} described, it holds ${this.own.length}, ` +

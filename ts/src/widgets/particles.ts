@@ -58,8 +58,9 @@ const BURST_SCALE = 1.3;
 const BURST_BEND = 0.5;
 
 /** Rounds to single precision. Where a particle is, and where it goes,
- * is computed step by step in single precision, as the Rust library
- * computes it, so that both give the same particles for the same seed.
+ * is computed step by step in single precision, as the widget computed
+ * it when it was written in Rust, so that a seed gives the particles it
+ * gave then; `test/widgets/particles-numbers.test.ts` holds them.
  * Only the area comes from layout, which computes in double precision. */
 const f32 = Math.fround;
 
@@ -68,7 +69,8 @@ const TAU = f32(2 * Math.PI);
 
 /** A pseudo-random sequence (xorshift), so the particles are the same
  * every time without a dependency. It computes in 32 bits and in single
- * precision, which gives the numbers the library in Rust gives. */
+ * precision, which gives the numbers that 32-bit integers and floats
+ * give. */
 class Random {
   constructor(private state: number) {}
 

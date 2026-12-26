@@ -79,7 +79,7 @@ test("the same seed gives the same particles", () => {
   expect(places(3)).not.toEqual(places(4));
   const inside = (at: number) => at >= 0 && at < 1;
   expect(places(3).flat().every(inside)).toBe(true);
-  // What 32 bits and single precision make of this seed, as in Rust:
+  // What 32 bits and single precision make of this seed:
   // 1892583 / 256 / 2^24 of the way from 6 to 16, times 8.
   const [first] = new Harness(1, 7).particles.particles;
   expect(first?.size).toBe(48.035247802734375);
