@@ -59,10 +59,12 @@ class Harness {
   }
 
   /** The red of the button's background, which tells the test colors
-   * apart. */
-  background(): number | undefined {
+   * apart, in single precision, as the display holds it: the scene of
+   * the tests reports it as the shortest decimal that names it. */
+  background(): number {
     const drawn = this.display.draw(this.now);
-    return drawn.find((command) => command.kind === "fill")?.color?.[0];
+    const fill = drawn.find((command) => command.kind === "fill");
+    return Math.fround(fill?.color?.[0] ?? NaN);
   }
 
   isPressed(): boolean {
@@ -85,10 +87,10 @@ test("a tap sends the message and shows the press", () => {
   const harness = new Harness();
   expect(harness.pointer("down", 1, CENTER)).toEqual([]);
   expect(harness.isPressed()).toBe(true);
-  expect(harness.background()).toBeCloseTo(STYLE.pressedBackground.red, 6);
+  expect(harness.background()).toBe(Math.fround(STYLE.pressedBackground.red));
   expect(harness.pointer("up", 1, CENTER)).toEqual([7]);
   expect(harness.isPressed()).toBe(false);
-  expect(harness.background()).toBeCloseTo(STYLE.background.red, 6);
+  expect(harness.background()).toBe(Math.fround(STYLE.background.red));
 });
 
 test("a release elsewhere or a cancellation sends nothing", () => {
@@ -98,7 +100,7 @@ test("a release elsewhere or a cancellation sends nothing", () => {
   expect(harness.isPressed()).toBe(false);
   harness.pointer("down", 1, CENTER);
   expect(harness.pointer("cancel", 1, CENTER)).toEqual([]);
-  expect(harness.background()).toBeCloseTo(STYLE.background.red, 6);
+  expect(harness.background()).toBe(Math.fround(STYLE.background.red));
 });
 
 test("a second pointer does not tap a pressed button", () => {
@@ -129,7 +131,7 @@ test("new style and text reach the display", () => {
   button.setText("1234");
   expect(button.widget.text).toBe("1234");
   harness.sync();
-  expect(harness.background()).toBeCloseTo(selected.background.red, 6);
+  expect(harness.background()).toBe(Math.fround(selected.background.red));
   expect(harness.widgets.frame(harness.button).width).toBeGreaterThan(41);
 });
 

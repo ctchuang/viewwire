@@ -51,7 +51,10 @@ test("particles glow and keep moving", () => {
   // An hour later they are still moving, and not all in step.
   const later = glows(display, 3_600_000);
   expect(display.isAnimating(3_600_000)).toBe(true);
-  expect(later).not.toEqual(start);
+  // Where they are, whatever their size and their opacity.
+  const places = (drawn: typeof start) => drawn.map(({ x, y }) => [x, y]);
+  expect(places(later)).toHaveLength(12);
+  expect(places(later)).not.toEqual(places(start));
   // Presses pass through them.
   const [first] = start;
   expect(display.hitTest((first?.x ?? 0) + 1, (first?.y ?? 0) + 1, 0)).toBe(0);
