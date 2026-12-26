@@ -164,3 +164,20 @@ test("a widget sees which of its layers was hit", () => {
   expect(first !== undefined && ui.isWithin(first, root)).toBe(true);
   expect(second).toBe(root);
 });
+
+test("a widget removed while a pointer leaves is not told", () => {
+  const harness: ProbeHarness = new ProbeHarness((_root, child) => {
+    // The child takes the whole tree with it when the pointer leaves it.
+    child.hover = (_cx, inside) => {
+      const { ui, widgets } = harness;
+      if (!inside && widgets.root !== undefined) {
+        widgets.remove(ui, widgets.root);
+      }
+    };
+  });
+  harness.pointer("move", 110, 110);
+  expect(harness.log()).toEqual(["root enters", "child move 10 10 true"]);
+  expect(harness.pointer("leave", 0, 0)).toEqual([]);
+  expect(harness.log()).toEqual([]);
+  expect(harness.widgets.isEmpty).toBe(true);
+});

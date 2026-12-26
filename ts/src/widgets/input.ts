@@ -14,6 +14,7 @@ import type {
 /** What passing events needs of the tree. */
 export interface InputHost<Msg> {
   node(id: WidgetId): Node<Msg>;
+  exists(id: WidgetId): boolean;
   /** The widget whose root layer `layer` is, if any. */
   widgetOf(layer: LayerId): WidgetId | undefined;
   /** What widget `id` is given to handle an event with. */
@@ -139,7 +140,8 @@ export class Input<Msg> {
     const tell = (id: WidgetId, inside: boolean) =>
       this.host.node(id).widget.hover?.(this.host.cx(ui, id), inside);
     for (const id of old) {
-      if (!chain.includes(id)) {
+      // A widget that one told before it removed has nothing to leave.
+      if (!chain.includes(id) && this.host.exists(id)) {
         tell(id, false);
       }
     }

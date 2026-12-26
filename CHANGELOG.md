@@ -69,6 +69,8 @@ a one-line summary.
   `element`, `Commands.glideTo`, and the methods of sliders, toggles,
   scroll views, buttons, and labels that take one. A bad one used to fail
   in a later layout, or after the widget had already changed.
+- In TypeScript, a widget that was removed while a pointer left others is
+  not told that the pointer left it, which threw.
 
 ## [0.3.0] - 2026-12-26
 

@@ -81,6 +81,7 @@ export class Widgets<Msg> {
   /** Which widget each pointer belongs to. */
   private readonly input = new Input<Msg>({
     node: (id) => this.node(id),
+    exists: (id) => this.nodes.has(id),
     widgetOf: (layer) => this.layers.get(layer),
     cx: (ui, id) => this.cx(ui, id),
   });
