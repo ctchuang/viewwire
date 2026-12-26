@@ -140,7 +140,7 @@ That document is the one to follow; what is planned here comes from it.
   [WireOS's TODO](https://github.com/wireos-dev/wireos/blob/main/TODO.md#typescript-apps). (P1)
 - [ ] Test that library against the display's scene, with
   `viewwire-display` compiled to WebAssembly. (P1)
-- [ ] Remove the Rust widgets once the TypeScript ones replace them, so
+- [x] Remove the Rust widgets once the TypeScript ones replace them, so
   that `viewwire-sdk` ends at `SceneGraphApp`. (P2)
 
 ## Protocol, before public release

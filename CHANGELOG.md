@@ -124,6 +124,22 @@ a one-line summary.
   the Rust library; computed in double precision, they could differ by one
   step.
 
+### Removed
+
+- The Rust widgets: the module `viewwire_sdk::widgets`, with the widget
+  tree `Widgets`, layout, `Style`, every widget, `Press`, `Drag`,
+  `GridLayout`, views, `App`, `ImperativeApp`, their adapters, `Commands`,
+  and `AppView`, and `viewwire_sdk::App` at the crate's root. Widgets and
+  everything above them are in the TypeScript package `viewwire`, which
+  the Rust ones were ported to and audited against. `viewwire-sdk` keeps
+  the layer level: `SceneProxy`, `SceneGraphApp`, `Session`, `serve`,
+  `stream`, `Embedded`, and `RemoteApp`. `AppView` has no replacement: a
+  host embeds an app in a layer with `Embedded`.
+- `viewwire_sdk::IntoSceneGraphApp`: `Session::new`, `Embedded::start`,
+  `serve::serve`, and `serve::serve_on_stdin` take a
+  `Box<dyn SceneGraphApp>`, which is what a caller without widgets
+  already passed.
+
 ## [0.3.0] - 2026-12-26
 
 Apps can run as processes of their own, and the demo server, its
