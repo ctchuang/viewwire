@@ -1,34 +1,34 @@
 # The SDK: writing an app
 
-This document is what a person, or a language model, needs to write a
-ViewWire app, with nothing else at hand. The SDK is the TypeScript
-package `viewwire`, in [`ts/`](../ts): widgets, layout, views, and what
-runs them. The Rust crate `viewwire-sdk` is what remains in Rust on the
-app's side, layers, sessions, and embedding apps in apps, and is not
-what this document describes.
+This document is self-contained: it is all a person, or a language
+model, needs to write a ViewWire app. The SDK is the TypeScript package
+`viewwire`, in [`ts/`](../ts): widgets, layout, views, and their
+runtime. The Rust crate `viewwire-sdk` holds what remains in Rust on the
+app's side: layers, sessions, and embedding apps in apps. This document
+does not cover it.
 
-Every block of TypeScript here is compiled: it is, to the letter, an
+Every TypeScript code block here is compiled: it is, verbatim, an
 example in [`ts/test/docs`](../ts/test/docs), and the apps among them
 run in the tests. For each widget and its options, see the
-[widget reference](widget-reference.md); for why the widgets are
-designed as they are, see [Widgets](widgets.md).
+[widget reference](widget-reference.md); for the rationale of their
+design, see [Widgets](widgets.md).
 
 ## What an app is
 
-An app is a process. It draws nothing itself: it sends the display a
-scene graph, a tree of layers, and the display draws it, animates it,
+An app is a process. It renders nothing itself: it sends the display a
+scene graph, a tree of layers, and the display renders it, animates it,
 and reports where the user presses. The app never sees pixels, and the
 display never sees the app's code.
 
-What starts the app, such as the WireOS launcher, gives it one end of a
-Unix domain socket as its standard input. The app reads and writes the
-protocol's messages on that one descriptor. Its standard output and
-standard error stay free for logs.
+The app's parent process, such as the WireOS launcher, passes it one end
+of a Unix domain socket as its standard input. The app reads and writes
+the protocol's messages on that one file descriptor. Its standard output
+and standard error stay free for logs.
 
-`serveOnStdin(app)` does all of this. Its promise is fulfilled when the
-other end closes the socket, and rejected if standard input is not a
-socket, as when the program is started from a shell, or if the app
-throws. So an app is not tried by running it in a terminal: it is
+`serveOnStdin(app)` does all of this. Its promise resolves when the peer
+closes the socket, and rejects if standard input is not a socket, as
+when the program is started from a shell, or if the app throws. So an
+app cannot be tried by running it in a terminal: it is
 [tested on a bench](#testing), or run in WireOS.
 
 An app can be written at three levels. Nearly every app is written at
@@ -60,8 +60,8 @@ await serveOnStdin(new Hello());
 ```
 
 `App<never>` is an app whose widgets send it no messages. Its `view`
-returns one widget, which is given exactly the viewport, whatever its
-sizing. A `Label` is a widget, and a widget is a view of itself.
+returns one widget, which is given exactly the viewport, regardless of
+its sizing. A `Label` is a widget, and a widget is a view of itself.
 
 ## State, messages, and update
 
@@ -72,9 +72,9 @@ methods:
 - `view()` returns the widgets for the state, as a `View<Msg>`.
 
 `view` is called at the start, and again after every message and every
-tick. The library compares each new view with the last one and changes
-only the widgets that differ, and so only those layers. The app never
-changes a widget, so the screen cannot fall out of step with the state.
+tick. The library diffs each new view against the previous one and
+updates only the widgets that differ, and so only those layers. The app
+never mutates a widget, so the UI cannot go out of sync with the state.
 
 A counter, in `src/counter.ts`:
 
@@ -138,7 +138,7 @@ export class Counter implements App<Msg> {
 }
 ```
 
-And its main module, `src/main.ts`, which is all that knows the app is
+Its entry point, `src/main.ts`, is the only module that knows the app is
 a process. The class is in a file of its own so that a test can import
 it without serving it.
 
@@ -156,20 +156,20 @@ try {
 
 The rules that make this work:
 
-- **A message is a plain value.** The message type is usually a union
-  of objects told apart by `kind`. Each widget is given the message it
-  sends, such as `onTap: { kind: "add", amount: 1 }`, or a function
-  that makes it from the widget's new value, such as a slider's
-  `onChange: (value) => ({ kind: "volume", value })`. No widget takes a
-  callback that changes state.
+- **A message is a plain value.** The message type is usually a
+  discriminated union of objects, tagged by `kind`. Each widget is given
+  the message it sends, such as `onTap: { kind: "add", amount: 1 }`, or
+  a function that builds it from the widget's new value, such as a
+  slider's `onChange: (value) => ({ kind: "volume", value })`. No widget
+  takes a callback that mutates state.
 - **`update` handles every kind.** A `switch` over `message.kind` ends
   in `default: unreachable(message)`: a kind without a `case` is then a
-  type error. `unreachable` throws if it is reached all the same.
+  type error. `unreachable` throws if it is reached anyway.
 - **`view` only reads the state.** It builds the whole description
   every time. That is cheap: a view is a few small objects, and only
   what differs reaches the display.
-- **The state is the app's.** A field changed outside `update` and
-  `tick` is not shown until the next message or tick; see
+- **The app owns its state.** A field changed outside `update` and
+  `tick` is not rendered until the next message or tick; see
   [messages from outside](#messages-from-outside-the-display).
 
 The message type can be anything. The calculator's is its engine's
@@ -177,7 +177,7 @@ The message type can be anything. The calculator's is its engine's
 
 ## Views
 
-A `View<Msg>` describes none, one, or several widgets, which send
+A `View<Msg>` describes zero, one, or several widgets, which send
 messages of type `Msg`:
 
 | A view | Describes |
@@ -186,20 +186,19 @@ messages of type `Msg`:
 | `element(widget, options)` | The widget with children, a sizing, a style, and transitions |
 | An array of views | The widgets of its views, one after another |
 | `undefined` or `false` | No widget, so that `shown && view` is a view |
-| `new Keyed([[key, view], ...])` | The widgets of its views, each matched to the one before it by its key |
+| `new Keyed([[key, view], ...])` | The widgets of its views, each matched to its predecessor by key |
 | `Cell.with(cell, view)` | The widgets of the view, each in that cell of a grid |
 
-`element` takes a widget and what to give it. Every option may be left
-out:
+`element` takes a widget and its options. All are optional:
 
 | Option | Type | Effect |
 |---|---|---|
 | `children` | `View<Msg>` | The widget's children: one view, or an array |
-| `sizing` | `Sizing` | How large the widget asks to be; `Sizing.FIT` if left out. See [Sizing](#sizing-insets-and-alignment) |
+| `sizing` | `Sizing` | The size the widget requests; defaults to `Sizing.FIT`. See [Sizing](#sizing-insets-and-alignment) |
 | `style` | `Style` | The look of the widget's root layer. See [Style](#style) |
-| `animate` | `Transition` | What would change at once animates. See [Animation](#animation) |
+| `animate` | `Transition` | Changes that would be immediate are animated. See [Animation](#animation) |
 | `enterFrom` | `Style` | The widget appears from this style |
-| `itemsEnterFrom`, `itemsExitTo` | `Style` | How children added and removed later come and go |
+| `itemsEnterFrom`, `itemsExitTo` | `Style` | How children added and removed later enter and exit |
 
 ```ts
 const panel: View<Msg> = element(new Column({ gap: 12 }), {
@@ -212,24 +211,23 @@ const panel: View<Msg> = element(new Column({ gap: 12 }), {
 });
 ```
 
-A view is never changed after it is made. The library keeps the view
-that `view` returned, to compare the next one with, so an app that adds
-to an array of children it kept, and returns it again, would have
-changed the old view too, and the widgets would not follow. Make a new
-array for a new state: `[...rows, row]`, not `rows.push(row)`. To make
-the mistake loud, what `element`, `Keyed`, and `Cell.with` return is
-frozen, with the options and the arrays of views given to them, so
-changing one throws a `TypeError`. A view that is still right may be
-kept and returned again.
+A view is immutable. The library keeps the view that `view` returned, to
+diff the next one against, so an app that appends to an array of
+children it kept, and returns it again, would have mutated the old view
+too, and the widgets would not update. Make a new array for a new state:
+`[...rows, row]`, not `rows.push(row)`. To catch the mistake, what
+`element`, `Keyed`, and `Cell.with` return is frozen, with the options
+and the arrays of views passed to them, so mutating one throws a
+`TypeError`. A view that is still valid may be cached and returned
+again.
 
 ### Views that come and go
 
-When a view is compared with the one before it, each view in an array
-takes over the widget of the view that had its place. The widget is
-kept if both describe a widget of the same class, and is replaced by a
-new one otherwise. So a view that is shown only sometimes leaves
-`false` or `undefined` in its place, and the views after it keep their
-widgets:
+When a view is diffed against the previous one, each view in an array is
+matched by index and reuses the widget of the view at that index. The
+widget is kept if both describe a widget of the same class, and is
+replaced by a new one otherwise. So a conditional view leaves `false` or
+`undefined` at its index, and the views after it keep their widgets:
 
 ```ts
 const children: View<Msg> = [
@@ -243,10 +241,10 @@ const children: View<Msg> = [
 
 ### Keys
 
-In an array, an item added or removed in the middle changes every
-widget after it. `Keyed` matches views by key instead: a row keeps its
-widget, and the widget's state, wherever it moves. A key is a string or
-a number. Two equal keys throw.
+In an array, an item added or removed in the middle changes every widget
+after it. `Keyed` matches views by key instead: a row keeps its widget,
+and the widget's state, wherever it moves. A key is a string or a
+number. Duplicate keys throw.
 
 ```ts
 const rows = new Keyed<Msg>(
@@ -266,7 +264,7 @@ reordered, and always when the list animates.
 ### Cells
 
 The children of a `Grid` fill its cells in order, a row at a time.
-`Cell.with` puts a view in a cell of its choice, which may span several:
+`Cell.with` places a view in an explicit cell, which may span several:
 `Cell.at(row, column)`, and `Cell.span(cell, rows, columns)`. A cell
 outside the grid throws.
 
@@ -284,17 +282,18 @@ const grid: View<Msg> = element(new Grid(2, 3, 8), {
 
 ### Saying which messages a view sends
 
-`element` does not work out the message type from its arguments. It
-takes it from where the view goes: the value that `view` returns, or
-the children of an element whose type is known. A view kept in a
-variable goes nowhere yet, so its message type is `never`. That is
-right for widgets that send nothing, since a `Label` fits every app,
-and an error for one that sends a message. The same holds for a widget
-kept in a variable without `element`: there TypeScript widens the
-message to `{ kind: string }`, which is no `Msg`.
+`element` does not infer the message type from its arguments. TypeScript
+infers it from the context the view is used in: the value that `view`
+returns, or the children of an element whose type is known. A view
+assigned to a variable has no such context, so its message type is
+`never`. That is correct for widgets that send nothing, since a `Label`
+fits every app, and a type error for one that sends a message. The same
+holds for a widget assigned to a variable without `element`: there
+TypeScript widens the message to `{ kind: string }`, which is not
+assignable to `Msg`.
 
-**Give every variable that holds a view with widgets that send messages
-the type `View<Msg>`:**
+**Annotate every variable that holds a view whose widgets send messages
+as `View<Msg>`:**
 
 ```ts
 // @ts-expect-error: nothing says which messages this button sends.
@@ -313,7 +312,7 @@ const clear: View<Msg> = new Button("Clear", BUTTON, {
 const title = element(new Label("Tasks"), { sizing: Sizing.FILL });
 ```
 
-A function that returns a view says it in its return type:
+A function that returns a view declares it in its return type:
 
 ```ts
 /** A row of the page: a name, and what belongs to it. */
@@ -325,32 +324,32 @@ function row(name: string, children: View<Msg>): View<Msg> {
 }
 ```
 
-Such a function is also how an app makes a part it uses often. It needs
+Such a function is also how an app makes a reusable component. It needs
 no class and no new widget.
 
-Where no variable or return type can say it, name the type on the
-call: `element<Msg>(...)`, `new Button<Msg>(...)`, or
+Where no variable or return type can declare it, pass the type argument
+explicitly: `element<Msg>(...)`, `new Button<Msg>(...)`, or
 `new Keyed<Msg>(...)`.
 
 ## Sizing, insets, and alignment
 
-A widget asks for a width and a height, each a `Length`:
+A widget requests a width and a height, each a `Length`:
 
 | `Length` | Meaning |
 |---|---|
 | `"fit"` | As large as its content. The default |
-| `"fill"` | As large as its parent allows. Where that has no limit, as along a scroll view, like `"fit"` |
+| `"fill"` | As large as its parent allows. Where that is unbounded, as along a scroll view, the same as `"fit"` |
 | A number | That many logical pixels, if the parent allows it |
 
-A `Sizing` is `{ width, height }`. `Sizing.FIT` and `Sizing.FILL` ask
-for the same along both axes, and `Sizing.fixed(width, height)` for a
-fixed size.
+A `Sizing` is `{ width, height }`. `Sizing.FIT` and `Sizing.FILL`
+request the same along both axes, and `Sizing.fixed(width, height)` for
+a fixed size.
 
 - The app's root widget is given exactly the viewport.
 - In a `Row` or a `Column`, a child that fills along the axis, or a
-  `Spacer`, takes an equal share of the space left over.
-- `Image`, `Particles`, and `Layers` have no size of their own, and
-  fill the space they are given unless their sizing says otherwise.
+  `Spacer`, takes an equal share of the remaining space.
+- `Image`, `Particles`, and `Layers` have no intrinsic size, and fill
+  the space they are given unless their sizing says otherwise.
 - A `Label`'s width is an estimate, since only the display has the
   fonts. A label whose width matters fills its space, or has a fixed
   width, and aligns its text within it:
@@ -366,8 +365,8 @@ An `Align` is `"start"`, `"center"`, or `"end"`. `Stack`, `Row`, and
 | Widget | `horizontal` | `vertical` |
 |---|---|---|
 | `Stack` | Each child within the padding; `"center"` | The same; `"center"` |
-| `Row` | The children together, when width is left over; `"start"` | Each child across the row; `"center"` |
-| `Column` | Each child across the column; `"center"` | The children together, when height is left over; `"start"` |
+| `Row` | The children as a group, when width remains; `"start"` | Each child on the cross axis; `"center"` |
+| `Column` | Each child on the cross axis; `"center"` | The children as a group, when height remains; `"start"` |
 
 ```ts
 const title = element(new Label("Inbox"), {
@@ -395,14 +394,14 @@ layer that neither layout nor the widget owns. All are optional:
 | `backgroundImage` | The path of an image on the server the session came from, such as `"/images/photo.jpg"`. An empty path removes it |
 | `cornerRadius` | The radius of the corners. Children are not clipped by it unless `clipsChildren` is set |
 | `shadow` | `shadow(color, offsetX, offsetY, radius)` |
-| `opacity` | From 0 to 1, for the widget and everything in it |
-| `transform` | `{ translate: [x, y, z], rotateX, rotateY, rotateZ, scale: [x, y], anchor: [x, y] }`, angles in degrees, the anchor in fractions of the frame; what is left out is as in `IDENTITY` |
-| `childPerspective` | The distance of the eye for the children, which gives their 3D transforms depth; 0 for none |
+| `opacity` | From 0 to 1, for the widget and its subtree |
+| `transform` | `{ translate: [x, y, z], rotateX, rotateY, rotateZ, scale: [x, y], anchor: [x, y] }`, angles in degrees, the anchor in fractions of the frame; omitted fields default to those of `IDENTITY` |
+| `childPerspective` | The perspective distance for the children, which gives their 3D transforms depth; 0 for none |
 | `childLight` | A `Light` for the descendants: `{ direction: [x, y, z], diffuse, ambient, specular, shininess, highlightBrightness }`. `LIGHT_NONE` removes it |
 | `backfaceVisible` | Whether the layer shows when its back faces the screen |
 | `blendMode` | `BlendMode.NORMAL` or `BlendMode.ADD` |
-| `subtreeEffect` | Draws the widget and everything in it as one image through an effect, such as `lens(0.5)`; see [offscreen subtrees](offscreen-subtrees.md). `SUBTREE_EFFECT_NONE` removes it |
-| `pointerTransparent` | Presses pass through the widget's own layer to what lies beneath; its children are still hit |
+| `subtreeEffect` | Renders the widget and its subtree offscreen as one image, through an effect, such as `lens(0.5)`; see [offscreen subtrees](offscreen-subtrees.md). `SUBTREE_EFFECT_NONE` removes it |
+| `pointerTransparent` | Presses pass through the widget's own layer to what lies beneath; its children are still hit-tested |
 | `clipsChildren` | The layer clips its descendants to its frame and corners |
 
 ```ts
@@ -427,14 +426,14 @@ const card = element(new Stack({ padding: Insets.all(16) }), {
   view no longer names keeps its value: to reset it, name it with its
   default, such as `opacity: 1`.
 - The transform and the opacity do not affect layout. A widget can be
-  moved, turned, or faded without its neighbors moving.
+  translated, rotated, or faded without its neighbors moving.
 - A style cannot set the frame, which layout owns, or text, which
   `Label` and `Button` own.
 
 ## Animation
 
-Animations run on the display. The app says where a value goes and how
-long it takes; it sends nothing while the animation plays.
+Animations run on the display. The app specifies a value's target and
+the duration; it sends nothing while the animation plays.
 
 A `Transition` is a plain object:
 
@@ -444,21 +443,21 @@ const FADE: Transition = { durationMs: 250, easing: easing.EASE_OUT };
 
 | Field | Meaning |
 |---|---|
-| `durationMs` | How long one play takes, a whole number of milliseconds |
-| `delayMs` | How long to wait first; 0 if left out |
-| `easing` | A `CubicBezier`; linear if left out. `easing.LINEAR`, `EASE_IN`, `EASE_OUT`, `EASE_IN_OUT`, and `EASE_OUT_BACK`, which overshoots, or `{ x1, y1, x2, y2 }` |
-| `plays` | How many times it plays, or `"forever"`; once if left out |
-| `autoreverse` | Whether each play goes there and back |
+| `durationMs` | The duration of one iteration, an integer number of milliseconds |
+| `delayMs` | The delay before it starts; defaults to 0 |
+| `easing` | A `CubicBezier`; defaults to linear. `easing.LINEAR`, `EASE_IN`, `EASE_OUT`, `EASE_IN_OUT`, and `EASE_OUT_BACK`, which overshoots, or `{ x1, y1, x2, y2 }` |
+| `plays` | The iteration count, or `"forever"`; defaults to 1 |
+| `autoreverse` | Whether each iteration plays forward and then in reverse |
 
 Given to `element` as `animate`, a transition animates what would
-otherwise change at once when a later view differs:
+otherwise change immediately when a later view differs:
 
 - **The style.** Opacity, background color, transform, child
   perspective, shadow, and corner radius animate. The other properties
-  are still set at once, and so is the first view's style.
+  are still set immediately, and so is the first view's style.
 - **The widget's own values**, such as a slider's knob gliding to a
   value the app set, or a label's color. The
-  [widget reference](widget-reference.md) says what each widget
+  [widget reference](widget-reference.md) lists what each widget
   animates.
 - **The frames of its children**: see [below](#layout-that-animates).
 
@@ -483,28 +482,28 @@ as `animate`. Only properties that `style` names too animate, which is
 why the example names an opacity of 1. To make a widget appear again,
 give its view a new key, so that a new widget is built.
 
-To animate only some changes, give `animate` only then:
+To animate only some changes, set `animate` conditionally:
 `animate: this.fromApp ? GLIDE : undefined`.
 
-The app is not told when an animation is over. If it must do something
-then, it asks for a message after the transition's duration with
+The app is not notified when an animation ends. If it must act then, it
+schedules a message after the transition's duration with
 [`commands.after`](#commands-timers-and-ticks).
 
 ### Layout that animates
 
-A widget that places children, a `Stack`, `Row`, `Column`, or `Grid`,
+A widget that lays out children, a `Stack`, `Row`, `Column`, or `Grid`,
 owns their frames. With `animate` on its view, its children slide to
-their new places when one is added, removed, or resized. A layout
+their new positions when one is added, removed, or resized. A layout
 widget inside it that has no transition of its own slides its children
-the same way. A child's first frame is set at once, and so is every
+the same way. A child's first frame is set immediately, and so is every
 frame when the viewport changes.
 
 `itemsEnterFrom` makes each child that is added later enter from a
-style, and `itemsExitTo` makes each child that is removed leave to one,
+style, and `itemsExitTo` makes each child that is removed exit to one,
 both with the transition given as `animate`, while the others slide.
-Only the style's opacity and transform are used. The children the
-widget is built with do not enter. A child that is leaving no longer
-takes presses.
+Only the style's opacity and transform are used. The children the widget
+is built with do not enter. A child that is exiting no longer receives
+presses.
 
 ```ts
 const list: View<Msg> = element(new Column({ gap: 8 }), {
@@ -524,13 +523,13 @@ const list: View<Msg> = element(new Column({ gap: 8 }), {
 });
 ```
 
-The rows need keys: in a plain array a view takes over the widget in
-its place, so nothing would move.
+The rows need keys: in a plain array a view reuses the widget at its
+index, so nothing would move.
 
 ## Commands, timers, and ticks
 
-`update` gets a second argument, `commands`, for what it wants done
-besides changing the state:
+`update` gets a second argument, `commands`, for side effects besides
+changing the state:
 
 | Command | Effect |
 |---|---|
@@ -539,7 +538,8 @@ besides changing the state:
 | `commands.glideTo(id, offset, transition)` | The same, with a transition |
 
 The app holds no timer itself. A message for something that may be
-overtaken says which one it is for, so that a stale one is told apart:
+superseded identifies which one it is for, so that a stale one can be
+detected:
 
 ```ts
 type SaverMsg =
@@ -582,9 +582,9 @@ export class Saver implements App<SaverMsg> {
 ```
 
 An app that changes with time by itself has a `tickInterval`, in
-milliseconds, and a `tick`, which changes the state. The view is
-described again after every tick. Return `undefined` from
-`tickInterval` while there is nothing to do, so that the app sleeps.
+milliseconds, and a `tick`, which changes the state. `view` is called
+again after every tick. Return `undefined` from `tickInterval` while
+there is nothing to do, so that the app stays idle.
 
 ```ts
 export class Stopwatch implements App<never> {
@@ -611,13 +611,14 @@ tick is for state that changes, such as a clock's.
 
 ### Messages from outside the display
 
-What does not come from a widget or a timer, such as the answer to a
-request or a line on a connection of the app's own, reaches the app
-through `connect`. The library calls it once, before the first `view`,
-with `send`. A message sent at any time is handled like a widget's:
-`update` runs, the widgets follow the new view, and the display is told
-at once. Messages are handled in the order they were sent, and one that
-still waits is handled before a message that a widget sends later.
+Anything that does not come from a widget or a timer, such as the
+response to a request or a line on the app's own connection, reaches the
+app through `connect`. The library calls it once, before the first
+`view`, with `send`. A message sent at any time is handled like a
+widget's: `update` runs, the widgets are reconciled with the new view,
+and the display is updated immediately. Messages are handled in FIFO
+order, and a queued one is handled before a message that a widget sends
+later.
 
 ```ts
 type QuoteMsg =
@@ -669,15 +670,15 @@ something from the size itself.
 ## Scrolling
 
 A `ScrollView` shows a part of its one child, along one axis,
-`"vertical"` or `"horizontal"`, and clips it. The display scrolls it by
-itself, with momentum and a rubber band at the ends, for a finger, a
+`"vertical"` or `"horizontal"`, and clips it. The display scrolls it
+locally, with momentum and rubber-banding at the ends, for touch, a
 mouse, or a wheel. A press on the content still reaches its widgets,
 unless the pointer moves along the axis first.
 
-Where the content is scrolled is the display's, not the app's state,
-and the view does not describe it. The app moves it with a command. For
-that it makes a `ScrollId`, keeps it in its state, and gives it to the
-view and to the command:
+The scroll offset is the display's state, not the app's, and the view
+does not describe it. The app changes it with a command. For that it
+creates a `ScrollId`, keeps it in its state, and passes it to the view
+and to the command:
 
 ```ts
 type LogMsg = { readonly kind: "top" };
@@ -710,18 +711,18 @@ export class Log implements App<LogMsg> {
 }
 ```
 
-The offset is in logical pixels from the start, and is kept within what
-can be scrolled. A command aims at the content as it is after the
-update, so it can scroll to a row the same update adds. Nothing happens
-while a finger holds the content.
+The offset is in logical pixels from the start, and is clamped to the
+scrollable range. A command applies to the content as it is after the
+update, so it can scroll to a row the same update adds. It is ignored
+while a touch holds the content.
 
 Give the scroll view a size, such as `Sizing.FILL`, and let its child
 fill across the axis and fit along it.
 
 ## Writing a widget
 
-Most new parts of a UI are functions that return a view. A new widget
-is for what views cannot say: drawing with layers of its own, a layout
+Most new parts of a UI are functions that return a view. A new widget is
+for what views cannot express: drawing with layers of its own, a layout
 no widget offers, or handling the pointer itself.
 
 A widget implements `Widget<Msg>`, and `WidgetView<Msg>` to be used in
@@ -737,9 +738,9 @@ required:
 | `intercept(cx, event)` | Before a descendant sees a press, or a movement of a pointer it captured; returning true takes the pointer, as a scroll view does |
 | `hover(cx, inside)` | When a pointer that is not down enters or leaves |
 | `gesture(cx, event)` | When the display changed a gesture value on one of the widget's layers |
-| `tickInterval()`, `tick(cx)` | Regularly, while `tickInterval` gives an interval |
+| `tickInterval()`, `tick(cx)` | Periodically, while `tickInterval` returns an interval |
 | `unmount(ui)` | When the widget is removed, before its layers are |
-| `flexible()` | Once: whether it takes a share of the space left over in a row or a column, as a `Spacer` does |
+| `flexible()` | Once: whether it takes a share of the remaining space in a row or a column, as a `Spacer` does |
 | `edit(borrowed)` | To get the widget's editor, a class that extends `WidgetMut` |
 | `makeWidget()` | For a view: makes the widget that joins the tree |
 | `reconcileWidget(previous, widget, transition)` | For a view: changes `widget`, the editor of a widget that matches `previous`, to match this description |
@@ -833,28 +834,28 @@ export class MeterMut<Msg> extends WidgetMut<Meter<Msg>> {
 
 What the example shows:
 
-- **A description is not the widget.** The object an app makes in
-  `view` is only compared; `makeWidget` makes the one that joins the
-  tree. So what a widget keeps for itself, such as its layers and its
-  `Press`, belongs to the made one, and `reconcileWidget` carries over
-  everything the description says.
+- **A description is not the widget.** The object an app makes in `view`
+  is only diffed; `makeWidget` makes the instance that joins the tree.
+  So a widget's internal state, such as its layers and its `Press`,
+  belongs to that instance, and `reconcileWidget` copies over everything
+  the description specifies.
 - **`reconcileWidget` runs after every message**, for every widget. It
   changes only what differs, through the editor's setters, which
   compare first.
 - **The editor is how a widget changes.** It extends `WidgetMut<T>`:
-  `this.widget` is the widget, `this.state` the same with its
-  `readonly` properties open to change, `this.ui` the layers, and
-  `this.layer` the root layer. A setter that may change the widget's
-  size or its layers' frames calls `this.requestLayout()`.
+  `this.widget` is the widget, `this.state` the same with its `readonly`
+  properties writable, `this.ui` the layers, and `this.layer` the root
+  layer. A setter that may change the widget's size or its layers'
+  frames calls `this.requestLayout()`.
 - **Frames are set in `place`** with `cx.setFrame`, which changes the
   widget's own layers as the widget's frame changes: with the layout
   transition of its parent, or at once. `cx.transition` is that
   transition.
 - **Messages go out through `cx.send(message)`.** A widget that sends
   none implements `WidgetView<never>` and fits every app.
-- **`Press` follows a tap** and `Drag` a drag, for any widget: give
-  them each pointer event, capture the pointer when they report
-  `"pressed"`, and act on what they report.
+- **`Press` tracks a tap** and `Drag` a drag, for any widget: pass them
+  each pointer event, capture the pointer when they report `"pressed"`,
+  and act on what they report.
 
 A widget's root layer is also what the view's `style` is set on, so a
 widget that draws on its root layer, as the meter gives it a
@@ -882,9 +883,10 @@ other, and the faces are labels given to it as `children`.
 
 Everything a widget shows is made of layers: rectangles in a tree, each
 with a frame in its parent's coordinates, a background, text, a
-transform, and more. [Widgets, layers, and the scene graph](scene-graph.md)
-describes them, and how they are drawn and pressed. An app meets them
-in three places.
+transform, and more.
+[Widgets, layers, and the scene graph](scene-graph.md) describes them,
+and how they are rendered and hit-tested. An app uses them in three
+places.
 
 ### Layers in a view
 
@@ -926,8 +928,8 @@ root layer, as the meter above does.
 ### An app of layers
 
 A `SceneGraphApp` has no widgets, no layout, and no messages. It builds
-layers and hears the pointer. It is for an app that is one drawing, and
-it is what every other kind of app is run as.
+layers and handles pointer events. It is for an app that is one drawing,
+and every other kind of app runs as one.
 
 ```ts
 const PRESS: Transition = { durationMs: 50 };
@@ -977,18 +979,18 @@ export class Square implements SceneGraphApp {
 }
 ```
 
-Every method gets the `SceneProxy`, which stands in for the scene
-graph. What an app changes during one call reaches the display as one
+Every method gets the `SceneProxy`, a proxy for the scene graph. All
+changes an app makes during one call reach the display as one
 transaction.
 
 | `SceneProxy` | Effect |
 |---|---|
 | `viewport` | The size of the drawing area, `[width, height]` |
 | `createLayer(props)` | Creates a layer, with no parent, and returns its `LayerId` |
-| `set(layer, props)` | Sets properties at once |
-| `animate(layer, to, transition)` | Animates properties to new values. Text, a background image, the blend mode, and the properties that are true or false cannot be animated, and throw |
+| `set(layer, props)` | Sets properties immediately |
+| `animate(layer, to, transition)` | Animates properties to new values. Text, a background image, the blend mode, and boolean properties cannot be animated, and throw |
 | `animateFrom(layer, from, to, transition)` | The same, from given values |
-| `animateThrough(layer, from, keyframes, to, transition)` | The same, through values on the way |
+| `animateThrough(layer, from, keyframes, to, transition)` | The same, through keyframes |
 | `setChildren(parent, children)` | Replaces a layer's children, back to front |
 | `setRoot(layer)` | Makes a layer the root of what is shown |
 | `remove(layer)` | Removes a layer and its descendants |
@@ -1002,14 +1004,14 @@ transaction.
 | `viewportChanged(ui)` | When the drawing area changed size |
 | `pointer(ui, event)` | For each pointer event: its `phase`, `"down"`, `"move"`, `"up"`, `"cancel"`, or `"leave"`, its position, and the deepest `layer` under it |
 | `gesture(ui, event)` | When a pointer changed a gesture value |
-| `tickInterval()`, `tick(ui)` | Regularly |
-| `onWake(wake)` | Once, before `start`, with what the app calls to be ticked at once |
+| `tickInterval()`, `tick(ui)` | Periodically |
+| `onWake(wake)` | Once, before `start`, with a callback the app calls to be ticked immediately |
 
-A `Look` is what the display shows a layer as while a pointer is on it,
-without waiting for the app: values on top of the layer's own, and the
-transitions to and from them. It may set only opacity, background
-color, text color, transform, and shadow. A button's pressed color is
-one.
+A `Look` is how the display renders a layer while a pointer is on it,
+without a round trip to the app: values that override the layer's own,
+and the transitions to and from them. It may set only opacity,
+background color, text color, transform, and shadow. A button's pressed
+color is one.
 
 A `GestureValue` is a number from 0 to 1 that the display changes by
 itself while a pointer drags on a layer, its handle, and that bound
@@ -1058,14 +1060,14 @@ export class Knob implements SceneGraphApp {
 | `GestureValue` | Effect |
 |---|---|
 | `GestureValue.horizontal(start, end, value)`, `.vertical(...)` | The value follows the pointer's x, or y, in the handle's coordinates: 0 at `start`, 1 at `end` |
-| `.bind(layer, atStart, atEnd)` | The layer shows `atStart` at 0 and `atEnd` at 1, and what lies between in between. Both set the same properties, of those a look may set |
+| `.bind(layer, atStart, atEnd)` | The layer shows `atStart` at 0 and `atEnd` at 1, and interpolates in between. Both set the same properties, of those a look may set |
 | `.relative()` | The value moves as far as the pointer moves, instead of jumping to it |
 | `.snapPoints(points)` | It settles on the nearest point when released |
 | `.tapToNextSnapPoint()` | A tap moves it to the next point, as a toggle flips |
 | `.transition(transition)` | How it moves when no pointer drags it |
 | `.momentum(Deceleration.NORMAL)` | It moves on when released while moving, as scrolling does |
 | `.wheel()` | A wheel moves it |
-| `.rubberBand(length)` | It can be pulled beyond its ends, and springs back |
+| `.rubberBand(length)` | It can be dragged beyond its ends, and springs back |
 
 Each method returns a new value. `Keyframes` are the values an
 animation passes through on its way, by their offsets from 0 to 1:
@@ -1081,8 +1083,8 @@ ui.animateThrough(layer, scale(0), through, scale(1), { durationMs: 500 });
 `Bench`, from `viewwire/testing`, runs an app on the display's real
 scene, the code the web display runs, compiled to WebAssembly. It
 validates everything the app sends exactly as a display does, hit-tests
-presses, moves gesture values, and says what is drawn. A test taps what
-the user would tap and reads what the user would read:
+presses, moves gesture values, and reports what is drawn. A test taps
+what the user would tap and reads what the user would read:
 
 ```ts
 import { expect, test } from "bun:test";
@@ -1111,7 +1113,7 @@ test("the count is drawn above the buttons, in the middle", () => {
 
 | `Bench` | Effect |
 |---|---|
-| `new Bench(app, width, height)` | Starts the app; the viewport is 800 by 600 if left out |
+| `new Bench(app, width, height)` | Starts the app; the viewport defaults to 800 by 600 |
 | `texts()` | The texts drawn now, in drawing order |
 | `rectOf(text)` | Where the first such text is drawn, `[x, y, width, height]`; throws if it is not |
 | `draw()` | Everything drawn, in order: each a `Drawn` with a `kind`, `"fill"`, `"gradient"`, `"text"`, `"image"`, `"shadow"`, and its `rect`, `color`, `text`, `opacity`, and more |
@@ -1120,7 +1122,7 @@ test("the count is drawn above the buttons, in the middle", () => {
 | `pointer(phase, x, y, pointerId)` | One pointer event |
 | `now` | The display's time, in milliseconds: add to it to let animations play |
 | `tick()` | Ticks the app once |
-| `expire()` | Makes the timers asked for with `commands.after` due, lets leaving widgets go, and ticks |
+| `expire()` | Fires the timers scheduled with `commands.after`, removes exiting widgets, and ticks |
 | `resize(width, height)` | Gives the display another viewport |
 | `display.layerCount` | How many layers the display holds: the same before and after means nothing leaked |
 | `operationCount` | How many operations the app has sent: the difference across an event is how much it changed |
@@ -1135,9 +1137,9 @@ it directly.
 
 ## Packages and building
 
-An app uses no package but `viewwire`, and needs none: no framework, no
-bundler configuration. Its tools are [Bun](https://bun.sh), at the
-version WireOS pins, and the TypeScript compiler for checking types.
+An app has no dependency but `viewwire`, and needs none: no framework,
+no bundler configuration. Its toolchain is [Bun](https://bun.sh), at the
+version WireOS pins, and the TypeScript compiler for type checking.
 
 An app is a directory in a repository of apps:
 
@@ -1150,14 +1152,15 @@ calculator/
   test/calculator.test.ts
 ```
 
-`viewwire` is not installed from a registry. The app reaches it through
-a link, `node_modules/viewwire`, to the `ts` directory of a checkout of
-this repository. The library's `package.json` exports TypeScript source,
-so nothing is built first. In a repository of apps, `scripts/typescript.sh`
-makes the link for every app, to the ViewWire in `VIEWWIRE_DIR`, after
-running the library's `ts/scripts/prepare.sh`, which installs the one
-package the library depends on; with `--testing`, it also builds the
-scene that `viewwire/testing` needs. By hand:
+`viewwire` is not installed from a registry. The app resolves it through
+a symlink, `node_modules/viewwire`, to the `ts` directory of a checkout
+of this repository. The library's `package.json` exports TypeScript
+source, so nothing is built first. In a repository of apps,
+`scripts/typescript.sh` creates the symlink for every app, to the
+ViewWire in `VIEWWIRE_DIR`, after running the library's
+`ts/scripts/prepare.sh`, which installs the library's one dependency;
+with `--testing`, it also builds the scene that `viewwire/testing`
+needs. By hand:
 
 ```sh
 "$VIEWWIRE_DIR/ts/scripts/prepare.sh" --testing
@@ -1165,7 +1168,7 @@ mkdir -p calculator/node_modules
 ln -sfn "$VIEWWIRE_DIR/ts" calculator/node_modules/viewwire
 ```
 
-Imports name files with their extension, `./counter.ts`, and types are
+Import paths include the file extension, `./counter.ts`, and types are
 imported with `type`, as the examples do.
 
 | Import | Holds |
@@ -1184,11 +1187,11 @@ bun test
 bun build --compile --minify src/main.ts --outfile "$DIR/bin/calculator"
 ```
 
-`bun build --compile` makes one executable that holds Bun and the app's
-code, so that nothing but the program needs to be in the app's sandbox.
-The repository's `scripts/check.sh` and `scripts/build.sh DIR` run
-these for every app, and WireOS's `scripts/make-world.sh` calls them;
-see `builtin-apps` for a repository to copy.
+`bun build --compile` produces a single executable that bundles Bun and
+the app's code, so that nothing but the binary needs to be in the app's
+sandbox. The repository's `scripts/check.sh` and `scripts/build.sh DIR`
+run these for every app, and WireOS's `scripts/make-world.sh` calls
+them; see `builtin-apps` for a repository to copy.
 
 ## For those who knew the Rust API
 
@@ -1203,7 +1206,7 @@ widgets, what differs:
 |---|---|
 | Builders: `Column::new().gap(8.0)` | Options objects: `new Column({ gap: 8 })` |
 | `ViewExt`: `.children(...).sizing(...).style(...)` | `element(widget, { children, sizing, style })` |
-| A tuple, a `Vec`, or an `Option` of views; `AnyView` | An array; `undefined` or `false`; no erasure is needed |
+| A tuple, a `Vec`, or an `Option` of views; `AnyView` | An array; `undefined` or `false`; no type erasure is needed |
 | `Style::new().opacity(0.5)`, `Transform`, `Color` as structs with methods | Plain objects: `{ opacity: 0.5 }`, `{ rotateZ: 90 }`, `hex(0xff0000)` |
 | `Transition::new(250, easing::EASE_OUT)`, and `Duration` for a timer's delay | `{ durationMs: 250, easing: easing.EASE_OUT }`; every time is a number of milliseconds |
 | Enums: `Length::Fill`, `Align::Center`, `Response::Capture` | Strings: `"fill"`, `"center"`, `"capture"` |
@@ -1217,5 +1220,5 @@ widgets, what differs:
 | A message type is inferred | A view kept in a variable is given the type `View<Msg>` |
 
 Layout computes in double precision where the Rust widgets computed in
-single precision, so a frame may differ from theirs by one step of an
+single precision, so a frame may differ from theirs by one ULP of an
 `f32`.
