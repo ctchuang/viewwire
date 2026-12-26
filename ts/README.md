@@ -21,5 +21,5 @@ await serveOnStdin(new Hello());
 [widget reference](../docs/widget-reference.md) has every widget.
 `viewwire/testing` is `Bench`, which tests an app on the display's real
 scene. `scripts/check.sh` runs every check, with Bun at the version
-that WireOS's `tools.lock` names; `test/docs.test.ts` fails if a
+that WireOS's `tools.lock` pins; `test/docs.test.ts` fails if a
 document shows code that is not an example in `test/docs`.
