@@ -3,4 +3,4 @@
 set -eu
 
 cd "$(dirname "$0")/.."
-rm -rf target fuzz/target web/pkg
+rm -rf target fuzz/target web/pkg ts/node_modules ts/test/scene
