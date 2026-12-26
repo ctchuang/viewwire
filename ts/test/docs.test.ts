@@ -13,7 +13,7 @@ import { readFileSync, readdirSync } from "node:fs";
 const ROOT = new URL("../../", import.meta.url).pathname;
 const EXAMPLES = new URL("docs/", import.meta.url).pathname;
 /** The documents whose code is checked, from the repository's root. */
-const DOCUMENTS = ["docs/sdk.md", "ts/README.md"];
+const DOCUMENTS = ["docs/sdk.md", "docs/widget-reference.md", "ts/README.md"];
 
 /** `lines` without the indentation they share, and without blank lines
  * at either end. */
