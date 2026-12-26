@@ -131,3 +131,20 @@ test("layers added by hand stay on top of those described", () => {
   expect(widgets.widget(canvas).layers).toHaveLength(3);
   expect(widgets.widget(canvas).layers.at(-1)).toBe(mine);
 });
+
+test("a view cannot follow layers that the app replaced by hand", () => {
+  const running = new Running<never, Chart>(new Chart(200, false));
+  const { widgets, ui } = running;
+  const [first] = widgets.children(widgets.root!);
+  const canvas = widgets.cast(Layers, first!);
+  // The app puts one layer of its own in place of the two described.
+  const mine = ui.createLayer({ frame: rect(0, 0, 1, 1) });
+  widgets.get(ui, canvas).setLayers([mine]);
+  running.state.width = 50;
+  expect(() => running.tick()).toThrow(
+    "of the 2 described, it holds 1, so the app replaced them by hand",
+  );
+  // Its layer is neither removed nor taken for a described one.
+  expect(ui.exists(mine)).toBe(true);
+  expect(widgets.widget(canvas).layers).toEqual([mine]);
+});

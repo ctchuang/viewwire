@@ -112,6 +112,9 @@ a one-line summary.
   just reported, such as 0.3, sends nothing; `Slider.value` returns that
   number. A scroll view computes its offset from a gesture in single
   precision, which gives 210 where it gave 209.9999964.
+- In TypeScript, a `Layers` widget whose described layers the app replaced
+  by hand throws when a view describes other layers, as the Rust library
+  panics; it restyled or removed the app's own layers instead.
 
 ## [0.3.0] - 2026-12-26
 

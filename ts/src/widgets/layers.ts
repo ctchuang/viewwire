@@ -32,7 +32,9 @@ import {
  * for each, in order. A later view changes the properties that differ,
  * with the transition given as `animate` if there is one, and adds or
  * removes layers at the end. As in a style, a property that a later view
- * no longer names keeps its value.
+ * no longer names keeps its value. The app may add layers of its own on
+ * top of those described, but must not take the described ones away:
+ * the next view that describes other layers then throws.
  */
 export class Layers implements WidgetView<never> {
   /** The properties of the layers the widget makes itself, which are
@@ -90,6 +92,14 @@ export class Layers implements WidgetView<never> {
       now.every((props, index) => sameProps(props, before[index] ?? {}));
     if (same) {
       return;
+    }
+    if (this.own.length < before.length) {
+      // Checked before anything changes; the Rust library panics here.
+      throw new Error(
+        `a Layers widget keeps the layers its view describes: of the ` +
+          `${before.length} described, it holds ${this.own.length}, ` +
+          "so the app replaced them by hand with `setLayers`",
+      );
     }
     const kept = Math.min(now.length, before.length);
     now.slice(0, kept).forEach((props, index) => {
