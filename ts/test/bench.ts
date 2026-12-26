@@ -42,26 +42,57 @@ export class Bench {
   /** The display's time, in milliseconds. */
   now = 0;
   private operations = 0;
+  /** Whether the app has asked to be ticked, and whether the bench is
+   * giving it something already. */
+  private woken = false;
+  private busy = false;
 
   /** Starts `app` on a display with a viewport of this size. */
   constructor(app: IntoSceneGraphApp, width = 800, height = 600) {
     this.app = intoSceneGraphApp(app);
     this.session = new Session(this.app);
+    // A message from outside the display is handled as soon as the
+    // bench is not in the middle of something else.
+    this.session.onWake(() => {
+      this.woken = true;
+      if (!this.busy) {
+        this.sync();
+      }
+    });
     const viewport = { case: "viewport" as const, value: { width, height } };
     this.send(create(DisplayToAppSchema, { body: viewport }));
-    this.session.start();
+    this.during(() => this.session.start());
     this.sync();
   }
 
   private send(
     message: ReturnType<typeof create<typeof DisplayToAppSchema>>,
   ): void {
-    this.session.handleMessage(toBinary(DisplayToAppSchema, message));
+    this.during(() =>
+      this.session.handleMessage(toBinary(DisplayToAppSchema, message)),
+    );
   }
 
-  /** Gives the display what the app has sent. Throws if the display
-   * would reject any of it. */
+  /** Runs a step of the app's. An app that wakes during it waits for
+   * the next `sync`. */
+  private during(step: () => void): void {
+    const before = this.busy;
+    this.busy = true;
+    try {
+      step();
+    } finally {
+      this.busy = before;
+    }
+  }
+
+  /** Gives the display what the app has sent, after ticking the app
+   * for as long as it asks to be woken. Throws if the display would
+   * reject any of it. */
   sync(): void {
+    while (this.woken) {
+      this.woken = false;
+      this.during(() => this.session.tick());
+    }
     for (
       let message = this.session.takeMessage();
       message;
@@ -134,7 +165,7 @@ export class Bench {
 
   /** Ticks the app once, as its host does every `tickInterval`. */
   tick(): void {
-    this.session.tick();
+    this.during(() => this.session.tick());
     this.sync();
   }
 

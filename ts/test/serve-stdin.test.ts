@@ -13,6 +13,7 @@ import { LAYERS } from "./apps/flood.ts";
 import { closeDescriptor, socketPair } from "./socket-pair.ts";
 
 const blinker = new URL("apps/blinker.ts", import.meta.url).pathname;
+const listener = new URL("apps/listener.ts", import.meta.url).pathname;
 const flood = new URL("apps/flood.ts", import.meta.url).pathname;
 
 /** Starts an app as a host does, and returns it with the host's end of
@@ -161,4 +162,19 @@ test("an app ends when its host does not read", async () => {
     "the host took nothing for 300 ms",
   );
   closeDescriptor(ours);
+}, 20_000);
+
+test("an app shows what reaches it from outside the display, unasked", async () => {
+  const { process: app, ours } = start(listener);
+  const host = await Host.open(ours);
+  host.write(viewport(320, 240));
+  const display = new Display();
+  display.apply(toBinary(AppToDisplaySchema, await host.next()), 0);
+  expect(display.texts(0)).toEqual(["waiting"]);
+  // The app asks for no ticks, and the host says nothing more.
+  display.apply(toBinary(AppToDisplaySchema, await host.next()), 0);
+  expect(display.texts(0)).toEqual(["heard"]);
+  host.close();
+  expect(await app.exited).toBe(0);
+  expect(await new Response(app.stderr).text()).toBe("");
 }, 20_000);

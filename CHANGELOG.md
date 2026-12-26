@@ -37,6 +37,12 @@ a one-line summary.
   process inherited, on Bun or Node, as `serveOnStdin` does on standard
   input, so that a library with a connection of its own needs no
   runtime's modules.
+- An app in TypeScript can show what happens outside the display, such
+  as a message on a connection of its own, without waiting for input:
+  `App.connect` gives an app made of views a function that sends it a
+  message at any time, and `SceneGraphApp.onWake` gives an app of layers
+  one that has it ticked at once. The `Bench` of `viewwire/testing`
+  shows such a message as soon as it is sent.
 
 ## [0.3.0] - 2026-12-26
 

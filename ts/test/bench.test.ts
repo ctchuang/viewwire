@@ -116,3 +116,36 @@ test("a bench ticks the app, and lets what it waits for be over", () => {
   expect(bench.texts()).toContain("Late");
   expect(bench.tickInterval()).toBeUndefined();
 });
+
+/** Shows what it was last sent from outside the display, or "Tapped". */
+class Listener implements App<string> {
+  private heard = "nothing";
+  send: (message: string) => void = () => {};
+
+  connect(send: (message: string) => void): void {
+    this.send = send;
+  }
+
+  update(message: string): void {
+    this.heard = message;
+    if (message === "Tapped") {
+      // As a connection that answers at once would.
+      this.send("Answered");
+    }
+  }
+
+  view(): View<string> {
+    return new Button(this.heard, STYLE, { onTap: "Tapped" });
+  }
+}
+
+test("a bench shows a message from outside the display at once", () => {
+  const app = new Listener();
+  const bench = new Bench(app, 400, 300);
+  expect(bench.texts()).toEqual(["nothing"]);
+  app.send("something");
+  expect(bench.texts()).toEqual(["something"]);
+  // One sent while the app handles an event follows that event.
+  bench.tapText("something");
+  expect(bench.texts()).toEqual(["Answered"]);
+});
