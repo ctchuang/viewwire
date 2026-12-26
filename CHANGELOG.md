@@ -101,6 +101,12 @@ a one-line summary.
 - In TypeScript, a `WidgetView` whose `makeWidget` makes a widget of
   another class than its own is reconciled with that widget, where the
   first reconciliation threw.
+- In TypeScript, what `element`, `Keyed`, and `Cell.with` return is
+  frozen, with the options and the arrays of views given to them: an app
+  that changed a view it had already returned, such as by adding to an
+  array of children it kept, broke reconciliation without a word, and now
+  gets a `TypeError`. The guide says that a view is never changed after it
+  is made.
 
 ## [0.3.0] - 2026-12-26
 

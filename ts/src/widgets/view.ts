@@ -87,6 +87,15 @@ import type { Widget, WidgetId, WidgetRef, WidgetView } from "./widget.ts";
  * leave `undefined` or `false` in its place, and a list whose items move
  * should be an array of its own, in which an item added or removed in
  * the middle changes every widget after it.
+ *
+ * A view is never changed once it is made: the view an app returned is
+ * kept, by reference, to compare the next one with, so a view that
+ * changed afterwards compares equal to itself and the widgets do not
+ * follow. An app makes new views for a new state, and may keep and
+ * return again one that is still right. To make the mistake loud, what
+ * `element`, `Keyed`, and `Cell.with` return is frozen, and so are the
+ * options and the arrays of views given to them: adding to an array of
+ * children that a view already holds throws.
  */
 export type View<Msg> =
   | WidgetView<Msg>
@@ -154,7 +163,19 @@ function sameStyle(a: Style | undefined, b: Style | undefined): boolean {
   return a === undefined || b === undefined ? a === b : sameProps(a, b);
 }
 
-/** One widget with its children, sizing, and style, made by `element`. */
+/** Freezes the arrays that `view` is made of, down to the views that
+ * are not arrays, which are frozen when they are made. An array that is
+ * frozen already was walked before. */
+function freezeLists<Msg>(view: View<Msg>): void {
+  if (isList(view) && !Object.isFrozen(view)) {
+    Object.freeze(view);
+    view.forEach(freezeLists);
+  }
+}
+
+/** One widget with its children, sizing, and style, made by `element`.
+ * It is frozen, with its options and the arrays of its children: see
+ * `View`. */
 export class Element<Msg> {
   /** Throws if the transition given as `animate` is one that the layers
    * would refuse, so that it does not fail later, in the middle of a
@@ -166,6 +187,9 @@ export class Element<Msg> {
     if (options.animate) {
       checkTransition(options.animate);
     }
+    freezeLists(options.children);
+    Object.freeze(options);
+    Object.freeze(this);
   }
 }
 
@@ -192,7 +216,7 @@ export type Key = string | number;
  * had its key before, wherever it was, so items can be inserted,
  * removed, and reordered without changing the widgets of the others:
  * they keep their state, and an animation of their style starts from
- * where they were.
+ * where they were. It is frozen, as every view is: see `View`.
  */
 export class Keyed<Msg = never> {
   readonly items: readonly (readonly [key: Key, view: View<Msg>])[];
@@ -204,6 +228,11 @@ export class Keyed<Msg = never> {
     if (keys.size !== this.items.length) {
       throw new Error("keys are unique");
     }
+    for (const [, view] of this.items) {
+      freezeLists(view);
+    }
+    Object.freeze(this.items);
+    Object.freeze(this);
   }
 }
 
@@ -213,7 +242,10 @@ export class InCell<Msg> {
   constructor(
     readonly cell: Cell,
     readonly view: View<Msg>,
-  ) {}
+  ) {
+    freezeLists(view);
+    Object.freeze(this);
+  }
 }
 
 /** `view` without the cell it asks for, if it asks for one. */

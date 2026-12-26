@@ -212,6 +212,16 @@ const panel: View<Msg> = element(new Column({ gap: 12 }), {
 });
 ```
 
+A view is never changed after it is made. The library keeps the view
+that `view` returned, to compare the next one with, so an app that adds
+to an array of children it kept, and returns it again, would have
+changed the old view too, and the widgets would not follow. Make a new
+array for a new state: `[...rows, row]`, not `rows.push(row)`. To make
+the mistake loud, what `element`, `Keyed`, and `Cell.with` return is
+frozen, with the options and the arrays of views given to them, so
+changing one throws a `TypeError`. A view that is still right may be
+kept and returned again.
+
 ### Views that come and go
 
 When a view is compared with the one before it, each view in an array
@@ -1198,7 +1208,7 @@ What differs:
 | Panics on values the display would reject | Thrown errors, where the value is given |
 | `on_change(\|value\| Msg::Volume(value))` | `onChange: (value) => ({ kind: "volume", value })` |
 | `snake_case` methods, `scroll_to` | `camelCase`, `scrollTo` |
-| `impl WidgetView`, whose `type Widget` is what `make_widget` makes | `implements WidgetView<Msg>`: one class is the description and, made again by `makeWidget`, the widget |
+| `impl WidgetView`, whose `type Widget` is what `make_widget` makes | `implements WidgetView<Msg>`: usually one class is the description and, made again by `makeWidget`, the widget; `makeWidget` may also make a widget of another class |
 | `impl WidgetMut<'_, Label, M>` for a widget's setters | An editor class that extends `WidgetMut`, returned by the widget's `edit` |
 | `AppView`, `Embedded`, `RemoteApp` | Not in TypeScript: running an app inside another stays in Rust, in the launcher |
 | A message type is inferred | A view kept in a variable is given the type `View<Msg>` |
