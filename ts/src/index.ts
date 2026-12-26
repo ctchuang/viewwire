@@ -55,7 +55,12 @@ export {
   type Text,
   VerticalAlignment,
 } from "./text.ts";
-export type { Connect, Stream, StreamHandlers } from "./transport.ts";
+export {
+  type Connect,
+  type Stream,
+  type StreamHandlers,
+  connectDescriptor,
+} from "./transport.ts";
 export { IDENTITY, type Transform } from "./transform.ts";
 export {
   type Color,

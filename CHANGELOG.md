@@ -33,6 +33,10 @@ a one-line summary.
   and `unreachable` makes a `switch` that misses a kind of message one.
 - The scene that the TypeScript tests draw with describes a gradient by
   the color of its first stop and by how it is blended.
+- `connectDescriptor` in TypeScript opens a stream on any socket the
+  process inherited, on Bun or Node, as `serveOnStdin` does on standard
+  input, so that a library with a connection of its own needs no
+  runtime's modules.
 
 ## [0.3.0] - 2026-12-26
 

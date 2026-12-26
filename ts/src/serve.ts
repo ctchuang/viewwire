@@ -9,7 +9,7 @@
 import type { IntoSceneGraphApp } from "./into.ts";
 import { InputError, Session } from "./session.ts";
 import { Frames, MAX_MESSAGE_LENGTH, frame } from "./stream.ts";
-import type { Connect, Stream } from "./transport.ts";
+import { type Connect, type Stream, connectDescriptor } from "./transport.ts";
 
 /** The limits of `serve`, which a test makes smaller. */
 export interface ServeLimits {
@@ -44,13 +44,7 @@ export const SERVE_LIMITS: ServeLimits = {
  * is started from a shell, and later as `serve` says.
  */
 export async function serveOnStdin(app: IntoSceneGraphApp): Promise<void> {
-  // The one place where the runtimes differ. Each is loaded only where it
-  // runs, so that the rest of the library needs no runtime's own modules.
-  const transport =
-    "Bun" in globalThis
-      ? await import("./transport-bun.ts")
-      : await import("./transport-node.ts");
-  await serve(transport.connectStdin, app);
+  await serve(await connectDescriptor(0), app);
 }
 
 /**

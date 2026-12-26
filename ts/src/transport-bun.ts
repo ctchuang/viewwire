@@ -1,10 +1,14 @@
-// Standard input as a socket, on Bun. Bun closes a `node:net` socket made
-// of descriptor 0 at once, so this uses `Bun.connect`, which takes a
-// descriptor. Its `write` returns how many bytes the socket took; the rest
+// A descriptor of the process as a socket, on Bun. Bun closes a
+// `node:net` socket made of descriptor 0 at once, so this uses
+// `Bun.connect`, which takes a descriptor. Its `write` returns how many bytes the socket took; the rest
 // is kept here and written when the socket drains.
 
-import { fstatSync } from "node:fs";
-import type { Connect } from "./transport.ts";
+import {
+  type Stream,
+  type StreamHandlers,
+  isSocket,
+  nameOf,
+} from "./transport.ts";
 
 /** What this file uses of a socket of Bun's. */
 interface BunSocket {
@@ -27,12 +31,11 @@ interface BunRuntime {
   }): Promise<BunSocket>;
 }
 
-/** Opens the socket that is the process's standard input. Throws if
- * standard input is not a socket, as when the program is started from a
- * shell. */
-export const connectStdin: Connect = (handlers) => {
-  if (!fstatSync(0).isSocket()) {
-    throw new Error("standard input is not a socket");
+/** Opens the socket that is descriptor `descriptor` of the process, as
+ * transport.ts says of `connectDescriptor`. */
+export function open(descriptor: number, handlers: StreamHandlers): Stream {
+  if (!isSocket(descriptor)) {
+    throw new Error(`${nameOf(descriptor)} is not a socket`);
   }
   const pending: Uint8Array[] = [];
   let queued = 0;
@@ -68,7 +71,7 @@ export const connectStdin: Connect = (handlers) => {
   const bun = (globalThis as unknown as { Bun: BunRuntime }).Bun;
   bun
     .connect({
-      fd: 0,
+      fd: descriptor,
       socket: {
         data(from, bytes) {
           socket = from;
@@ -108,4 +111,4 @@ export const connectStdin: Connect = (handlers) => {
     },
     close,
   };
-};
+}

@@ -9,7 +9,7 @@ import {
   rect,
   serve,
 } from "../../src/index.ts";
-import { connectStdin } from "../../src/transport-bun.ts";
+import { open } from "../../src/transport-bun.ts";
 
 /** How many layers the app shows, each with the longest text a layer
  * holds. */
@@ -31,5 +31,8 @@ const flood: SceneGraphApp = {
 };
 
 if (import.meta.main) {
-  await serve(connectStdin, flood, { ...SERVE_LIMITS, ...IMPATIENT });
+  await serve((handlers) => open(0, handlers), flood, {
+    ...SERVE_LIMITS,
+    ...IMPATIENT,
+  });
 }

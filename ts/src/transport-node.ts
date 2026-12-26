@@ -1,20 +1,27 @@
-// Standard input as a socket, on Node: `node:net` makes a socket of the
-// descriptor, and keeps what the host has not taken yet. Nothing else in
-// the process may use `process.stdin`, which would read from the same
-// descriptor.
+// A descriptor of the process as a socket, on Node: `node:net` makes a
+// socket of the descriptor, and keeps what the host has not taken yet.
+// Nothing else in the process may use the descriptor: with standard
+// input, not `process.stdin`, which would read from it too.
 
-import { fstatSync } from "node:fs";
 import { Socket } from "node:net";
-import type { Connect } from "./transport.ts";
+import {
+  type Stream,
+  type StreamHandlers,
+  isSocket,
+  nameOf,
+} from "./transport.ts";
 
-/** Opens the socket that is the process's standard input. Throws if
- * standard input is not a socket, as when the program is started from a
- * shell. */
-export const connectStdin: Connect = (handlers) => {
-  if (!fstatSync(0).isSocket()) {
-    throw new Error("standard input is not a socket");
+/** Opens the socket that is descriptor `descriptor` of the process, as
+ * transport.ts says of `connectDescriptor`. */
+export function open(descriptor: number, handlers: StreamHandlers): Stream {
+  if (!isSocket(descriptor)) {
+    throw new Error(`${nameOf(descriptor)} is not a socket`);
   }
-  const socket = new Socket({ fd: 0, readable: true, writable: true });
+  const socket = new Socket({
+    fd: descriptor,
+    readable: true,
+    writable: true,
+  });
   let closed = false;
   const unlessClosed = (tell: () => void) => {
     if (!closed) {
@@ -41,4 +48,4 @@ export const connectStdin: Connect = (handlers) => {
       socket.end();
     },
   };
-};
+}
