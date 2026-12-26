@@ -42,12 +42,15 @@ export interface App<Msg> {
   tick?(): void;
 
   /**
-   * Gives the app `send`, once, when it starts, before its first `view`:
+   * Gives the app `send`, once, when it starts, after it was told its
+   * viewport and before its first `view`:
    * the way in for messages that come from outside the display, such as
    * what arrives on a connection of the app's own. A message sent at any
    * time is handled like a widget's: `update` runs, the widgets follow
    * the new `view`, and the display is told at once. `send` only keeps
-   * the message, so it may be called from anywhere, `update` included.
+   * the message, so it may be called from anywhere, `update` included;
+   * messages are handled in the order they were sent, before any that a
+   * widget sends later.
    */
   connect?(send: (message: Msg) => void): void;
 }
@@ -149,6 +152,12 @@ export class ViewAdapter<
       cx.setRoot(newRoot);
     }
     this.shown = [view, newRoot];
+    this.scroll(cx);
+  }
+
+  /** Does the scrolling the app asked for, now that the widgets match
+   * its view. */
+  private scroll(cx: Cx<Msg>): void {
     for (const [id, offset, transition] of this.scrolls.splice(0)) {
       const named = (scroll: ScrollView) => scroll.scrollId === id;
       const found = cx.widgets.find(ScrollView, named);
@@ -164,34 +173,45 @@ export class ViewAdapter<
   }
 
   start(cx: Cx<Msg>): WidgetId {
+    // The viewport comes first, as it does before every message later.
+    this.app.viewportChanged?.(cx.viewport);
     this.app.connect?.((message) => {
       this.inbox.push(message);
       this.wake?.();
     });
     // What was sent at once is in the first view.
     this.handleInbox();
-    this.app.viewportChanged?.(cx.viewport);
     const view = this.app.view();
     const widgets: WidgetId[] = [];
     View.build(view, cx, widgets);
     const root = oneWidget(widgets);
     this.shown = [view, root];
+    // The first messages may have asked to scroll what was just built.
+    this.scroll(cx);
     return root;
   }
 
+  /** Messages are handled in the order they were sent: those that wait
+   * from outside the display come before a widget's. */
   update(cx: Cx<Msg>, message: Msg): void {
+    this.handleInbox();
     this.handle(message);
     this.reconcile(cx);
   }
 
   viewportChanged(cx: Cx<Msg>): void {
+    // What was sent before the viewport changed is handled before.
+    this.handleInbox();
     this.app.viewportChanged?.(cx.viewport);
     this.reconcile(cx);
   }
 
   tickInterval(): number | undefined {
     const timers = this.timers.length > 0 ? TIMER_RESOLUTION : undefined;
-    return shortestInterval([this.app.tickInterval?.(), timers]);
+    // Without anything to wake, only a tick handles a message that
+    // waits: ask for one at once.
+    const waiting = this.inbox.length > 0 && !this.wake ? 0 : undefined;
+    return shortestInterval([this.app.tickInterval?.(), timers, waiting]);
   }
 
   tick(cx: Cx<Msg>): void {

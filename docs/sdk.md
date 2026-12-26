@@ -606,7 +606,8 @@ request or a line on a connection of the app's own, reaches the app
 through `connect`. The library calls it once, before the first `view`,
 with `send`. A message sent at any time is handled like a widget's:
 `update` runs, the widgets follow the new view, and the display is told
-at once.
+at once. Messages are handled in the order they were sent, and one that
+still waits is handled before a message that a widget sends later.
 
 ```ts
 type QuoteMsg =
@@ -650,7 +651,8 @@ export class Quote implements App<QuoteMsg> {
 ```
 
 An app also has an optional `viewportChanged(viewport)`, called with
-`[width, height]` at the start and whenever the size changes. Layout
+`[width, height]` at the start, before `connect` and so before any
+message, and whenever the size changes. Layout
 fits the widgets without it; it is only for an app that computes
 something from the size itself.
 

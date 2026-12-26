@@ -91,6 +91,13 @@ a one-line summary.
   error, as prost drops it; protobuf-es read the field by its declared
   type and the rest from the wrong place. Unknown fields are still
   skipped, and groups are refused.
+- In TypeScript, an app made of views hears its viewport before `connect`
+  and so before the messages sent while it connects, and what those
+  messages asked to scroll is scrolled in the first view. A message from
+  outside the display that still waits is handled before a later message
+  of a widget and before a change of the viewport, and without anything to
+  wake, `ViewAdapter.tickInterval` asks for a tick at once while one
+  waits.
 
 ## [0.3.0] - 2026-12-26
 
