@@ -4,3 +4,6 @@
 # Claude Code's worktrees and personal settings.
 /.claude/worktrees
 /.claude/settings.local.json
+
+# Left by Python when it runs the scripts here.
+__pycache__/
