@@ -56,3 +56,19 @@ test("a widget is found by its class and what it holds", () => {
   expect(widgets.exists(narrow)).toBe(true);
   expect(ui.exists(widgets.layer(narrow))).toBe(true);
 });
+
+test("a widget is added once", () => {
+  const ui = new SceneProxy();
+  const widgets = new Widgets<never>();
+  const leaf = new Leaf(10, 10);
+  const id = widgets.add(ui, leaf);
+  expect(() => widgets.add(ui, leaf)).toThrow(
+    "a widget is added to a tree once",
+  );
+  // Not to another tree either, and the refusal makes no layer.
+  expect(() => new Widgets<never>().add(ui, leaf)).toThrow("once");
+  expect([widgets.length, ui.layerCount]).toEqual([1, 1]);
+  // A widget that was removed is in no tree.
+  widgets.remove(ui, id);
+  expect(widgets.exists(widgets.add(ui, leaf))).toBe(true);
+});

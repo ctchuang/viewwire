@@ -58,6 +58,9 @@ a one-line summary.
   is run as one, not as an app of layers; an object that could be either,
   and an `ImperativeApp` without its `ImperativeAdapter`, are refused with
   an error that says so.
+- In TypeScript, `Widgets.add` refuses a widget that is in a tree already,
+  where it made a second node that shared the state and the layers of the
+  first.
 
 ## [0.3.0] - 2026-12-26
 

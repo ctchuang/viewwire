@@ -49,6 +49,9 @@ const EXIT_RESOLUTION = 10;
 /** The largest ID a widget can have, as in Rust, where it has 32 bits. */
 const MAX_ID = 0xffff_ffff;
 
+/** The widgets that are in a tree, whichever it is. */
+const IN_A_TREE = new WeakSet<object>();
+
 /**
  * The widgets of one app, as a tree, and their layout.
  *
@@ -89,8 +92,14 @@ export class Widgets<Msg> {
     place: (ui, id, x, y) => this.place(ui, id, x, y),
   };
 
-  /** Adds a widget, with no parent, and creates its root layer. */
+  /** Adds a widget, with no parent, and creates its root layer.
+   *
+   * Throws if the widget is in a tree already, this one or another: two
+   * places on screen would then share one widget's state and layers. */
   add<T extends Widget<Msg>>(ui: SceneProxy, widget: T): WidgetRef<T> {
+    if (IN_A_TREE.has(widget)) {
+      throw new Error("a widget is added to a tree once");
+    }
     const layer = ui.createLayer();
     widget.mount?.(ui, layer);
     if (this.nextId > MAX_ID) {
@@ -99,6 +108,7 @@ export class Widgets<Msg> {
     const id = this.nextId as WidgetRef<T>;
     this.nextId += 1;
     this.layers.set(layer, id);
+    IN_A_TREE.add(widget);
     this.nodes.set(id, {
       widget,
       layer,
@@ -275,6 +285,7 @@ export class Widgets<Msg> {
       if (node) {
         this.nodes.delete(next);
         this.layers.delete(node.layer);
+        IN_A_TREE.delete(node.widget);
         pending.push(...node.children);
         node.widget.unmount?.(ui);
       }
