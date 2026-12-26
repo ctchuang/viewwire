@@ -119,6 +119,10 @@ a one-line summary.
   `GestureValue`, and `Keyframes` keep frozen copies of what they are made
   of, so that changing the objects afterwards cannot get past the checks
   made when they were given.
+- In TypeScript, `Particles` computes where its particles rest, drift, and
+  burst to step by step in single precision, which gives the numbers of
+  the Rust library; computed in double precision, they could differ by one
+  step.
 
 ## [0.3.0] - 2026-12-26
 

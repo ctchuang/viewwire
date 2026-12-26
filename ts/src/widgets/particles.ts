@@ -57,6 +57,15 @@ const BURST_SCALE = 1.3;
  * distance it flies, at most. */
 const BURST_BEND = 0.5;
 
+/** Rounds to single precision. Where a particle is, and where it goes,
+ * is computed step by step in single precision, as the Rust library
+ * computes it, so that both give the same particles for the same seed.
+ * Only the area comes from layout, which computes in double precision. */
+const f32 = Math.fround;
+
+/** A full turn, in radians, in single precision. */
+const TAU = f32(2 * Math.PI);
+
 /** A pseudo-random sequence (xorshift), so the particles are the same
  * every time without a dependency. It computes in 32 bits and in single
  * precision, which gives the numbers the library in Rust gives. */
@@ -191,7 +200,7 @@ export class Particles implements WidgetView<never> {
     const random = new Random(Math.max(this.seed >>> 0, 1));
     const { palette } = this;
     const particles = Array.from({ length: this.count }, (_, index) => {
-      const size = random.between(CORE_SIZE) * HALO_SCALE;
+      const size = f32(random.between(CORE_SIZE) * HALO_SCALE);
       const color = palette[index % palette.length] ?? rgba(1, 1, 1, 1);
       const glow = this.glow(ui, size, color);
       const breath: Transition = {
@@ -204,7 +213,8 @@ export class Particles implements WidgetView<never> {
       const dimOpacity = random.between(DIM_OPACITY);
       const drift = ui.createLayer({ pointerTransparent: true });
       ui.setChildren(drift, [glow]);
-      const angle = random.next() * 2 * Math.PI;
+      const angle = f32(random.next() * TAU);
+      const [cos, sin] = [f32(Math.cos(angle)), f32(Math.sin(angle))];
       // In the order the fields are written, which is the order the
       // numbers are drawn in.
       const particle: Particle = {
@@ -216,7 +226,7 @@ export class Particles implements WidgetView<never> {
         bend: random.between([-BURST_BEND, BURST_BEND]),
         place: [random.next(), random.next()],
         size,
-        offset: [DRIFT * Math.cos(angle), DRIFT * Math.sin(angle)],
+        offset: [f32(DRIFT * cos), f32(DRIFT * sin)],
         driftMs: Math.trunc(random.between(DRIFT_MS)),
       };
       breathe(ui, particle);
@@ -233,8 +243,8 @@ export class Particles implements WidgetView<never> {
   /** Where `particle` rests in the area. */
   private rest({ place, size }: Particle): Rect {
     const [width, height] = this.area;
-    const [x, y] = [place[0] * width, place[1] * height];
-    return rect(x - size / 2, y - size / 2, size, size);
+    const [x, y] = [f32(place[0] * width), f32(place[1] * height)];
+    return rect(f32(x - size / 2), f32(y - size / 2), size, size);
   }
 
   /** Puts `particle` where it rests and starts it drifting from there. */
@@ -242,7 +252,8 @@ export class Particles implements WidgetView<never> {
     const rest = this.rest(particle);
     ui.set(particle.drift, { frame: rest });
     const [dx, dy] = particle.offset;
-    const frame = rect(rest.x + dx, rest.y + dy, rest.width, rest.height);
+    const [x, y] = [f32(rest.x + dx), f32(rest.y + dy)];
+    const frame = rect(x, y, rest.width, rest.height);
     ui.animate(
       particle.drift,
       { frame },
@@ -270,24 +281,26 @@ export class Particles implements WidgetView<never> {
    */
   burst(ui: SceneProxy, layer: LayerId): void {
     // Far enough to leave the area from anywhere in it.
-    const distance = Math.hypot(...this.area);
+    const distance = f32(Math.hypot(...this.area));
     for (const particle of this.particles) {
       const [x, y] = [particle.place[0] - 0.5, particle.place[1] - 0.5];
-      const length = Math.hypot(x, y);
-      const [dx, dy] = length > 1e-3 ? [x / length, y / length] : [1, 0];
+      const length = f32(Math.hypot(x, y));
+      const [dx, dy] =
+        length > f32(1e-3) ? [f32(x / length), f32(y / length)] : [1, 0];
       const durationMs = particle.burstMs;
       // Out along the line from the center, speeding up, and a little
       // larger.
       const away = {
-        translate: [dx * distance, dy * distance, 0],
+        translate: [f32(dx * distance), f32(dy * distance), 0],
         scale: [BURST_SCALE, BURST_SCALE],
       } as const;
       const speeding = { durationMs, easing: EASE_IN };
       ui.animate(particle.drift, { transform: away }, speeding);
       // Sideways from where it rests, slowing down.
-      const side = particle.bend * distance;
+      const side = f32(particle.bend * distance);
       const { x: restX, y: restY, width, height } = this.rest(particle);
-      const frame = rect(restX - dy * side, restY + dx * side, width, height);
+      const [bentX, bentY] = [restX - f32(dy * side), restY + f32(dx * side)];
+      const frame = rect(f32(bentX), f32(bentY), width, height);
       const slowing = { durationMs, easing: EASE_OUT };
       ui.animate(particle.drift, { frame }, slowing);
       // Fading fast at first.
@@ -324,7 +337,7 @@ export class Particles implements WidgetView<never> {
   /** Spreads the particles over the area and starts them drifting from
    * there. */
   place(cx: LayoutCx, size: Size): void {
-    this.area = [size.width, size.height];
+    this.area = [f32(size.width), f32(size.height)];
     for (const particle of this.particles) {
       this.drift(cx.ui, particle);
     }

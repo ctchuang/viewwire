@@ -1212,3 +1212,7 @@ What differs:
 | `impl WidgetMut<'_, Label, M>` for a widget's setters | An editor class that extends `WidgetMut`, returned by the widget's `edit` |
 | `AppView`, `Embedded`, `RemoteApp` | Not in TypeScript: running an app inside another stays in Rust, in the launcher |
 | A message type is inferred | A view kept in a variable is given the type `View<Msg>` |
+
+Layout computes in double precision where the Rust library computes in
+single precision, so a frame may differ from the Rust library's by one
+step of an `f32`.
