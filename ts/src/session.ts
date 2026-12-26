@@ -13,6 +13,7 @@ import { shortestInterval } from "./interval.ts";
 import { type IntoSceneGraphApp, intoSceneGraphApp } from "./into.ts";
 import { LayerId } from "./layer-id.ts";
 import { SceneProxy } from "./scene-proxy.ts";
+import { wireError } from "./wire-check.ts";
 
 /** Why a message from the display was dropped. The session stays usable. */
 export class InputError extends Error {
@@ -88,6 +89,11 @@ export class Session {
    * continues.
    */
   handleMessage(bytes: Uint8Array): void {
+    // The decoder does not look at wire types: see wire-check.ts.
+    const refusal = wireError(DisplayToAppSchema, bytes);
+    if (refusal !== undefined) {
+      throw new InputError("decode", refusal);
+    }
     let message: DisplayToApp;
     try {
       message = fromBinary(DisplayToAppSchema, bytes);

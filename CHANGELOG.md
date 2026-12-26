@@ -86,6 +86,11 @@ a one-line summary.
 - In TypeScript, `serve` sends the first transaction also when the stream
   delivers the viewport before `connect` has returned; it was taken and
   never written.
+- In TypeScript, a message from the display in which a known field carries
+  another wire type than the protocol declares is dropped as a decode
+  error, as prost drops it; protobuf-es read the field by its declared
+  type and the rest from the wrong place. Unknown fields are still
+  skipped, and groups are refused.
 
 ## [0.3.0] - 2026-12-26
 
